@@ -290,7 +290,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/account/data":
             try:
                 return self.account({})
-            except Exception:
+            except Exception as e:
+                print("Error de base de datos:", repr(e), flush=True)
                 return self.send(503, {"error": "La base de datos no responde"})
         if self.path == "/api/ping":
             return self.send(200, {"ok": True})
@@ -311,7 +312,8 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/api/account/"):
             try:
                 return self.account(b)
-            except Exception:
+            except Exception as e:
+                print("Error de base de datos:", repr(e), flush=True)      # se ve con: journalctl -u skymon
                 return self.send(503, {"error": "La base de datos no responde"})
         with lock:
             clean()
