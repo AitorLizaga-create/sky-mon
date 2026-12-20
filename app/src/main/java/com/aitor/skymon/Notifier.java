@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 
 /**
  * Avisos con la app cerrada: al salir se simula hacia delante cuando te va a llamar el Digimon
@@ -36,17 +37,22 @@ public class Notifier extends BroadcastReceiver {
         sim.fromJson(g.toJson());
         int clock = Game.clockSec();
         long secs = 0;
+        int poops0 = sim.poops, sick0 = sim.sick, cm0 = sim.careMistakes;
         boolean wasCalling = sim.calling != 0;
         for (; secs < 2 * 86400; secs++) {
             clock = (clock + 1) % 86400;
             int ev = sim.secondTick(clock);
-            if ((sim.calling != 0 && !wasCalling) || ev == Game.EV_EVOLVED || ev == Game.EV_DIED || ev == Game.EV_CARE_MISTAKE) break;
+            if (sim.calling != 0 && !wasCalling) break;                          // empieza a llamar
+            if (sim.calling != 0 && sim.callTimer == 3600) break;               // lleva 1 h llamando: recordatorio
+            if (ev == Game.EV_EVOLVED || ev == Game.EV_DIED || sim.pendingEvolution >= 0 || sim.dead != 0) break;
+            if (sim.careMistakes > cm0 || (sim.sick != 0 && sick0 == 0)) break;
+            if (sim.poops >= 3 && poops0 < 3) break;                            // ya hay 3 cacas
             wasCalling = sim.calling != 0;
-            if (sim.sick != 0 && g.sick == 0) break;
         }
         if (secs >= 2 * 86400) return;
         long when = System.currentTimeMillis() + (secs + 2) * 1000;
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);    // sin permiso de alarmas exactas puede llegar unos minutos tarde
     }
 
     @Override
@@ -54,15 +60,22 @@ public class Notifier extends BroadcastReceiver {
         Data.load(c);
         Game g = Game.load(c);
         if (!g.hasPet()) return;
+        if (intent != null && (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction()))) {
+            g.catchUp(); g.save(c); schedule(c, g); return;                    // tras reiniciar el movil o actualizar: reprogramar
+        }
+        int cm0 = g.careMistakes;
         g.catchUp();
         String name = Data.name(g.id);
         String title = null, text = null;
+        int left = Math.max(1, (Game.CALL_TIMEOUT - g.callTimer) / 60);
         if (g.dead != 0) { title = name + " ha muerto…"; text = "Empieza con un huevo nuevo"; }
         else if (g.pendingEvolution >= 0) { title = "¡" + name + " va a digievolucionar!"; text = "Abre Sky-Mon para verlo"; }
-        else if (g.calling == 1) { title = name + " tiene hambre"; text = "Dale de comer"; }
-        else if (g.calling == 2) { title = name + " necesita fuerza"; text = "Dale vitaminas o entrénalo"; }
-        else if (g.calling == 3) { title = name + " tiene sueño"; text = "Apaga la luz"; }
+        else if (g.careMistakes > cm0) { title = name + " se ha quedado sin atender"; text = "Error de cuidado (" + g.careMistakes + " en total)"; }
+        else if (g.calling == 1) { title = name + " tiene hambre"; text = "Dale de comer · quedan " + left + " min antes de un error"; }
+        else if (g.calling == 2) { title = name + " necesita fuerza"; text = "Vitaminas o entrénalo · quedan " + left + " min antes de un error"; }
+        else if (g.calling == 3) { title = name + " tiene sueño"; text = "Apaga la luz · quedan " + left + " min antes de un error"; }
         else if (g.sick != 0) { title = name + " está enfermo"; text = "Dale la medicina"; }
+        else if (g.poops >= 3) { title = name + " ha hecho caca"; text = "Hay " + g.poops + " cacas: límpialas"; }
         g.save(c);
         if (title != null) notify(c, title, text);
         schedule(c, g);

@@ -1079,6 +1079,22 @@ public class MainActivity extends Activity {
         String vn = "";
         try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         l.addView(button("Buscar actualizaciones (tienes la " + vn + ")", 0xFF2E5B8A, v -> Updater.check(this, true)));
+        l.addView(section("Avisos"));
+        l.addView(note("Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere."));
+        l.addView(button("🔔 Probar notificación", 0xFF2E5B8A, v -> {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != 0) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1); return;
+            }
+            Notifier.notify(this, (game.hasPet() ? Data.name(game.id) : "Sky-Mon") + " te saluda", "Si ves esto, los avisos funcionan");
+        }));
+        android.app.AlarmManager am = getSystemService(android.app.AlarmManager.class);
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+            l.addView(button("⏰ Permitir avisos a la hora exacta", 0xFFB5751B, v ->
+                    startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + getPackageName())))));
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (!pm.isIgnoringBatteryOptimizations(getPackageName()))
+            l.addView(button("🔋 Quitar el ahorro de batería a Sky-Mon", 0xFFB5751B, v ->
+                    startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))));
         l.addView(button("Notificaciones de Sky-Mon", 0xFF3B4A6B, v ->
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
         l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)
