@@ -43,6 +43,7 @@ final class Shop {
             case 'B': return 0xFF2F6FD8; case 'G': return 0xFF3FAE4F; case 'O': return 0xFF9A5B2E; case 'P': return 0xFFFF7AB6;
             case 'C': return 0xFF7FD8FF; case 'V': return 0xFF8E5BD8; case 'S': return 0xFF9AA3B5; case 'D': return 0xFF5E3417;
             case 'L': return 0xFF8BE04F; case 'N': return 0xFF2A2F45;
+            case 'r': return 0xFF9E1B2C; case 'y': return 0xFFC9902A; case 'w': return 0xFFB8C7D6;
         }
         return 0;
     }
@@ -51,12 +52,19 @@ final class Shop {
             // ---- accesorios
             new Item("party", "Gorro de fiesta", ACC, 60,
                     "....Y....", "...YRY...", "...RRR...", "..RRYRR..", "..RYRRR..", ".RRRRYRR.", ".RYRRRRR.", "RRRRYRRRR", "WWWWWWWWW"),
+            new Item("santa", "Gorro navideño", ACC, 100,
+                    "......KKKKK.....", "....KKRRRRRK....", "...KRRRRRRRRK...", "..KrRRRRRRRRRK..", "..KrRRRRRRRRRK..", ".KrRRRRRRRRRRRK.",
+                    "KWKrRRRRRRRRRRK.", "KWWKKKKKKKKKKKKK", "KWWKWWWWWWWWWWWK", ".KKKWwWWwWWwWWwK", "....KKKKKKKKKKKK"),
             new Item("crown", "Corona", ACC, 150,
-                    "Y...Y...Y", "YY.YYY.YY", "YYYYYYYYY", "YRYYBYYRY", "YYYYYYYYY"),
-            new Item("shades", "Gafas de sol", ACC, 80,
-                    "KKKKK.KKKKK", "KNNNK.KNNNK", "KNCNKKKNCNK", ".KKK...KKK."),
+                    ".K.....K.....K.", "KYK...KYK...KYK", "KYYK.KYYYK.KYYK", "KYYYKYYYYYKYYYK", "KYYYYYYYYYYYYYK", "KYyYYRYYYBYYyYK", "KYYYYYYYYYYYYYK", ".KKKKKKKKKKKKK."),
+            new Item("shades", "Gafas pixel", ACC, 80,
+                    "KKKKKKKKKKKKKKKKKKKKKK..", "KWKKKKKKK..KWKKKKKKK.KK.", ".KWKKKKK....KWKKKKK...KK", "..KKKKK......KKKKK......"),
+            new Item("shades2", "Gafas redondas", ACC, 80,
+                    "..KKKK....KKKK.......", ".KKKKKK..KKKKKK......", "KWKKKKKKKKWKKKKKKKKKK", "KKWKKKK..KKWKKKK...KK", ".KKKKKK..KKKKKK......", "..KKKK....KKKK......."),
+            new Item("shades3", "Gafas de villano", ACC, 100,
+                    "KKKKKKKKKKKKKKKKKKKK..", "KKKKKKKKKKKKKKKKKKKKKK", "KWKKKKKKK.KWKKKKKKK..K", ".KWKKKKK...KWKKKKK....", "..KKKKK.....KKKKK....."),
             new Item("bow", "Pajarita", ACC, 50,
-                    "RR.....RR", "RRRR.RRRR", "RRRRRRRRR", "RRRR.RRRR", "RR.....RR"),
+                    ".K.........K.", "KRK.......KRK", "KRRK.KKK.KRRK", "KRrRKRRRKRrRK", "KRRRKRrRKRRRK", "KRrRKRRRKRrRK", "KRRK.KKK.KRRK", "KRK.......KRK", ".K.........K."),
             new Item("cap", "Gorra", ACC, 70,
                     "...BBBBB....", "..BBBWBBB...", ".BBBBBBBBB..", ".BBBBBBBBBBBB"),
             new Item("tophat", "Sombrero de copa", ACC, 120,

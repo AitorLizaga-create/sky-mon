@@ -493,6 +493,73 @@ final class Social {
         });
     }
 
+    /** Al tocar tu foto: elegir un Digimon que hayas visto o una foto tuya. */
+    static void chooseAvatar(MainActivity a) {
+        new AlertDialog.Builder(a).setTitle("Foto de perfil")
+                .setItems(new String[]{"🐾 Un Digimon que hayas visto", "📷 Una foto tuya (galería)"}, (dl, w) -> { if (w == 0) pickDigiAvatar(a); else a.pickAvatar(); })
+                .show();
+    }
+
+    static void pickDigiAvatar(MainActivity a) {
+        float d = a.d;
+        java.util.Set<Integer> ids = new java.util.TreeSet<>(a.gotSet());
+        ids.addAll(a.seenSet());
+        if (a.game.hasPet()) ids.add(a.game.id);
+        ScrollView sv = new ScrollView(a);
+        LinearLayout l = a.column();
+        l.setBackground(a.round(BG, 26));
+        l.addView(a.title("Elige tu Digimon"));
+        l.addView(a.note("Solo los que has conseguido o visto en combate (" + ids.size() + ")."));
+        android.widget.GridLayout grid = new android.widget.GridLayout(a);
+        grid.setColumnCount(5);
+        int cell = (int) ((a.getResources().getDisplayMetrics().widthPixels - 80 * d) / 5);
+        for (int id : ids) {
+            Bitmap sp = Data.sprite(a, id);
+            if (sp == null) continue;
+            ImageView iv = new ImageView(a);
+            iv.setImageDrawable(Data.crisp(a, sp));
+            iv.setBackground(a.round(CARD, 12));
+            iv.setPadding((int) (6 * d), (int) (6 * d), (int) (6 * d), (int) (6 * d));
+            iv.setOnClickListener(v -> {
+                // el sprite ampliado sin suavizar, centrado sobre fondo oscuro
+                Bitmap out = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(out);
+                c.drawColor(0xFF16233D);
+                int[] vis = Data.visibleRows(sp);
+                float visH = vis[1] - vis[0] + 1, sc = Math.min(130f / visH, 140f / sp.getWidth());
+                Paint px = new Paint(); px.setFilterBitmap(false);
+                float bw = sp.getWidth() * sc, top = 80 - visH * sc / 2 - vis[0] * sc;
+                c.drawBitmap(sp, new Rect(0, 0, sp.getWidth(), sp.getHeight()), new RectF(80 - bw / 2, top, 80 + bw / 2, top + sp.getHeight() * sc), px);
+                a.closeOverlay();
+                setAvatarBitmap(a, out, Bitmap.CompressFormat.PNG);
+            });
+            android.widget.GridLayout.LayoutParams gp = new android.widget.GridLayout.LayoutParams();
+            gp.width = cell; gp.height = cell;
+            gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+            grid.addView(iv, gp);
+        }
+        l.addView(grid);
+        l.addView(a.button("Cancelar", 0xFF3B4A6B, v -> { a.closeOverlay(); showProfile(a); }));
+        sv.addView(l);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.setMargins((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
+        a.openOverlay(sv, lp, true);
+    }
+
+    static void setAvatarBitmap(MainActivity a, Bitmap small, Bitmap.CompressFormat fmt) {
+        try {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            small.compress(fmt, 82, bo);
+            String b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+            Game.prefs(a).edit().putString("avatar", b64).apply();
+            avatars.remove("\u0000me");
+            a.refreshAvatar();
+            call(a, "POST", "/api/social/avatar", new JSONObject().put("img", b64), (ok, err) -> toast(a, err != null ? err : "¡Foto de perfil guardada!", err == null));
+            if (a.overlayBusy) a.closeOverlay();
+            showProfile(a);
+        } catch (Exception e) { toast(a, "No he podido guardar la foto", false); }
+    }
+
     /** Recorta la foto elegida en cuadrado, la reduce a 160x160 y la sube. */
     static void setAvatar(MainActivity a, android.net.Uri uri) {
         try {
@@ -507,14 +574,7 @@ final class Social {
             int side = Math.min(src.getWidth(), src.getHeight());
             Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
             Bitmap small = Bitmap.createScaledBitmap(sq, 160, 160, true);
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            small.compress(Bitmap.CompressFormat.JPEG, 82, bo);
-            String b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
-            Game.prefs(a).edit().putString("avatar", b64).apply();
-            avatars.remove("\u0000me");
-            a.refreshAvatar();
-            call(a, "POST", "/api/social/avatar", new JSONObject().put("img", b64), (ok, err) -> toast(a, err != null ? err : "¡Foto de perfil guardada!", err == null));
-            if (a.overlayBusy) { a.closeOverlay(); showProfile(a); }
+            setAvatarBitmap(a, small, Bitmap.CompressFormat.JPEG);
         } catch (Exception e) { toast(a, "No he podido abrir esa foto", false); }
     }
 
@@ -568,7 +628,7 @@ final class Social {
         ring.setShape(GradientDrawable.OVAL); ring.setColor(0xFF0B1222); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
         av.setBackground(ring);
         av.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
-        av.setOnClickListener(v -> a.pickAvatar());
+        av.setOnClickListener(v -> chooseAvatar(a));
         l.addView(av, new LinearLayout.LayoutParams((int) (110 * d), (int) (110 * d)));
         TextView ch = a.note("Toca la foto para cambiarla");
         ch.setGravity(Gravity.CENTER);
