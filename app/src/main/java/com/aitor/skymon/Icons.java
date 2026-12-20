@@ -188,6 +188,22 @@ final class Icons {
                 shine(c, x - s * 0.14f, y + s * 0.02f, s * 0.05f);
                 break;
             }
+            case "play": {
+                // corazon en pixel art
+                String[] art = {"..KKK...KKK..", ".KRRRK.KRRRK.", "KRWWRRKRRRRrK", "KRWRRRRRRRRrK", "KRRRRRRRRRRrK", ".KRRRRRRRRrK.",
+                        "..KRRRRRRrK..", "...KRRRRrK...", "....KRRrK....", ".....KrK.....", "......K......"};
+                float cell = s / 13f, x0 = x - s / 2, y0 = y - cell * 5.5f;
+                Paint q = new Paint();
+                for (int yy = 0; yy < art.length; yy++)
+                    for (int xx = 0; xx < 13; xx++) {
+                        char ch = art[yy].charAt(xx);
+                        int col = ch == 'K' ? 0xFF0C0F16 : ch == 'R' ? 0xFFFF4D6D : ch == 'r' ? 0xFFC2184B : ch == 'W' ? 0xFFFFFFFF : 0;
+                        if (col == 0) continue;
+                        q.setColor(col);
+                        c.drawRect(x0 + xx * cell, y0 + yy * cell, x0 + (xx + 1) * cell + 0.5f, y0 + (yy + 1) * cell + 0.5f, q);
+                    }
+                break;
+            }
             case "guild": {
                 // aparato redondo en pixel art: el aro (R) se ilumina si hay algo nuevo y el centro es negro
                 String[] art = {

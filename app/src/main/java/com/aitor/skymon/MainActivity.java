@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     Game game;
 
-    private View pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop;
+    private View pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames;
     ImageView avatarView;
     TextView avatarName;
     static final int PICK_AVATAR = 7;
@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == PICK_AVATAR && res == RESULT_OK && data != null && data.getData() != null) Social.setAvatar(this, data.getData());
     }
-    private final TextView[] tabs = new TextView[7];
+    private final TextView[] tabs = new TextView[8];
     private int currentTab = -1;
     FrameLayout overlay;
     private SceneView scene;
@@ -124,7 +124,8 @@ public class MainActivity extends Activity {
         pageGuild = Social.buildGuildPage(this);
         pageSocial = Social.buildPage(this);
         pageShop = Shop.buildPage(this);
-        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(pageGuild); content.addView(pageSocial); content.addView(pageShop);
+        pageGames = Games.buildPage(this);
+        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(pageGuild); content.addView(pageSocial); content.addView(pageShop); content.addView(pageGames);
         overlay = new FrameLayout(this);
         overlay.setVisibility(View.GONE);
         overlay.setClickable(true);
@@ -1378,9 +1379,9 @@ public class MainActivity extends Activity {
     private View buildNav() {
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(CARD);
-        String[] icons = {"home", "map", "book", "gear", "guild", "social", "shop"};
-        String[] names = {"Inicio", "Mapa", "Guía", "Más", "Guild", "Social", "Tienda"};
-        for (int i = 0; i < 7; i++) {
+        String[] icons = {"home", "map", "book", "gear", "guild", "social", "shop", "play"};
+        String[] names = {"Inicio", "Mapa", "Guía", "Más", "Guild", "Social", "Tienda", "Jugar"};
+        for (int i = 0; i < 8; i++) {
             final int idx = i;
             final String ic = icons[i];
             TextView tv = new TextView(this) {
@@ -1421,7 +1422,7 @@ public class MainActivity extends Activity {
     }
 
     void select(int i) {
-        View[] pages = {pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop};
+        View[] pages = {pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames};
         boolean changed = i != currentTab;
         currentTab = i;
         if (i == 1) buildMapList();
@@ -1430,7 +1431,8 @@ public class MainActivity extends Activity {
         if (i == 4 && changed) Social.refreshGuild(this);
         if (i == 5 && changed) Social.refreshPage(this);
         if (i == 6) Shop.refreshPage(this);
-        for (int k = 0; k < 7; k++) {
+        if (i == 7) Games.refreshPage(this);
+        for (int k = 0; k < 8; k++) {
             if (k == i) {
                 pages[k].setVisibility(View.VISIBLE);
                 if (changed) { pages[k].setAlpha(0f); pages[k].setTranslationY(24 * d); pages[k].animate().alpha(1f).translationY(0).setDuration(240).start(); }
