@@ -229,7 +229,14 @@ final class Social {
                     .put("achievements", new JSONArray(unlockedIds(a, a.game)))
                     .put("points", s.optInt("arcPoints", 0)).put("wins", s.optInt("arcWins", 0)).put("coins", s.optInt("coins", 0))
                     .put("digi", a.game.hasPet() && a.game.dead == 0 ? a.game.id : JSONObject.NULL).put("digiLevel", a.game.level);
-            call(a, "POST", "/api/social/profile", b, (ok, err) -> { });
+            call(a, "POST", "/api/social/profile", b, (ok, err) -> {
+                int gift = ok != null ? ok.optInt("gift", 0) : 0;
+                if (gift != 0) {
+                    add(a, "coins", gift);
+                    toast(a, "🎁 Has recibido " + gift + " monedas", true);
+                    if (page != null && page.isShown()) refreshPage(a);
+                }
+            });
         } catch (Exception ignored) { }
     }
 

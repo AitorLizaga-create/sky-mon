@@ -445,11 +445,21 @@ class H(BaseHTTPRequestHandler):
             ach = json.dumps(b.get("achievements") or [])[:4000]
             vals = (int(b.get("level", 0)), str(b.get("title") or "")[:40], ach, int(b.get("points", 0)), int(b.get("wins", 0)),
                     int(b.get("coins", 0)), b.get("digi"), b.get("digiLevel"))
+            # regalos de monedas puestos a mano en la base de datos (columna Gift): se entregan una vez
+            gift = 0
+            try:
+                g = db_exec("SELECT Gift FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one")
+                gift = int(g[0]) if g and g[0] else 0
+            except Exception:
+                gift = 0
+            vals = vals[:5] + (vals[5] + gift,) + vals[6:]
             if db_exec("SELECT 1 FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one"):
                 db_exec("UPDATE dbo.SkyMonProfile SET AccountLevel=?, Title=?, Achievements=?, ArcadePoints=?, ArcadeWins=?, Coins=?, DigiId=?, DigiLevel=?, Updated=SYSUTCDATETIME() WHERE Name=?", *vals, me)
+                if gift:
+                    db_exec("UPDATE dbo.SkyMonProfile SET Gift = 0 WHERE Name = ?", me)
             else:
                 db_exec("INSERT INTO dbo.SkyMonProfile (Name, AccountLevel, Title, Achievements, ArcadePoints, ArcadeWins, Coins, DigiId, DigiLevel, Updated) VALUES (?,?,?,?,?,?,?,?,?,SYSUTCDATETIME())", me, *vals)
-            return self.send(200, {"ok": True})
+            return self.send(200, {"ok": True, "gift": gift})
         if path == "/api/social/top":
             rows = db_exec("SELECT TOP 50 Name, AccountLevel, Title, ArcadePoints, ArcadeWins, DigiId, DigiLevel FROM dbo.SkyMonProfile ORDER BY ArcadePoints DESC, AccountLevel DESC", fetch="all")
             pos = db_exec("SELECT COUNT(*) + 1 FROM dbo.SkyMonProfile WHERE ArcadePoints > (SELECT ISNULL(MAX(ArcadePoints), 0) FROM dbo.SkyMonProfile WHERE Name = ?)", me, fetch="one")
