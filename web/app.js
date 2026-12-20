@@ -9,7 +9,7 @@ const store = {
   del(k) { try { localStorage.removeItem('sky.' + k); } catch (e) { } },
 };
 let game = new Pet();
-const save = () => { store.set('pet', game.toJson()); schedulePush(); };
+const save = () => { store.set('pet', game.toJson()); store.set('localAt', Date.now()); schedulePush(); cloudSoon(); };
 
 // ------------------------------------------------------------------ sonidos 8 bits
 let actx = null;
@@ -594,9 +594,11 @@ async function startBattle(area) {
 }
 
 // ------------------------------------------------------------------ online (codigo de 6 cifras, mismo servidor)
-async function api(method, path, body) {
+async function api(method, path, body, auth) {
   try {
-    const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const headers = body ? { 'Content-Type': 'application/json' } : {};
+    if (auth) headers.Authorization = 'Bearer ' + auth;
+    const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, keepalive: true });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return [null, j.error || 'Error ' + r.status];
     return [j, null];
@@ -870,6 +872,24 @@ function buildMore() {
   row.appendChild(btn('◀', '', () => { game.homeBg = (game.homeBg + 26) % 27; save(); }));
   row.appendChild(btn('▶', '', () => { game.homeBg = (game.homeBg + 1) % 27; save(); }));
   p.appendChild(row);
+  p.appendChild(el('h2', '', 'Cuenta'));
+  if (acct) {
+    p.appendChild(el('div', 'note', 'Conectado como <b>' + esc(acct.name) + '</b>. Tu partida se guarda sola en el servidor y la recuperas en cualquier móvil entrando con tu nombre.'));
+    p.appendChild(btn('☁ Guardar ahora', '#2E5B8A', async () => { await cloudUpload(); say('Partida guardada en la nube', true); }));
+    p.appendChild(btn('Cambiar contraseña', '', async () => {
+      const box = el('div'), a = el('input'), b2 = el('input'); a.type = b2.type = 'password'; a.placeholder = 'Actual'; b2.placeholder = 'Nueva';
+      a.style.cssText = b2.style.cssText = 'font-size:20px;letter-spacing:0;margin-bottom:8px'; box.appendChild(a); box.appendChild(b2);
+      if (!await dialog('Cambiar contraseña', box, [['Cancelar', false], ['Cambiar', true, 1]])) return;
+      const [, err] = await api('POST', '/api/account/password', { old: a.value, new: b2.value }, acct.token);
+      say(err || 'Contraseña cambiada', !err);
+    }));
+    p.appendChild(btn('Cerrar sesión', '#8A2B2B', async () => {
+      await cloudUpload(); acct = null; store.del('acct'); buildMore(); say('Sesión cerrada (la partida sigue en este móvil)', true);
+    }));
+  } else {
+    p.appendChild(el('div', 'note', 'Crea una cuenta (solo nombre y contraseña) para guardar tu partida en el servidor y no perderla si cambias de móvil.'));
+    p.appendChild(btn('👤 Entrar o crear cuenta', '#2E8A5B', () => loginDialog()));
+  }
   p.appendChild(el('h2', '', 'Avisos'));
   p.appendChild(el('div', 'note', 'Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere.' +
     (isIOS() && !standalone() ? '<br><b style="color:#FFE066">En iPhone, primero añade Sky-Mon a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrelo desde ahí: solo así iOS deja enviar avisos.</b>' : '')));
@@ -954,6 +974,61 @@ function schedulePush(now) {
   }, now ? 0 : 800);
 }
 
+// ------------------------------------------------------------------ cuenta (guardar la partida en el servidor)
+let acct = store.get('acct', null);          // {name, token}
+const bundle = () => ({ v: 1, pet: game.toJson(), got: [...setOf('got')], seen: [...setOf('seen')], bk0: store.get('bk0', null), bk1: store.get('bk1', null), clockOffset: G.clockOffset });
+function applyBundle(o) {
+  game = new Pet().fromJson(o.pet); store.set('pet', game.toJson());
+  store.set('got', o.got || []); store.set('seen', o.seen || []);
+  o.bk0 ? store.set('bk0', o.bk0) : store.del('bk0'); o.bk1 ? store.set('bk1', o.bk1) : store.del('bk1');
+  G.clockOffset = o.clockOffset || 0; store.set('clockOffset', G.clockOffset);
+  schedulePush(true);
+  if (overlayBusy && game.hasPet() && !game.dead) closeOverlay();
+  refreshAll();
+}
+const serverTime = s => s ? Date.parse(s.endsWith('Z') ? s : s + 'Z') : 0;
+let cloudT = 0;
+function cloudSoon() { if (!acct) return; clearTimeout(cloudT); cloudT = setTimeout(cloudUpload, 4000); }
+async function cloudUpload() {
+  if (!acct) return;
+  const [, err] = await api('POST', '/api/account/save', { data: bundle() }, acct.token);
+  if (!err) store.set('syncAt', Date.now());
+  else if (err.includes('sesión')) { acct = null; store.del('acct'); }
+}
+// al abrir: si la partida de la nube es mas nueva (jugaste en otro movil) la carga; si las dos cambiaron, pregunta
+async function cloudCheck() {
+  if (!acct) return;
+  const [r, err] = await api('GET', '/api/account/data', null, acct.token);
+  if (err) { if (err.includes('sesión') || err.includes('existe')) { acct = null; store.del('acct'); } return; }
+  const sAt = serverTime(r.updated), syncAt = store.get('syncAt', 0), localAt = store.get('localAt', 0);
+  if (!r.data || sAt <= syncAt + 2000) { if (localAt > syncAt) cloudUpload(); return; }
+  if (localAt > syncAt) {
+    const i = await menu('Tu partida cambió en otro sitio', ['☁ Usar la de la nube (' + dname(r.data.pet.id) + ' Nv ' + r.data.pet.level + ')', '📱 Quedarme con la de este móvil (' + dname(game.id) + ')']);
+    if (i === 1) return cloudUpload();
+    if (i !== 0) return;
+  }
+  applyBundle(r.data); store.set('syncAt', Date.now()); store.set('localAt', Date.now());
+}
+async function loginDialog() {
+  const box = el('div');
+  const n = el('input'); n.placeholder = 'Nombre'; n.autocapitalize = 'off'; n.autocomplete = 'username'; n.style.cssText = 'font-size:20px;letter-spacing:0;margin-bottom:8px';
+  const pw = el('input'); pw.type = 'password'; pw.placeholder = 'Contraseña'; pw.autocomplete = 'current-password'; pw.style.cssText = 'font-size:20px;letter-spacing:0';
+  box.appendChild(n); box.appendChild(pw);
+  box.appendChild(el('div', 'note', 'El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña.'));
+  const how = await dialog('Cuenta de Sky-Mon', box, [['Cancelar', 0], ['Crear cuenta', 2], ['Entrar', 1, 1]]);
+  if (!how) return;
+  const [r, err] = await api('POST', how === 2 ? '/api/account/register' : '/api/account/login', { name: n.value.trim(), pass: pw.value });
+  if (err) { say(err, false); return; }
+  acct = { name: r.name, token: r.token }; store.set('acct', acct);
+  if (r.data && r.data.pet) {
+    const i = await menu('Hola, ' + r.name, ['☁ Cargar mi partida de la nube (' + dname(r.data.pet.id) + ' Nv ' + r.data.pet.level + ')', '📱 Subir la de este móvil (' + (game.hasPet() ? dname(game.id) : 'sin Digimon') + ')']);
+    if (i === 0) { applyBundle(r.data); store.set('syncAt', Date.now()); store.set('localAt', Date.now()); }
+    else await cloudUpload();
+  } else await cloudUpload();
+  say('Conectado como ' + r.name, true);
+  if (curTab === 3) buildMore();
+}
+
 // ------------------------------------------------------------------ navegacion
 const TABS = [['home', 'Inicio'], ['map', 'Mapa'], ['album', 'Guía'], ['gear', 'Más']];
 const pages = ['#p-home', '#p-map', '#p-guide', '#p-more'];
@@ -994,8 +1069,8 @@ function tick() {
 }
 function frameLoop(t) { if (curTab === 0 && !overlayBusy) drawScene(t); requestAnimationFrame(frameLoop); }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { store.set('pet', game.toJson()); schedulePush(true); }
-  else { game.catchUp(); refreshAll(); }
+  if (document.visibilityState === 'hidden') { store.set('pet', game.toJson()); schedulePush(true); if (acct && store.get('localAt', 0) > store.get('syncAt', 0)) cloudUpload(); }
+  else { game.catchUp(); refreshAll(); cloudCheck(); }
 });
 window.addEventListener('pagehide', () => { store.set('pet', game.toJson()); schedulePush(true); });
 window.addEventListener('resize', () => drawStats());
@@ -1010,6 +1085,7 @@ window.addEventListener('resize', () => drawStats());
   }).catch(() => { });
   select(0);
   game.catchUp(); refreshAll();
+  cloudCheck();
   setInterval(tick, 1000); tick();
   requestAnimationFrame(frameLoop);
 })();

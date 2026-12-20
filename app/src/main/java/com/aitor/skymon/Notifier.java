@@ -61,7 +61,7 @@ public class Notifier extends BroadcastReceiver {
         Game g = Game.load(c);
         if (!g.hasPet()) return;
         if (intent != null && (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction()))) {
-            g.catchUp(); g.save(c); schedule(c, g); return;                    // tras reiniciar el movil o actualizar: reprogramar
+            g.catchUp(); g.saveQuiet(c); schedule(c, g); return;                    // tras reiniciar el movil o actualizar: reprogramar
         }
         int cm0 = g.careMistakes;
         g.catchUp();
@@ -76,7 +76,7 @@ public class Notifier extends BroadcastReceiver {
         else if (g.calling == 3) { title = name + " tiene sueño"; text = "Apaga la luz · quedan " + left + " min antes de un error"; }
         else if (g.sick != 0) { title = name + " está enfermo"; text = "Dale la medicina"; }
         else if (g.poops >= 3) { title = name + " ha hecho caca"; text = "Hay " + g.poops + " cacas: límpialas"; }
-        g.save(c);
+        g.saveQuiet(c);
         if (title != null) notify(c, title, text);
         schedule(c, g);
     }

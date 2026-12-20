@@ -25,3 +25,8 @@ La misma app en `web/`, servida por el servidor de salas en **https://skycueva.a
 En iPhone: abrir en Safari → Compartir → **Añadir a pantalla de inicio**, y abrirla desde ese icono (así funcionan los avisos).
 Los avisos los manda el propio servidor (Web Push con claves VAPID propias, sin servicios externos).
 Para actualizar el servidor: `git -C sky-mon pull` (y `sudo systemctl restart skymon` si cambió `server/`).
+
+## Cuentas (guardar la partida en el servidor)
+Nombre único + contraseña, en **SQL Server** (base de datos `SkyMon`, tabla `dbo.SkyMonUsers`).
+Las contraseñas se guardan cifradas con PBKDF2 (nunca en claro). `install.sh` instala el driver ODBC y lanza `setup_db.py`,
+que pide el usuario administrador del SQL Server en el propio servidor y crea un usuario `skymon` propio con permisos mínimos.

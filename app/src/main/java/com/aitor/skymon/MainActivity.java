@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
                 }
             }
             refresh();
-            if (++saveCounter % 10 == 0) game.save(MainActivity.this);
+            if (++saveCounter % 10 == 0) game.saveQuiet(MainActivity.this);
             handler.postDelayed(this, 1000);
         }
     };
@@ -116,14 +116,86 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); }
+    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); }
 
     @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(tick);
-        game.save(this);
+        game.saveQuiet(this);
+        if (Cloud.on(this) && prefs.getLong("localAt", 0) > prefs.getLong("syncAt", 0)) Cloud.upload(this, null);
         Notifier.schedule(this, game);
+    }
+
+    // ================================================================== CUENTA (partida guardada en el servidor)
+
+    private void reloadFromPrefs() {
+        game = Game.load(this);
+        scene.setGame(game);
+        if (overlayBusy && game.hasPet() && game.dead == 0) closeOverlay();
+        lastShownId = -2;
+        refresh();
+        Notifier.schedule(this, game);
+    }
+
+    /** Al abrir: si la partida de la nube es mas nueva (jugaste en otro movil) la carga; si cambiaron las dos, pregunta. */
+    private void cloudCheck() {
+        if (!Cloud.on(this)) return;
+        Online.call(server(), "GET", "/api/account/data", null, Cloud.token(this), (ok, err) -> {
+            if (err != null) { if (err.contains("sesión") || err.contains("existe")) Cloud.logout(this); return; }
+            JSONObject data = ok.optJSONObject("data");
+            long sAt = Cloud.serverTime(ok.optString("updated", null)), syncAt = prefs.getLong("syncAt", 0), localAt = prefs.getLong("localAt", 0);
+            if (data == null || sAt <= syncAt + 2000) { if (localAt > syncAt) Cloud.upload(this, null); return; }
+            if (localAt > syncAt) {
+                JSONObject pet = data.optJSONObject("pet");
+                new AlertDialog.Builder(this).setTitle("Tu partida cambió en otro sitio")
+                        .setItems(new String[]{"☁ Usar la de la nube (" + Data.name(pet != null ? pet.optInt("id", -1) : -1) + ")", "📱 Quedarme con la de este móvil (" + Data.name(game.id) + ")"}, (d, w) -> {
+                            if (w == 0) { Cloud.apply(this, data); reloadFromPrefs(); } else Cloud.upload(this, null);
+                        }).show();
+                return;
+            }
+            Cloud.apply(this, data); reloadFromPrefs();
+        });
+    }
+
+    private void loginDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), 0);
+        android.widget.EditText n = new android.widget.EditText(this), pw = new android.widget.EditText(this);
+        n.setHint("Nombre"); n.setSingleLine();
+        pw.setHint("Contraseña"); pw.setSingleLine();
+        pw.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(n); box.addView(pw);
+        TextView hint = note("El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña.");
+        box.addView(hint);
+        AlertDialog dl = new AlertDialog.Builder(this).setTitle("Cuenta de Sky-Mon").setView(box)
+                .setPositiveButton("Entrar", null).setNeutralButton("Crear cuenta", null).setNegativeButton("Cancelar", null).create();
+        dl.setOnShowListener(x -> {
+            dl.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { dl.dismiss(); accountCall("/api/account/login", n.getText().toString().trim(), pw.getText().toString()); });
+            dl.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { dl.dismiss(); accountCall("/api/account/register", n.getText().toString().trim(), pw.getText().toString()); });
+        });
+        dl.show();
+    }
+
+    private void accountCall(String path, String name, String pass) {
+        try {
+            Online.call(server(), "POST", path, new JSONObject().put("name", name).put("pass", pass), (ok, err) -> {
+                if (err != null) { select(0); say(err, false); return; }
+                prefs.edit().putString("acctName", ok.optString("name")).putString("acctToken", ok.optString("token")).apply();
+                JSONObject data = ok.optJSONObject("data");
+                JSONObject pet = data != null ? data.optJSONObject("pet") : null;
+                if (pet != null) {
+                    new AlertDialog.Builder(this).setTitle("Hola, " + ok.optString("name")).setCancelable(false)
+                            .setItems(new String[]{"☁ Cargar mi partida de la nube (" + Data.name(pet.optInt("id", -1)) + " Nv " + pet.optInt("level", 1) + ")",
+                                    "📱 Subir la de este móvil (" + (game.hasPet() ? Data.name(game.id) : "sin Digimon") + ")"}, (d, w) -> {
+                                if (w == 0) { Cloud.apply(this, data); reloadFromPrefs(); } else { game.saveQuiet(this); Cloud.upload(this, null); }
+                                buildMoreList();
+                            }).show();
+                } else { game.saveQuiet(this); Cloud.upload(this, null); buildMoreList(); }
+                Sfx.ok(this);
+            });
+        } catch (Exception ignored) { }
     }
 
     // ================================================================== INICIO
@@ -1079,6 +1151,15 @@ public class MainActivity extends Activity {
         String vn = "";
         try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         l.addView(button("Buscar actualizaciones (tienes la " + vn + ")", 0xFF2E5B8A, v -> Updater.check(this, true)));
+        l.addView(section("Cuenta"));
+        if (Cloud.on(this)) {
+            l.addView(note("Conectado como " + Cloud.name(this) + ". Tu partida se guarda sola en el servidor y la recuperas en cualquier móvil (o en la web) entrando con tu nombre."));
+            l.addView(button("☁ Guardar ahora", 0xFF2E5B8A, v -> { game.saveQuiet(this); Cloud.upload(this, (ok, err) -> { select(0); say(err == null ? "Partida guardada en la nube" : err, err == null); }); }));
+            l.addView(button("Cerrar sesión", 0xFF8A2B2B, v -> { game.saveQuiet(this); Cloud.upload(this, null); Cloud.logout(this); buildMoreList(); }));
+        } else {
+            l.addView(note("Crea una cuenta (solo nombre y contraseña) para guardar tu partida en el servidor y no perderla si cambias de móvil."));
+            l.addView(button("👤 Entrar o crear cuenta", 0xFF2E8A5B, v -> loginDialog()));
+        }
         l.addView(section("Avisos"));
         l.addView(note("Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere."));
         l.addView(button("🔔 Probar notificación", 0xFF2E5B8A, v -> {

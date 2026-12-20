@@ -375,7 +375,14 @@ final class Game {
         } catch (Exception ignored) { }
     }
 
-    void save(Context c) { prefs(c).edit().putString("pet", toJson().toString()).apply(); }
+    /** Guarda sin marcar cambios (solo ha pasado el tiempo). */
+    void saveQuiet(Context c) { prefs(c).edit().putString("pet", toJson().toString()).apply(); }
+
+    /** Guarda tras una accion del jugador: marca el cambio y lo sube a la nube si hay cuenta. */
+    void save(Context c) {
+        prefs(c).edit().putString("pet", toJson().toString()).putLong("localAt", System.currentTimeMillis()).apply();
+        Cloud.soon(c);
+    }
 
     static Game load(Context c) {
         clockOffset = prefs(c).getInt("clockOffset", 0);

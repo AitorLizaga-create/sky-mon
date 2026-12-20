@@ -157,6 +157,84 @@ def clean_events(evs):
     return out
 
 
+# ---------------------------------------------------------------- cuentas (nombre unico + contrasena) en SQL Server
+# La conexion se lee de /opt/skymon/db.conf (lo crea setup_db.py en el propio servidor; la contrasena nunca va en el codigo).
+try:
+    import pyodbc
+except ImportError:
+    pyodbc = None
+import hmac, re
+NAME_RE = re.compile(r"^[A-Za-z0-9_\-]{3,16}$")
+db_local = threading.local()
+
+
+def db():
+    if pyodbc is None:
+        raise RuntimeError("Falta pyodbc en el servidor")
+    c = getattr(db_local, "c", None)
+    if c is None:
+        conf = open(os.path.join(DATA, "db.conf")).read().strip()
+        c = db_local.c = pyodbc.connect(conf, autocommit=True, timeout=8)
+    return c
+
+
+def db_exec(sql, *args, fetch=None):
+    for attempt in (0, 1):
+        try:
+            cur = db().cursor()
+            cur.execute(sql, *args)
+            if fetch == "one": return cur.fetchone()
+            return None
+        except Exception:
+            db_local.c = None                 # conexion caida: se reintenta una vez
+            if attempt: raise
+
+
+def load_secret():
+    f = os.path.join(DATA, "secret.key")
+    try:
+        return open(f, "rb").read()
+    except OSError:
+        k = secrets.token_bytes(32)
+        open(f, "wb").write(k)
+        os.chmod(f, 0o600)
+        return k
+
+
+SECRET = load_secret()
+
+
+def make_token(name):
+    exp = int(time.time()) + 180 * 86400
+    msg = "%s|%d" % (name, exp)
+    return b64u(msg.encode()) + "." + b64u(hmac.new(SECRET, msg.encode(), hashlib.sha256).digest())
+
+
+def check_token(tok):
+    try:
+        a, b = tok.split(".")
+        msg = base64.urlsafe_b64decode(a + "=" * (-len(a) % 4)).decode()
+        if not hmac.compare_digest(b64u(hmac.new(SECRET, msg.encode(), hashlib.sha256).digest()), b): return None
+        name, exp = msg.rsplit("|", 1)
+        return name if int(exp) > time.time() else None
+    except Exception:
+        return None
+
+
+def hash_pass(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 200000)
+
+
+tries = {}                                  # intentos de login por IP (contra fuerza bruta)
+
+
+def too_many(ip):
+    now = time.time()
+    t = [x for x in tries.get(ip, []) if now - x < 300]
+    tries[ip] = t
+    return len(t) >= 10
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "SkyMon/1"
 
@@ -172,7 +250,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        n = min(int(self.headers.get("Content-Length") or 0), 32768)
+        n = min(int(self.headers.get("Content-Length") or 0), 262144)
         try:
             return json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
@@ -209,6 +287,11 @@ class H(BaseHTTPRequestHandler):
                 evs = s.pop("inbox", []) if s else []
                 if s: push_save()
             return self.send(200, {"events": evs})
+        if self.path == "/api/account/data":
+            try:
+                return self.account({})
+            except Exception:
+                return self.send(503, {"error": "La base de datos no responde"})
         if self.path == "/api/ping":
             return self.send(200, {"ok": True})
         if self.path.startswith("/api/room/"):
@@ -225,6 +308,11 @@ class H(BaseHTTPRequestHandler):
         b = self.body()
         if self.path.startswith("/api/push/"):
             return self.push_post(b)
+        if self.path.startswith("/api/account/"):
+            try:
+                return self.account(b)
+            except Exception:
+                return self.send(503, {"error": "La base de datos no responde"})
         with lock:
             clean()
             if self.path == "/api/room":
@@ -269,6 +357,57 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
         self.send(404, {"error": "no"})
 
+
+    def account(self, b):
+        if pyodbc is None or not os.path.exists(os.path.join(DATA, "db.conf")):
+            return self.send(503, {"error": "Las cuentas aún no están configuradas en el servidor"})
+        ip = self.client_address[0]
+        if self.path in ("/api/account/register", "/api/account/login"):
+            name, pw = str(b.get("name", "")).strip(), str(b.get("pass", ""))
+            if not NAME_RE.match(name):
+                return self.send(400, {"error": "Nombre: de 3 a 16 letras, números, _ o -"})
+            if len(pw) < 6 or len(pw) > 128:
+                return self.send(400, {"error": "La contraseña tiene que tener al menos 6 caracteres"})
+            if too_many(ip):
+                return self.send(429, {"error": "Demasiados intentos, espera 5 minutos"})
+            row = db_exec("SELECT Name, PassHash, Salt, Data, Updated FROM dbo.SkyMonUsers WHERE Name = ?", name, fetch="one")
+            if self.path.endswith("register"):
+                if row:
+                    return self.send(409, {"error": "Ese nombre ya está cogido"})
+                salt = secrets.token_bytes(16)
+                db_exec("INSERT INTO dbo.SkyMonUsers (Name, PassHash, Salt, Data, Created, Updated) VALUES (?, ?, ?, NULL, SYSUTCDATETIME(), NULL)",
+                        name, hash_pass(pw, salt), salt)
+                return self.send(200, {"token": make_token(name), "name": name, "data": None})
+            if not row or not hmac.compare_digest(bytes(row[1]), hash_pass(pw, bytes(row[2]))):
+                tries.setdefault(ip, []).append(time.time())
+                return self.send(401, {"error": "Nombre o contraseña incorrectos"})
+            return self.send(200, {"token": make_token(row[0]), "name": row[0], "data": json.loads(row[3]) if row[3] else None,
+                                   "updated": row[4].isoformat() if row[4] else None})
+        name = check_token((self.headers.get("Authorization") or "").replace("Bearer ", "").strip())
+        if not name:
+            return self.send(401, {"error": "Vuelve a iniciar sesión"})
+        if self.path == "/api/account/data":
+            row = db_exec("SELECT Data, Updated FROM dbo.SkyMonUsers WHERE Name = ?", name, fetch="one")
+            if not row:
+                return self.send(401, {"error": "Esa cuenta ya no existe"})
+            return self.send(200, {"name": name, "data": json.loads(row[0]) if row[0] else None, "updated": row[1].isoformat() if row[1] else None})
+        if self.path == "/api/account/save":
+            data = json.dumps(b.get("data"))
+            if len(data) > 200000:
+                return self.send(413, {"error": "Partida demasiado grande"})
+            db_exec("UPDATE dbo.SkyMonUsers SET Data = ?, Updated = SYSUTCDATETIME() WHERE Name = ?", data, name)
+            return self.send(200, {"ok": True})
+        if self.path == "/api/account/password":
+            old, new = str(b.get("old", "")), str(b.get("new", ""))
+            row = db_exec("SELECT PassHash, Salt FROM dbo.SkyMonUsers WHERE Name = ?", name, fetch="one")
+            if not row or not hmac.compare_digest(bytes(row[0]), hash_pass(old, bytes(row[1]))):
+                return self.send(401, {"error": "La contraseña actual no es correcta"})
+            if len(new) < 6:
+                return self.send(400, {"error": "La contraseña nueva tiene que tener al menos 6 caracteres"})
+            salt = secrets.token_bytes(16)
+            db_exec("UPDATE dbo.SkyMonUsers SET PassHash = ?, Salt = ? WHERE Name = ?", hash_pass(new, salt), salt, name)
+            return self.send(200, {"ok": True})
+        return self.send(404, {"error": "no"})
 
     def push_post(self, b):
         with push_lock:

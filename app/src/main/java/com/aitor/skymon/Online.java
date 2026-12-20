@@ -19,7 +19,9 @@ final class Online {
 
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    static void call(String server, String method, String path, JSONObject body, Done done) {
+    static void call(String server, String method, String path, JSONObject body, Done done) { call(server, method, path, body, null, done); }
+
+    static void call(String server, String method, String path, JSONObject body, String token, Done done) {
         new Thread(() -> {
             JSONObject res = null; String err = null;
             try {
@@ -27,6 +29,7 @@ final class Online {
                 c.setConnectTimeout(6000);
                 c.setReadTimeout(8000);
                 c.setRequestMethod(method);
+                if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
                 if (body != null) {
                     c.setDoOutput(true);
                     c.setRequestProperty("Content-Type", "application/json");
