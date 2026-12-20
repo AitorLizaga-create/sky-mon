@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.aitor.skymon'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.aitor.skymon'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1"
+    }
+
+    // clave fija del proyecto: asi cada APK nuevo se instala encima del anterior sin desinstalar
+    signingConfigs {
+        casera {
+            storeFile file('sky-mon.keystore')
+            storePassword 'skymonapp'
+            keyAlias 'skymon'
+            keyPassword 'skymonapp'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.casera
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

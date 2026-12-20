@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icono propio de Sky-Mon: un huevo con nube sobre fondo cielo -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF7FE3B0"
+        android:pathData="M54,26 C66,26 75,42 75,56 C75,70 66,80 54,80 C42,80 33,70 33,56 C33,42 42,26 54,26 Z" />
+    <path android:fillColor="#FF4FB98A"
+        android:pathData="M38,58 L45,52 L52,58 L59,52 L66,58 L72,53 C73,62 70,70 64,75 L44,75 C38,70 35,64 36,58 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M42,40 C44,36 48,34 50,36 C51,32 57,32 58,37 C62,36 64,40 62,43 L43,43 C41,43 41,41 42,40 Z" />
+    <path android:fillColor="#88FFFFFF"
+        android:pathData="M44,50 C44,46 46,44 48,44 C47,47 46,50 46,54 Z" />
+</vector>

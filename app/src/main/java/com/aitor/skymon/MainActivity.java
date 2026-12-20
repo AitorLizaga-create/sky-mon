@@ -1,0 +1,846 @@
+package com.aitor.skymon;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final int BG = 0xFF101828, CARD = 0xFF1E2A44, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Random rnd = new Random();
+    private float d;
+    private SharedPreferences prefs;
+    private Game game;
+
+    private View pageHome, pageMap, pageGuide, pageMore;
+    private final TextView[] tabs = new TextView[4];
+    private int currentTab = -1;
+    private FrameLayout overlay;
+    private SceneView scene;
+    private TextView headName, headEvo, banner, statsText;
+    private LinearLayout mapList, guideList, moreList;
+    private int guideFocus = -1;
+    private boolean guideFilter = true;
+    private int lastShownId = -2, lastCalling = 0, saveCounter = 0;
+    private boolean overlayBusy = false;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            int ev = game.catchUp();
+            if (ev == Game.EV_CALL && game.calling != lastCalling && game.calling != 0) Sfx.error(MainActivity.this);
+            lastCalling = game.calling;
+            if (!overlayBusy) {
+                if (!game.hasPet() || game.dead != 0) showEggPicker();
+                else if (game.pendingEvolution >= 0) showEvolution("¡Digievolución!");
+            }
+            refresh();
+            if (++saveCounter % 10 == 0) game.save(MainActivity.this);
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        d = getResources().getDisplayMetrics().density;
+        prefs = Game.prefs(this);
+        Data.load(this);
+        Notifier.channels(this);
+        game = Game.load(this);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(CARD);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        FrameLayout content = new FrameLayout(this);
+        root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        pageHome = buildHome();
+        pageMap = buildMap();
+        pageGuide = buildGuide();
+        pageMore = buildMore();
+        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore);
+        overlay = new FrameLayout(this);
+        overlay.setVisibility(View.GONE);
+        overlay.setClickable(true);
+        content.addView(overlay);
+        root.addView(buildNav(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (68 * d)));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottom, left, right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                top = bars.top; bottom = bars.bottom; left = bars.left; right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop(); bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft(); right = insets.getSystemWindowInsetRight();
+            }
+            v.setPadding(left, top, right, bottom);
+            return insets;
+        });
+        setContentView(root);
+        select(0);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != 0)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    @Override protected void onResume() { super.onResume(); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(tick);
+        game.save(this);
+        Notifier.schedule(this, game);
+    }
+
+    // ================================================================== INICIO
+
+    private View buildHome() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, (int) (6 * d), 0, (int) (12 * d));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding((int) (18 * d), (int) (4 * d), (int) (18 * d), (int) (2 * d));
+        TextView logo = new TextView(this);
+        logo.setText("SKY-MON");
+        logo.setTextColor(ACCENT);
+        logo.setTextSize(13);
+        logo.setLetterSpacing(0.3f);
+        logo.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        headName = new TextView(this);
+        headName.setTextColor(Color.WHITE);
+        headName.setTextSize(26);
+        headName.setTypeface(Typeface.DEFAULT_BOLD);
+        headName.setShadowLayer(12 * d, 0, 0, 0x887FE3B0);
+        headEvo = new TextView(this);
+        headEvo.setTextColor(ACCENT);
+        headEvo.setTextSize(14);
+        headEvo.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(logo); head.addView(headName); head.addView(headEvo);
+        l.addView(head);
+
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable clip = round(CARD, 26);
+        clip.setStroke((int) (3 * d), 0xFF2C3E66);
+        box.setBackground(clip);
+        box.setClipToOutline(true);
+        scene = new SceneView(this);
+        scene.setGame(game);
+        box.addView(scene);
+        banner = new TextView(this);
+        banner.setTextColor(Color.WHITE);
+        banner.setTextSize(16);
+        banner.setTypeface(Typeface.DEFAULT_BOLD);
+        banner.setGravity(Gravity.CENTER);
+        banner.setPadding((int) (18 * d), (int) (8 * d), (int) (18 * d), (int) (8 * d));
+        banner.setBackground(round(0xDD101828, 20));
+        banner.setAlpha(0f);
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        bp.topMargin = (int) (12 * d);
+        box.addView(banner, bp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (310 * d), (int) (220 * d));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, (int) (6 * d), 0, (int) (10 * d));
+        l.addView(box, lp);
+
+        l.addView(buildActions());
+        statsText = new TextView(this) {
+            @Override protected void onDraw(Canvas c) { drawStats(c, this); }
+        };
+        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (230 * d)));
+        sv.addView(l);
+        return sv;
+    }
+
+    private View buildActions() {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding((int) (10 * d), 0, (int) (10 * d), 0);
+        Object[][] acts = {
+                {"meat", "Comer", 0xFFFF8A5B, 0xFFB8412A, (Runnable) this::doMeat},
+                {"pill", "Vitamina", 0xFFFF6FA0, 0xFFA02458, (Runnable) this::doProtein},
+                {"dumbbell", "Entrenar", 0xFF6C8CFF, 0xFF2A3F9E, (Runnable) this::doTrain},
+                {"heal", "Curar", 0xFF4FD68C, 0xFF1C7A4A, (Runnable) this::doHeal},
+                {"bulb", "Luz", 0xFFFFC94D, 0xFFB57A12, (Runnable) this::doLight},
+                {"broom", "Limpiar", 0xFF4CC3D9, 0xFF1D6F86, (Runnable) this::doClean},
+                {"swords", "Pelear", 0xFFFF5A5F, 0xFF9B1F2F, (Runnable) this::doBattleMenu},
+                {"map", "Zonas", 0xFFB68CFF, 0xFF5B34B5, (Runnable) () -> select(1)},
+        };
+        LinearLayout row = null;
+        for (int i = 0; i < acts.length; i++) {
+            if (i % 4 == 0) { row = new LinearLayout(this); grid.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (88 * d))); }
+            Object[] a = acts[i];
+            GameButton gb = new GameButton(this, (String) a[0], (String) a[1], (int) a[2], (int) a[3]);
+            gb.onPress((Runnable) a[4]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            lp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
+            row.addView(gb, lp);
+        }
+        return grid;
+    }
+
+    private void drawStats(Canvas c, View v) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        float w = v.getWidth(), h = v.getHeight();
+        p.setColor(CARD);
+        c.drawRoundRect(new RectF(12 * d, 6 * d, w - 12 * d, h - 6 * d), 22 * d, 22 * d, p);
+        if (!game.hasPet()) return;
+        int[][] rows = {{game.hunger, 4, 0xFFFFA726, 0xFF4A3B2A}, {game.strength, 4, 0xFFEF5350, 0xFF4A2A2E},
+                {Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A}, {Math.min(game.training, 20), 20, 0xFF42A5F5, 0xFF243A55}};
+        String[] names = {"Hambre", "Fuerza", "Errores", "Esfuerzo"};
+        for (int r = 0; r < 4; r++) {
+            float y = (34 + r * 38) * d;
+            t.setColor(Color.WHITE); t.setTextSize(15 * d); t.setTextAlign(Paint.Align.LEFT);
+            c.drawText(names[r], 28 * d, y + 6 * d, t);
+            int max = rows[r][1];
+            float x0 = 120 * d, x1 = w - 30 * d, gap = max > 10 ? 2 * d : 5 * d, seg = (x1 - x0 - gap * (max - 1)) / max;
+            for (int i = 0; i < max; i++) {
+                float x = x0 + i * (seg + gap);
+                p.setColor(i < rows[r][0] ? rows[r][2] : rows[r][3]);
+                c.drawRoundRect(new RectF(x, y - 10 * d, x + seg, y + 10 * d), 6 * d, 6 * d, p);
+            }
+        }
+        int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
+        t.setTextSize(13 * d); t.setColor(TEXT2);
+        c.drawText("Nv " + game.level + "  ·  " + game.xp + "/" + game.xpForNext() + " exp  ·  " + game.weight + " g  ·  " + game.age + " días", 28 * d, h - 46 * d, t);
+        c.drawText("Combates " + game.battlesTotal + " (" + winPct + "% victorias)  ·  " + Data.STAGES[Math.min(game.stage(), 6)], 28 * d, h - 24 * d, t);
+    }
+
+    private void refresh() {
+        if (game.hasPet()) {
+            headName.setText(Data.name(game.id));
+            int rem = game.evolutionRemaining();
+            String evo;
+            if (game.dead != 0) evo = "Ha muerto…";
+            else if (rem < 0) evo = "✨ Forma final";
+            else if (rem == 0) evo = "✨ ¡Va a digievolucionar!";
+            else {
+                int m = rem / 60, dd = m / 1440, hh = (m % 1440) / 60, mm = m % 60;
+                evo = "⏳ Digievoluciona en " + (dd > 0 ? dd + " d " : "") + (hh > 0 || dd > 0 ? hh + " h " : "") + mm + " min" + (game.isSleepTime() ? " (despierto)" : "");
+            }
+            if (game.calling == 1) evo = "❗ Tiene hambre";
+            else if (game.calling == 2) evo = "❗ Le falta fuerza";
+            else if (game.calling == 3) evo = "💤 Tiene sueño: apaga la luz";
+            headEvo.setText(evo);
+        } else { headName.setText("Elige un huevo"); headEvo.setText(""); }
+        statsText.invalidate();
+        if (game.id != lastShownId) { lastShownId = game.id; markGot(game.id); if (guideFocus < 0) buildGuideList(); }
+    }
+
+    private void say(String msg, boolean good) {
+        if (good) Sfx.ok(this); else Sfx.error(this);
+        banner.setText((good ? "✅ " : "⚠️ ") + msg);
+        banner.animate().cancel();
+        banner.setTranslationY(-30 * d);
+        banner.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(220).setInterpolator(new OvershootInterpolator(2f))
+                .withEndAction(() -> banner.animate().alpha(0f).setStartDelay(1600).setDuration(400).start()).start();
+    }
+
+    private boolean alive() {
+        if (!game.hasPet() || game.dead != 0) { say("Primero elige un huevo", false); return false; }
+        return true;
+    }
+
+    private void doMeat() {
+        if (!alive()) return;
+        if (game.feedMeat()) { scene.react("eat", "meat", 2400); say("¡Ñam ñam!", true); }
+        else say(game.isAsleep() ? "Está durmiendo" : "Está lleno", false);
+        game.save(this);
+    }
+
+    private void doProtein() {
+        if (!alive()) return;
+        if (game.feedProtein()) { scene.react("eat", "protein", 2400); say("+ fuerza", true); }
+        else say(game.isAsleep() ? "Está durmiendo" : "Tiene la fuerza al máximo", false);
+        game.save(this);
+    }
+
+    private void doHeal() {
+        if (!alive()) return;
+        if (game.heal()) { scene.react("eat", "medicine", 2000); say("¡Curado!", true); } else say("No está enfermo", false);
+        game.save(this);
+    }
+
+    private void doLight() {
+        if (!alive()) return;
+        game.toggleLight();
+        say(game.lightsOn != 0 ? "Luz encendida" : "Luz apagada: a dormir", true);
+        game.save(this);
+    }
+
+    private void doClean() {
+        if (!alive()) return;
+        if (game.poops == 0) { say("No hay cacas", false); return; }
+        game.clean();
+        scene.react("win", null, 1200);
+        say("¡Limpio!", true);
+        game.save(this);
+    }
+
+    private void doTrain() {
+        if (!alive()) return;
+        if (game.isAsleep()) { say("Está durmiendo", false); return; }
+        if (game.stage() == 0) { say("Es muy pequeño para entrenar", false); return; }
+        TrainView tv = new TrainView(this, game.stage(), game.id);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (380 * d), Gravity.CENTER);
+        lp.setMargins((int) (14 * d), 0, (int) (14 * d), 0);
+        openOverlay(tv, lp, true);
+        tv.setListener(power -> {
+            closeOverlay();
+            game.addTraining(power);
+            scene.react(power >= 3 ? "win" : "attack", null, 1500);
+            String[] txt = {"", "Flojo…", "Regular", "¡Bien! +fuerza", "¡PERFECTO! ++fuerza"};
+            say(txt[power], power >= 2);
+            game.save(this);
+        });
+    }
+
+    private void doBattleMenu() {
+        if (!alive()) return;
+        if (game.isSleepTime()) { say("Es hora de dormir", false); return; }
+        if (!game.canBattle()) { say("Aún es muy pequeño para pelear", false); return; }
+        if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
+        Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
+        new AlertDialog.Builder(this).setTitle("¿Contra quién?")
+                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "Contra el móvil de un amigo (próximamente)"}, (dlg, which) -> {
+                    if (which == 0) startBattle(false);
+                    else if (which == 1) startBattle(true);
+                    else say("Lo terminamos más adelante", false);
+                }).show();
+    }
+
+    private void startBattle(boolean area) {
+        int enemy, level, bonus = 0, dropChance;
+        boolean boss = false;
+        Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
+        if (area) {
+            if (game.areaWins >= 3) { boss = true; enemy = a.boss; level = game.areaCur * 3 + 6; bonus = 10; dropChance = 40; }
+            else { enemy = a.pool[rnd.nextInt(a.pool.length)]; level = game.areaCur * 3 + 1 + rnd.nextInt(3); dropChance = 8; }
+        } else {
+            int st = game.stage();
+            java.util.List<Integer> same = new java.util.ArrayList<>();
+            for (Data.Digi g : Data.digis) if (g.stage == st && g.id != game.id) same.add(g.id);
+            enemy = same.isEmpty() ? game.id : same.get(rnd.nextInt(same.size()));
+            level = Math.max(1, game.level + rnd.nextInt(5) - 2);
+            dropChance = 5;
+        }
+        markSeen(enemy);
+        boolean win = game.battleAgainst(enemy, level, bonus, area);
+        String r1, r2 = "";
+        if (area && win) {
+            if (boss) {
+                game.areaUnlocked = Math.max(game.areaUnlocked, Math.min(game.areaCur + 1, Data.areas.size() - 1));
+                game.areaWins = 0;
+                r1 = "¡Zona superada!";
+            } else { game.areaWins++; r1 = "+" + game.lastXp + " exp  ·  " + game.areaWins + "/3 hasta el jefe"; }
+        } else r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
+        if (win) {
+            int got = game.rollDigimental(dropChance);
+            if (got >= 0) r2 = "¡Has conseguido un Digimental!";
+            else if (area) r2 = "+1 esfuerzo";
+        } else r2 = game.sick != 0 ? "Se ha puesto enfermo" : "";
+        game.save(this);
+        android.graphics.Bitmap bg = area ? Data.areaBg(this, game.areaCur) : Data.battleBg(this, rnd.nextInt(Math.max(1, Data.battleBgCount(this))));
+        BattleView bv = new BattleView(this, game.id, enemy, win, bg, (boss ? "¡JEFE! " : "VS ") + Data.name(enemy));
+        bv.setResultText(r1, r2);
+        openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        bv.setListener(this::closeOverlay);
+    }
+
+    private void showEvolution(String title) {
+        int from = game.id, to = game.pendingEvolution;
+        FxView fx = new FxView(this, FxView.EVOLVE, from, to, 0, title);
+        openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        Sfx.fanfare(this);
+        fx.setListener(() -> { game.applyEvolution(); game.lastWasArmor = false; game.save(this); closeOverlay(); refresh(); });
+    }
+
+    private void showEggPicker() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = column();
+        l.setBackground(round(BG, 0));
+        l.addView(title(game.dead != 0 ? Data.name(game.id) + " se ha ido… Elige otro huevo" : "Elige tu huevo"));
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(4);
+        for (int i = 0; i < 14; i++) {
+            final int egg = i;
+            ImageView iv = new ImageView(this);
+            android.graphics.Bitmap b = Data.item(this, String.format("egg_%02d", i));
+            if (b != null) iv.setImageDrawable(Data.crisp(this, b));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setPadding((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
+            iv.setBackground(round(CARD, 16));
+            iv.setOnClickListener(v -> {
+                Sfx.ok(this);
+                game.newEgg(egg);
+                game.save(this);
+                closeOverlay();
+                FxView fx = new FxView(this, FxView.HATCH, -1, egg, egg, "");
+                openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+                fx.setListener(() -> { closeOverlay(); refresh(); });
+            });
+            GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
+            gp.width = (int) (76 * d); gp.height = (int) (86 * d);
+            gp.setMargins((int) (5 * d), (int) (5 * d), (int) (5 * d), (int) (5 * d));
+            grid.addView(iv, gp);
+        }
+        l.addView(grid);
+        l.addView(note("Cada huevo da un Digimon distinto. ¡Cuídalo bien para que evolucione en algo fuerte!"));
+        sv.addView(l);
+        openOverlay(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+    }
+
+    private void openOverlay(View v, FrameLayout.LayoutParams lp, boolean dim) {
+        overlayBusy = true;
+        overlay.removeAllViews();
+        overlay.setBackgroundColor(dim ? 0xAA000000 : 0x00000000);
+        overlay.addView(v, lp);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.setAlpha(0f);
+        overlay.animate().alpha(1f).setDuration(200).start();
+        overlay.setOnClickListener(dim ? (x -> closeOverlay()) : null);
+    }
+
+    private void closeOverlay() {
+        overlay.removeAllViews();
+        overlay.setVisibility(View.GONE);
+        overlayBusy = false;
+    }
+
+    // ================================================================== MAPA
+
+    private View buildMap() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = column();
+        l.addView(title("Mapa"));
+        l.addView(note("Toca una zona para llevar a tu Digimon. Gana 3 combates en ella y aparecerá el jefe: si lo vences, se abre la siguiente."));
+        mapList = new LinearLayout(this);
+        mapList.setOrientation(LinearLayout.VERTICAL);
+        l.addView(mapList);
+        sv.addView(l);
+        return sv;
+    }
+
+    private void buildMapList() {
+        mapList.removeAllViews();
+        for (int i = 0; i < Data.areas.size(); i++) {
+            Data.Area a = Data.areas.get(i);
+            boolean here = i == game.areaCur, open = i <= game.areaUnlocked;
+            LinearLayout card = new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding((int) (10 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+            GradientDrawable bg = round(here ? 0xFF24456B : CARD, 18);
+            if (here) bg.setStroke((int) (2 * d), ACCENT);
+            card.setBackground(bg);
+            ImageView thumb = new ImageView(this);
+            android.graphics.Bitmap tb = Data.areaBg(this, i);
+            if (tb != null) thumb.setImageDrawable(Data.crisp(this, tb));
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setClipToOutline(true);
+            thumb.setBackground(round(0xFF000000, 12));
+            if (!open) thumb.setAlpha(0.35f);
+            card.addView(thumb, new LinearLayout.LayoutParams((int) (84 * d), (int) (64 * d)));
+            TextView tx = new TextView(this);
+            tx.setText((i + 1) + ". " + a.name + "\nJefe: " + Data.name(a.boss) + (here ? "  ·  " + game.areaWins + "/3" : ""));
+            tx.setTextColor(open ? Color.WHITE : TEXT2);
+            tx.setTextSize(14);
+            tx.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
+            card.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            ImageView boss = new ImageView(this);
+            android.graphics.Bitmap bb = Data.sprite(this, a.boss);
+            if (bb != null) boss.setImageDrawable(Data.crisp(this, bb));
+            if (!open) boss.setAlpha(0.3f);
+            card.addView(boss, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
+            TextView st = new TextView(this);
+            st.setText(here ? "Aquí" : open ? "Ir" : "🔒");
+            st.setTextColor(here ? ACCENT : Color.WHITE);
+            st.setTypeface(Typeface.DEFAULT_BOLD);
+            st.setGravity(Gravity.CENTER);
+            card.addView(st, new LinearLayout.LayoutParams((int) (44 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+            final int idx = i;
+            card.setOnClickListener(v -> {
+                if (idx > game.areaUnlocked) { Sfx.error(this); return; }
+                if (idx == game.areaCur) { select(0); startBattleChecked(); return; }
+                game.areaCur = idx; game.areaWins = 0; game.save(this);
+                Sfx.ok(this);
+                buildMapList();
+            });
+            mapList.addView(card, wrap());
+        }
+    }
+
+    private void startBattleChecked() {
+        if (!alive()) return;
+        if (game.isSleepTime()) { say("Es hora de dormir", false); return; }
+        if (!game.canBattle()) { say("Aún es muy pequeño para pelear", false); return; }
+        if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
+        startBattle(true);
+    }
+
+    // ================================================================== GUIA
+
+    private View buildGuide() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = column();
+        l.addView(title("Guía de evoluciones"));
+        Switch f = new Switch(this);
+        f.setText("Solo mi Digimon (y su línea)");
+        f.setTextColor(Color.WHITE);
+        f.setChecked(true);
+        f.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+        f.setBackground(round(CARD, 14));
+        f.setOnCheckedChangeListener((b, on) -> { guideFilter = on; guideFocus = -1; buildGuideList(); });
+        l.addView(f, wrap());
+        guideList = new LinearLayout(this);
+        guideList.setOrientation(LinearLayout.VERTICAL);
+        l.addView(guideList);
+        sv.addView(l);
+        return sv;
+    }
+
+    private void buildGuideList() {
+        if (guideList == null) return;
+        guideList.removeAllViews();
+        int me = game.hasPet() ? game.id : -1;
+        if (guideFilter || guideFocus >= 0) {
+            int id = guideFocus >= 0 ? guideFocus : me;
+            Data.Digi g = Data.digi(id);
+            if (g == null) { guideList.addView(note("Elige un huevo o quita el filtro para ver todos.")); return; }
+            if (guideFocus >= 0 && guideFocus != me && me >= 0) guideList.addView(button("← Volver a mi Digimon", 0xFF3B4A6B, v -> { guideFocus = -1; buildGuideList(); }));
+            guideList.addView(digiRow(g, Data.STAGES[Math.min(g.stage, 6)] + (g.attr.isEmpty() ? "" : " · " + g.attr) + (id == me ? "  (el tuyo)" : ""), true));
+            guideList.addView(section("Viene de"));
+            if (g.from.isEmpty()) guideList.addView(note(g.stage == 0 ? "Sale de un huevo." : "—"));
+            for (int f : g.from) {
+                Data.Digi p = Data.digi(f);
+                if (p == null) continue;
+                String cond = "";
+                for (Data.Evo e : p.evo) if (e.to == id) cond = e.text;
+                guideList.addView(digiRow(p, cond, false));
+            }
+            guideList.addView(section("Evoluciona a"));
+            if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
+            for (Data.Evo e : g.evo) { Data.Digi n = Data.digi(e.to); if (n != null) guideList.addView(digiRow(n, e.text, false)); }
+        } else {
+            int last = -1;
+            for (Data.Digi g : Data.digis) {
+                if (g.stage != last) { guideList.addView(section(Data.STAGES[Math.min(g.stage, 6)])); last = g.stage; }
+                guideList.addView(digiRow(g, g.evo.isEmpty() ? "Forma final" : g.evo.size() + " evoluciones", false));
+            }
+        }
+    }
+
+    private View digiRow(Data.Digi g, String sub, boolean big) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+        r.setBackground(round(big ? 0xFF24456B : CARD, 14));
+        ImageView iv = new ImageView(this);
+        android.graphics.Bitmap b = Data.sprite(this, g.id);
+        boolean known = gotSet().contains(g.id) || seenSet().contains(g.id);
+        if (b != null) iv.setImageDrawable(Data.crisp(this, b));
+        if (!known) iv.setColorFilter(0xFF000000);       // silueta si aun no lo has visto
+        int sz = (int) ((big ? 90 : 52) * d);
+        r.addView(iv, new LinearLayout.LayoutParams(sz, sz));
+        TextView t = new TextView(this);
+        t.setText(g.name + "\n" + sub);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(big ? 17 : 14);
+        t.setPadding((int) (12 * d), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.setOnClickListener(v -> { guideFocus = g.id; buildGuideList(); });
+        r.setLayoutParams(wrap());
+        return r;
+    }
+
+    // ================================================================== MAS (Digimentales, Library, Backup, fondo, ajustes)
+
+    private View buildMore() {
+        ScrollView sv = new ScrollView(this);
+        moreList = column();
+        sv.addView(moreList);
+        return sv;
+    }
+
+    private void buildMoreList() {
+        LinearLayout l = moreList;
+        l.removeAllViews();
+        l.addView(title("Más"));
+        // Digimentales y armor
+        l.addView(section("Digimentales"));
+        GridLayout dg = new GridLayout(this);
+        dg.setColumnCount(7);
+        for (int i = 0; i < 14; i++) {
+            ImageView iv = new ImageView(this);
+            android.graphics.Bitmap b = Data.item(this, String.format("digimental_%02d", i));
+            if (b != null) iv.setImageDrawable(Data.crisp(this, b));
+            if ((game.digimentals & (1 << i)) == 0) iv.setAlpha(0.2f);
+            GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
+            gp.width = (int) (42 * d); gp.height = (int) (42 * d);
+            gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+            dg.addView(iv, gp);
+        }
+        l.addView(dg);
+        int armor = game.hasPet() ? game.armorTarget() : -1;
+        if (armor >= 0) l.addView(button("✨ Armor Digievolución → " + Data.name(armor), 0xFFB5751B, v -> {
+            if (game.armorEvolve()) { select(0); showEvolution("¡Armor Digievolución!"); }
+        }));
+        else l.addView(note("Salen al ganar combates. Algunos Digimon los usan para la Armor Digievolución."));
+        // Library
+        Set<Integer> got = gotSet(), seen = seenSet();
+        l.addView(section("Library  ·  vistos " + (seen.size() + got.size()) + "  ·  conseguidos " + got.size() + " / " + Data.digis.size()));
+        GridLayout lib = new GridLayout(this);
+        lib.setColumnCount(6);
+        for (Data.Digi g : Data.digis) {
+            FrameLayout cell = new FrameLayout(this);
+            cell.setBackground(round(got.contains(g.id) ? 0xFF24456B : CARD, 10));
+            ImageView iv = new ImageView(this);
+            android.graphics.Bitmap b = Data.sprite(this, g.id);
+            if (b != null) iv.setImageDrawable(Data.crisp(this, b));
+            if (!got.contains(g.id) && !seen.contains(g.id)) iv.setColorFilter(0xFF000000);
+            else if (!got.contains(g.id)) iv.setAlpha(0.55f);
+            iv.setPadding((int) (6 * d), (int) (6 * d), (int) (6 * d), (int) (12 * d));
+            cell.addView(iv);
+            TextView n = new TextView(this);
+            n.setText(String.format("%03d", g.id + 1));
+            n.setTextColor(TEXT2);
+            n.setTextSize(9);
+            n.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+            cell.addView(n, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            cell.setOnClickListener(v -> { guideFilter = true; guideFocus = g.id; buildGuideList(); select(2); });
+            GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
+            gp.width = (int) (50 * d); gp.height = (int) (58 * d);
+            gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+            lib.addView(cell, gp);
+        }
+        l.addView(lib);
+        // Backup
+        l.addView(section("Backup (2 huecos)"));
+        for (int s = 0; s < 2; s++) {
+            final int slot = s;
+            String raw = prefs.getString("bk" + s, null);
+            Game stored = null;
+            if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
+            final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
+            String label = st != null ? (s + 1) + ": " + Data.name(st.id) + "  Nv " + st.level + "  ·  recuperar" : (s + 1) + ": vacío  ·  guardar el actual";
+            l.addView(button(label, st != null ? 0xFF2E5B8A : 0xFF3B4A6B, v -> backup(slot, st)));
+        }
+        l.addView(note("Guardar: tu Digimon queda a salvo y empiezas con un huevo. Recuperar: vuelve, y el que tenías se guarda en su lugar."));
+        // fondo de casa
+        l.addView(section("Fondo de casa"));
+        LinearLayout row = new LinearLayout(this);
+        int nb = Math.max(1, Data.homeBgCount(this));
+        row.addView(button("◀", 0xFF3B4A6B, v -> { game.homeBg = (game.homeBg + nb - 1) % nb; game.save(this); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(button("▶", 0xFF3B4A6B, v -> { game.homeBg = (game.homeBg + 1) % nb; game.save(this); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        l.addView(row);
+        // ajustes
+        l.addView(section("Ajustes"));
+        Switch snd = new Switch(this);
+        snd.setText("Sonidos 8 bits");
+        snd.setTextColor(Color.WHITE);
+        snd.setChecked(prefs.getBoolean("sounds", true));
+        snd.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+        snd.setBackground(round(CARD, 14));
+        snd.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("sounds", on).apply());
+        l.addView(snd, wrap());
+        l.addView(button("Notificaciones de Sky-Mon", 0xFF3B4A6B, v ->
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
+        l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)
+                .setTitle("¿Seguro?").setMessage("Perderás a " + Data.name(game.id) + " (si no lo guardas en el Backup).")
+                .setPositiveButton("Sí", (dl, w) -> { game.id = -1; game.save(this); select(0); })
+                .setNegativeButton("No", null).show()));
+    }
+
+    private void backup(int slot, Game stored) {
+        if (stored == null) {
+            if (!game.hasPet() || game.dead != 0) { Sfx.error(this); return; }
+            prefs.edit().putString("bk" + slot, game.toJson().toString()).apply();
+            game.id = -1; game.save(this);
+            Sfx.ok(this);
+            select(0);
+        } else {
+            if (game.hasPet() && game.dead == 0) prefs.edit().putString("bk" + slot, game.toJson().toString()).apply();
+            else prefs.edit().remove("bk" + slot).apply();
+            stored.lastRealMs = System.currentTimeMillis();     // el tiempo guardado no corre
+            game.fromJson(stored.toJson());
+            game.save(this);
+            Sfx.ok(this);
+            select(0);
+        }
+        buildMoreList();
+    }
+
+    // ---- Library: vistos (rivales) y conseguidos (los tuyos)
+    private Set<Integer> setFrom(String key) {
+        Set<Integer> s = new HashSet<>();
+        for (String x : prefs.getString(key, "").split(",")) if (!x.isEmpty()) try { s.add(Integer.parseInt(x)); } catch (Exception ignored) { }
+        return s;
+    }
+    private Set<Integer> gotSet() { return setFrom("got"); }
+    private Set<Integer> seenSet() { return setFrom("seen"); }
+    private void addTo(String key, int id) {
+        if (id < 0) return;
+        Set<Integer> s = setFrom(key);
+        if (s.add(id)) { StringBuilder b = new StringBuilder(); for (int x : s) b.append(x).append(','); prefs.edit().putString(key, b.toString()).apply(); }
+    }
+    private void markGot(int id) { addTo("got", id); }
+    private void markSeen(int id) { addTo("seen", id); }
+
+    // ================================================================== NAVEGACION
+
+    private View buildNav() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setBackgroundColor(CARD);
+        String[] icons = {"home", "map", "book", "gear"};
+        String[] names = {"Inicio", "Mapa", "Guía", "Más"};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            final String ic = icons[i];
+            TextView tv = new TextView(this) {
+                @Override protected void onDraw(Canvas c) {
+                    float w = getWidth(), h = getHeight(), s = h * 0.42f;
+                    if (currentTab == idx) {
+                        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        g.setColor(0x337FE3B0);
+                        c.drawRoundRect(new RectF(w * 0.14f, h * 0.08f, w * 0.86f, h * 0.92f), 16 * d, 16 * d, g);
+                    }
+                    Icons.draw(c, ic, new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s));
+                    super.onDraw(c);
+                }
+            };
+            tv.setText(names[i]);
+            tv.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+            tv.setPadding(0, 0, 0, (int) (8 * d));
+            tv.setTextSize(11);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setOnClickListener(v -> {
+                if (currentTab != idx) Sfx.tab(this);
+                v.setScaleX(0.85f); v.setScaleY(0.85f);
+                v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(3f)).start();
+                select(idx);
+            });
+            tabs[i] = tv;
+            nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        return nav;
+    }
+
+    private void select(int i) {
+        View[] pages = {pageHome, pageMap, pageGuide, pageMore};
+        boolean changed = i != currentTab;
+        currentTab = i;
+        if (i == 1) buildMapList();
+        if (i == 2) buildGuideList();
+        if (i == 3) buildMoreList();
+        for (int k = 0; k < 4; k++) {
+            if (k == i) {
+                pages[k].setVisibility(View.VISIBLE);
+                if (changed) { pages[k].setAlpha(0f); pages[k].setTranslationY(24 * d); pages[k].animate().alpha(1f).translationY(0).setDuration(240).start(); }
+            } else pages[k].setVisibility(View.GONE);
+            tabs[k].setTextColor(k == i ? ACCENT : TEXT2);
+            tabs[k].invalidate();
+        }
+    }
+
+    // ================================================================== piezas de interfaz
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding((int) (16 * d), (int) (16 * d), (int) (16 * d), (int) (16 * d));
+        return l;
+    }
+
+    private TextView title(String s) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(24);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding((int) (4 * d), (int) (6 * d), 0, (int) (12 * d));
+        return tv;
+    }
+
+    private TextView section(String s) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextColor(ACCENT);
+        tv.setTextSize(15);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding((int) (4 * d), (int) (14 * d), 0, (int) (6 * d));
+        return tv;
+    }
+
+    private TextView note(String s) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextColor(TEXT2);
+        tv.setTextSize(13);
+        tv.setPadding((int) (4 * d), (int) (4 * d), 0, (int) (8 * d));
+        return tv;
+    }
+
+    private GradientDrawable round(int color, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(r * d);
+        return g;
+    }
+
+    private LinearLayout.LayoutParams wrap() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, (int) (5 * d), 0, (int) (5 * d));
+        return lp;
+    }
+
+    private TextView button(String s, int color, View.OnClickListener l) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(15);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding((int) (10 * d), (int) (14 * d), (int) (10 * d), (int) (14 * d));
+        tv.setBackground(round(color, 16));
+        tv.setOnClickListener(v -> {
+            v.setScaleX(0.94f); v.setScaleY(0.94f);
+            v.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(new OvershootInterpolator(3f)).start();
+            Sfx.tap(this);
+            l.onClick(v);
+        });
+        tv.setLayoutParams(wrap());
+        return tv;
+    }
+}
