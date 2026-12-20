@@ -29,6 +29,7 @@ final class Game {
     int battlesStage, winsStage, battlesTotal, winsTotal, age, weight;
     int evoTimer, hungerTimer, strengthTimer, poopTimer, ageTimer, callTimer, calling, dead;
     int homeBg = 9, areaUnlocked, areaCur, areaWins, digimentals, level = 1, xp;
+    int frozen;                      // congelado: el tiempo no corre
     long lastRealMs;                 // ultima vez que se actualizo (hora del movil)
 
     // ---- temporal
@@ -41,9 +42,16 @@ final class Game {
     int stage() { Data.Digi d = info(); return d != null ? d.stage : 0; }
 
     /** Hora del dia en segundos: la del movil (asi siempre esta en hora). */
-    static int clockSec() {
+    /** Desfase de la hora del juego respecto a la del movil (segundos), para "Modificar hora". */
+    static int clockOffset = 0;
+
+    static int realClockSec() {
         Calendar c = Calendar.getInstance();
         return c.get(Calendar.HOUR_OF_DAY) * 3600 + c.get(Calendar.MINUTE) * 60 + c.get(Calendar.SECOND);
+    }
+
+    static int clockSec() {
+        return ((realClockSec() + clockOffset) % 86400 + 86400) % 86400;
     }
 
     void newEgg(int eggId) {
@@ -198,7 +206,7 @@ final class Game {
      */
     int catchUp() {
         long now = System.currentTimeMillis();
-        if (lastRealMs == 0 || id < 0) { lastRealMs = now; return EV_NONE; }
+        if (lastRealMs == 0 || id < 0 || frozen != 0) { lastRealMs = now; return EV_NONE; }
         long secs = (now - lastRealMs) / 1000;
         if (secs <= 0) return EV_NONE;
         secs = Math.min(secs, 14L * 86400);          // como mucho dos semanas
@@ -331,7 +339,7 @@ final class Game {
     private static final String[] FIELDS = {"id", "hunger", "strength", "poops", "sick", "lightsOn", "careMistakes", "overfeed",
             "training", "battlesStage", "winsStage", "battlesTotal", "winsTotal", "age", "weight", "evoTimer", "hungerTimer",
             "strengthTimer", "poopTimer", "ageTimer", "callTimer", "calling", "dead", "homeBg", "areaUnlocked", "areaCur",
-            "areaWins", "digimentals", "level", "xp", "pendingEvolution"};
+            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen"};
 
     JSONObject toJson() {
         JSONObject o = new JSONObject();
@@ -352,6 +360,7 @@ final class Game {
     void save(Context c) { prefs(c).edit().putString("pet", toJson().toString()).apply(); }
 
     static Game load(Context c) {
+        clockOffset = prefs(c).getInt("clockOffset", 0);
         Game g = new Game();
         String s = prefs(c).getString("pet", null);
         if (s != null) try { g.fromJson(new JSONObject(s)); } catch (Exception ignored) { }

@@ -30,7 +30,7 @@ public class Notifier extends BroadcastReceiver {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, Notifier.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi);
-        if (!g.hasPet() || g.dead != 0) return;
+        if (!g.hasPet() || g.dead != 0 || g.frozen != 0) return;
         // copia del estado para simular sin tocar el real
         Game sim = new Game();
         sim.fromJson(g.toJson());

@@ -151,6 +151,22 @@ final class Icons {
                 c.drawCircle(x - s * 0.04f, y - s * 0.06f, s * 0.11f, fill);
                 break;
             }
+            case "status": {
+                // corazon con linea de pulso
+                p.moveTo(x, y + s * 0.34f);
+                p.cubicTo(x - s * 0.5f, y, x - s * 0.36f, y - s * 0.4f, x, y - s * 0.16f);
+                p.cubicTo(x + s * 0.36f, y - s * 0.4f, x + s * 0.5f, y, x, y + s * 0.34f);
+                p.close();
+                shape(c, p, s, y - s * 0.34f, y + s * 0.34f, 0xFF6FF0C0, 0xFF1C8A63);
+                Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
+                ln.setStyle(Paint.Style.STROKE); ln.setStrokeWidth(s * 0.06f); ln.setColor(0xFFFFFFFF);
+                ln.setStrokeCap(Paint.Cap.ROUND); ln.setStrokeJoin(Paint.Join.ROUND);
+                Path pl = new Path();
+                pl.moveTo(x - s * 0.3f, y); pl.lineTo(x - s * 0.1f, y); pl.lineTo(x - s * 0.03f, y - s * 0.14f);
+                pl.lineTo(x + s * 0.05f, y + s * 0.12f); pl.lineTo(x + s * 0.11f, y); pl.lineTo(x + s * 0.3f, y);
+                c.drawPath(pl, ln);
+                break;
+            }
             case "bell": {
                 p.moveTo(x - s * 0.3f, y + s * 0.2f);
                 p.cubicTo(x - s * 0.24f, y + s * 0.05f, x - s * 0.3f, y - s * 0.34f, x, y - s * 0.34f);

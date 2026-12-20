@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
                 {"bulb", "Luz", 0xFFFFC94D, 0xFFB57A12, (Runnable) this::doLight},
                 {"broom", "Limpiar", 0xFF4CC3D9, 0xFF1D6F86, (Runnable) this::doClean},
                 {"swords", "Pelear", 0xFFFF5A5F, 0xFF9B1F2F, (Runnable) this::doBattleMenu},
-                {"map", "Zonas", 0xFFB68CFF, 0xFF5B34B5, (Runnable) () -> select(1)},
+                {"status", "Estado", 0xFF4FE0B0, 0xFF1B7F60, (Runnable) this::showStatus},
         };
         LinearLayout row = null;
         for (int i = 0; i < acts.length; i++) {
@@ -255,7 +255,8 @@ public class MainActivity extends Activity {
                 int m = rem / 60, dd = m / 1440, hh = (m % 1440) / 60, mm = m % 60;
                 evo = "⏳ Digievoluciona en " + (dd > 0 ? dd + " d " : "") + (hh > 0 || dd > 0 ? hh + " h " : "") + mm + " min" + (game.isSleepTime() ? " (despierto)" : "");
             }
-            if (game.calling == 1) evo = "❗ Tiene hambre";
+            if (game.frozen != 0) evo = "❄ Congelado: el tiempo no corre";
+            else if (game.calling == 1) evo = "❗ Tiene hambre";
             else if (game.calling == 2) evo = "❗ Le falta fuerza";
             else if (game.calling == 3) evo = "💤 Tiene sueño: apaga la luz";
             headEvo.setText(evo);
@@ -334,7 +335,7 @@ public class MainActivity extends Activity {
 
     private void doBattleMenu() {
         if (!alive()) return;
-        if (game.isSleepTime()) { say("Es hora de dormir", false); return; }
+        if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
         if (!game.canBattle()) { say("Aún es muy pequeño para pelear", false); return; }
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
@@ -386,6 +387,83 @@ public class MainActivity extends Activity {
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
         bv.setListener(this::closeOverlay);
+    }
+
+    // ================================================================== ESTADO (backup, congelar, hora)
+
+    private static String hhmm(int sec) { return String.format("%02d:%02d", sec / 3600, (sec / 60) % 60); }
+
+    private void showStatus() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = column();
+        l.setBackground(round(CARD, 26));
+        l.addView(title("Estado"));
+        if (game.hasPet() && game.dead == 0) {
+            String tn = Game.TIER_NAME[Game.tier(game.id)];
+            l.addView(note(Data.name(game.id) + "  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + (tn.isEmpty() ? "" : "  ·  " + tn)
+                    + "\n⚡ Poder " + game.power() + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap()
+                    + "\n" + game.age + " días  ·  " + game.weight + " g  ·  errores " + game.careMistakes
+                    + "\nCombates " + game.battlesTotal + "  ·  victorias " + game.winsTotal));
+        }
+        // ---- hora
+        l.addView(section("Hora del juego: " + hhmm(Game.clockSec()) + (Game.clockOffset != 0 ? "  (móvil " + hhmm(Game.realClockSec()) + ")" : "")));
+        l.addView(button("🕒 Modificar hora", 0xFF2E5B8A, v -> {
+            int now = Game.clockSec();
+            new android.app.TimePickerDialog(this, (tp, h, m) -> {
+                int target = h * 3600 + m * 60;
+                int off = target - (Game.realClockSec() / 60) * 60;
+                off = ((off % 86400) + 86400) % 86400;
+                if (off > 43200) off -= 86400;
+                Game.clockOffset = off;
+                prefs.edit().putInt("clockOffset", off).apply();
+                game.save(this);
+                closeOverlay(); showStatus();
+                say("Hora del juego: " + hhmm(Game.clockSec()), true);
+            }, now / 3600, (now / 60) % 60, true).show();
+        }));
+        if (Game.clockOffset != 0) l.addView(button("Usar la hora del móvil", 0xFF3B4A6B, v -> {
+            Game.clockOffset = 0;
+            prefs.edit().remove("clockOffset").apply();
+            closeOverlay(); showStatus();
+        }));
+        l.addView(note("Sirve para que duerma cuando a ti te venga bien (duerme de 21:00 a 8:00 en la hora del juego)."));
+        // ---- congelar
+        l.addView(section("Congelar"));
+        boolean fz = game.frozen != 0;
+        l.addView(button(fz ? "🔥 Descongelar (el tiempo vuelve a correr)" : "❄ Congelar (pausa el tiempo)", fz ? 0xFFB5751B : 0xFF2B7FB5, v -> {
+            if (!game.hasPet() || game.dead != 0) { say("No hay Digimon", false); return; }
+            game.catchUp();
+            game.frozen = fz ? 0 : 1;
+            game.lastRealMs = System.currentTimeMillis();
+            game.save(this);
+            Notifier.schedule(this, game);
+            closeOverlay(); showStatus();
+            say(fz ? "Descongelado" : "Congelado: no pasará hambre ni hará caca", true);
+        }));
+        l.addView(note("Mientras está congelado no pasa el tiempo: ni hambre, ni cacas, ni evolución, ni avisos."));
+        // ---- backup
+        l.addView(section("Backup (2 huecos)"));
+        for (int i = 0; i < 2; i++) {
+            final int slot = i;
+            String raw = prefs.getString("bk" + i, null);
+            Game stored = null;
+            if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
+            final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
+            String label = st != null ? "Sacar " + (i + 1) + ": " + Data.name(st.id) + "  Nv " + st.level : "Guardar en hueco " + (i + 1) + " (vacío)";
+            l.addView(button(label, st != null ? 0xFF2E5B8A : 0xFF3B4A6B, v -> {
+                String q = st != null ? "¿Sacar a " + Data.name(st.id) + "?" + (game.hasPet() && game.dead == 0 ? " " + Data.name(game.id) + " se guardará en su lugar." : "")
+                        : "¿Guardar a " + Data.name(game.id) + "? Empezarás con un huevo nuevo.";
+                new AlertDialog.Builder(this).setTitle("Backup").setMessage(q)
+                        .setPositiveButton("Sí", (dl, w) -> { closeOverlay(); backup(slot, st); })
+                        .setNegativeButton("No", null).show();
+            }));
+        }
+        l.addView(note("En el backup el tiempo no corre: tu Digimon queda tal cual hasta que lo saques."));
+        l.addView(button("Cerrar", 0xFF3B4A6B, v -> closeOverlay()));
+        sv.addView(l);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
+        openOverlay(sv, lp, true);
     }
 
     // ================================================================== COMBATE ONLINE (codigo de 6 digitos)
@@ -640,7 +718,7 @@ public class MainActivity extends Activity {
 
     private void startBattleChecked() {
         if (!alive()) return;
-        if (game.isSleepTime()) { say("Es hora de dormir", false); return; }
+        if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
         if (!game.canBattle()) { say("Aún es muy pequeño para pelear", false); return; }
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         startBattle(true);
