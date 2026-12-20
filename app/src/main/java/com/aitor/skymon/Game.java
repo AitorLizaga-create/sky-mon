@@ -73,19 +73,19 @@ final class Game {
     /** Nivel maximo segun la etapa: al digievolucionar sube el techo. */
     static final int[] LEVEL_CAP = {5, 10, 20, 35, 50, 70, 99};
     /** Poder base de cada etapa y extra por Digimon (0 normal, 1 fuerte, 2 muy fuerte, 3 legendario). */
-    static final int[] BASE_POWER = {5, 12, 30, 70, 150, 300, 520};
+    static final int[] BASE_POWER = {50, 120, 300, 700, 1500, 3000, 5200};
     static final int[] TIER_PCT = {100, 125, 155, 190};
     static final int[] TIER = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,1,1,0,0,0,0,0,0,0,0,1,0,1,0,1,0,0,1,1,0,0,1,1,0,0,1,0,0,0,0,1,1,0,0,1,0,0,0,1,0,0,2,0,0,1,2,1,0,1,0,0,0,1,0,1,0,1,1,1,2,1,3,3,2,1,0,1,2,1,1,2,1,1,0,0,2,2,0,0,1,0,2,2,1,1,1,2,1,1,2,2,2,3,3,2,2,2,2,3,2,3,3,3};
     static final String[] TIER_NAME = {"", "Fuerte", "Muy fuerte", "Legendario"};
 
     static int tier(int id) { return id >= 0 && id < TIER.length ? TIER[id] : 0; }
     static int levelCap(int id) { Data.Digi d = Data.digi(id); return LEVEL_CAP[Math.min(d != null ? d.stage : 0, 6)]; }
-    /** Poder total: base de la etapa x extra del Digimon, +3% por cada nivel. */
+    /** Poder total: base de la etapa x extra del Digimon, +5% por cada nivel. */
     static int power(int id, int lvl) {
         Data.Digi d = Data.digi(id);
         int st = Math.min(d != null ? d.stage : 0, 6);
         lvl = Math.max(1, Math.min(lvl, LEVEL_CAP[st]));
-        return Math.round(BASE_POWER[st] * TIER_PCT[tier(id)] / 100f * (1 + (lvl - 1) * 0.03f));
+        return Math.round(BASE_POWER[st] * TIER_PCT[tier(id)] / 100f * (1 + (lvl - 1) * 0.05f));
     }
     int power() { return power(id, level); }
     int levelCap() { return levelCap(id); }
@@ -259,7 +259,7 @@ final class Game {
         training += EFF[power];
         strength = Math.min(4, strength + STR[power]);
         trainBoost = BOOST[power];
-        gainXp(power * BASE_POWER[Math.min(stage(), 6)] / 2);
+        gainXp(power * BASE_POWER[Math.min(stage(), 6)] / 20);
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 1) weight -= 2;
         if (calling == 2 && strength > 0) calling = 0;
     }
@@ -304,7 +304,7 @@ final class Game {
         Data.Digi e = Data.digi(enemyId);
         // exp segun el poder del rival: ganar da el triple de su poder, perder un tercio
         int ep = power(enemyId, enemyLevel);
-        lastXp = win ? ep * 3 + bonus * 5 : Math.max(1, ep / 3);
+        lastXp = win ? ep * 3 / 10 + bonus * 5 : Math.max(1, ep / 30);
         gainXp(lastXp);
         return win;
     }
