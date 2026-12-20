@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
         prefs = Game.prefs(this);
         Data.load(this);
         Notifier.channels(this);
+        Sfx.preload(this);
         game = Game.load(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(CARD);

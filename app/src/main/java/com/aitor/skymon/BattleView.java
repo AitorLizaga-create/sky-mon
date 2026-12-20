@@ -36,6 +36,7 @@ public class BattleView extends View {
     private long phaseStart = SystemClock.uptimeMillis();
     private Listener listener;
     private boolean finished;
+    private int lastHitSound = -1;
 
     private boolean guest;      // online: el plan se hace desde el punto de vista del anfitrion
 
@@ -154,6 +155,7 @@ public class BattleView extends View {
             float y = ground - h * 0.2f - (hit[step] == 0 ? h * 0.15f * sub / 650f : 0);
             drawAttack(c, who, x, y, (2.2f + st * 0.5f) * d, !mineTurn);
         }
+        if (impact && hit[step] == 1 && step != lastHitSound) { lastHitSound = step; Sfx.hit(getContext()); }
         if (impact) {
             float tx = mineTurn ? w * 0.73f : w * 0.27f;
             t.setTextSize(26 * d);

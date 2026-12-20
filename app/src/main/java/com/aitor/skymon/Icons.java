@@ -189,28 +189,36 @@ final class Icons {
                 break;
             }
             case "guild": {
-                // aparato redondo: carcasa clara, aro que se ilumina cuando hay mensajes o retos, y el centro negro
-                float r = s * 0.44f;
-                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
-                q.setColor(0xFF15202E); c.drawCircle(x, y, r + s * 0.03f, q);
-                q.setColor(0xFFCDEFF6); c.drawCircle(x, y, r, q);
-                q.setColor(0xFF8FBFCC); c.drawCircle(x, y + s * 0.03f, r * 0.86f, q);
-                if (guildAlert) {
-                    float pulse = 0.55f + 0.45f * (float) Math.abs(Math.sin(android.os.SystemClock.uptimeMillis() / 260.0));
-                    q.setColor(0xFF7FE3FF); q.setAlpha((int) (120 * pulse));
-                    c.drawCircle(x, y, r * 0.98f, q);
-                    q.setAlpha(255);
-                    q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(s * 0.09f);
-                    q.setColor(blend(0xFF3FD0FF, 0xFFFFFFFF, pulse * 0.5f));
-                    c.drawCircle(x, y, r * 0.7f, q);
-                    q.setStyle(Paint.Style.FILL);
-                } else {
-                    q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(s * 0.07f); q.setColor(0xFF3A6C7A);
-                    c.drawCircle(x, y, r * 0.7f, q);
-                    q.setStyle(Paint.Style.FILL);
+                // aparato redondo en pixel art: el aro (R) se ilumina si hay algo nuevo y el centro es negro
+                String[] art = {
+                        ".....KKKKKK.....", "...KKWWWWWWKK...", "..KWWWWWWWWWCK..", ".KWWWCRRRRCWWCK.", ".KWWRRKKKKRRWCK.",
+                        "KWWRRKKKKKKRRCCK", "KWCRKgKKKKKKRCCK", "KWCRKKKKKKKKRCCK", "KWCRKKKKKKKKRCCK", "KWCRKKKKKKKKRCSK",
+                        "KWCRRKKKKKKRRCSK", ".KWCRRKKKKRRCSK.", ".KCCCCRRRRCCSSK.", "..KCCCCCCCCSSK..", "...KKSSSSSSKK...", ".....KKKKKK....."};
+                float pulse = guildAlert ? 0.5f + 0.5f * (float) Math.abs(Math.sin(android.os.SystemClock.uptimeMillis() / 240.0)) : 0;
+                int ring = guildAlert ? blend(0xFF2FC8FF, 0xFFE8FBFF, pulse) : 0xFF2E5560;
+                float cell = s / 16f, x0 = x - s / 2, y0 = y - s / 2;
+                Paint q = new Paint();
+                if (guildAlert) {                       // halo alrededor del aro
+                    Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    g.setColor(0xFF7FE3FF); g.setAlpha((int) (90 * pulse));
+                    c.drawCircle(x, y, s * 0.56f, g);
                 }
-                q.setColor(0xFF000000); c.drawCircle(x, y, r * 0.52f, q);
-                q.setColor(0x55FFFFFF); c.drawCircle(x - r * 0.2f, y - r * 0.2f, r * 0.1f, q);
+                for (int yy = 0; yy < 16; yy++)
+                    for (int xx = 0; xx < 16; xx++) {
+                        char ch = art[yy].charAt(xx);
+                        int col;
+                        switch (ch) {
+                            case 'K': col = 0xFF0C0F16; break;
+                            case 'W': col = 0xFFDDF5FA; break;
+                            case 'C': col = 0xFF9CCFDB; break;
+                            case 'S': col = 0xFF5E8F9C; break;
+                            case 'R': col = ring; break;
+                            case 'g': col = 0xFF4A5060; break;
+                            default: continue;
+                        }
+                        q.setColor(col);
+                        c.drawRect(x0 + xx * cell, y0 + yy * cell, x0 + (xx + 1) * cell + 0.5f, y0 + (yy + 1) * cell + 0.5f, q);
+                    }
                 break;
             }
             case "social": {

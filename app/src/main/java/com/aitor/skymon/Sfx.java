@@ -2,61 +2,44 @@ package com.aitor.skymon;
 
 import android.content.Context;
 import android.media.AudioAttributes;
-import android.media.AudioFormat;
-import android.media.AudioTrack;
+import android.media.SoundPool;
 
-/** Sonidos 8 bits propios, generados al vuelo (onda cuadrada), sin archivos de audio. */
+/** Efectos de sonido 8 bits (clips en res/raw) con SoundPool. */
 final class Sfx {
-    private static final int RATE = 22050;
+    private static SoundPool pool;
+    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin;
 
-    /** notas: {frecuencia Hz, duracion ms}; 0 Hz = silencio */
-    private static final int[][] TAP = {{1320, 35}};
-    private static final int[][] OK = {{880, 60}, {1175, 60}, {1568, 110}};
-    private static final int[][] ERROR = {{220, 120}, {165, 160}};
-    private static final int[][] TAB = {{988, 30}, {1319, 40}};
-    private static final int[][] TRAIN = {{523, 70}, {659, 70}, {784, 70}, {1047, 160}};
+    private static synchronized void init(Context c) {
+        if (pool != null) return;
+        pool = new SoundPool.Builder().setMaxStreams(6).setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
+        Context a = c.getApplicationContext();
+        sTap = pool.load(a, R.raw.sfx_tap, 1);
+        sTab = pool.load(a, R.raw.sfx_tab, 1);
+        sOk = pool.load(a, R.raw.sfx_ok, 1);
+        sError = pool.load(a, R.raw.sfx_error, 1);
+        sFanfare = pool.load(a, R.raw.sfx_fanfare, 1);
+        sHit = pool.load(a, R.raw.sfx_hit, 1);
+        sCoin = pool.load(a, R.raw.sfx_coin, 1);
+    }
 
-    static void tap(Context c) { play(c, TAP); }
-    static void ok(Context c) { play(c, OK); }
-    static void error(Context c) { play(c, ERROR); }
-    static void tab(Context c) { play(c, TAB); }
-    static void fanfare(Context c) { play(c, TRAIN); }
+    static void tap(Context c) { play(c, 0); }
+    static void tab(Context c) { play(c, 1); }
+    static void ok(Context c) { play(c, 2); }
+    static void error(Context c) { play(c, 3); }
+    static void fanfare(Context c) { play(c, 4); }
+    static void hit(Context c) { play(c, 5); }
+    static void coin(Context c) { play(c, 6); }
 
     static boolean enabled(Context c) { return c.getSharedPreferences("skymon", 0).getBoolean("sounds", true); }
 
-    private static void play(Context c, int[][] notes) {
+    private static void play(Context c, int which) {
         if (!enabled(c)) return;
-        new Thread(() -> {
-            int total = 0;
-            for (int[] n : notes) total += n[1] * RATE / 1000;
-            short[] pcm = new short[total];
-            int i = 0;
-            for (int[] n : notes) {
-                int len = n[1] * RATE / 1000;
-                for (int k = 0; k < len; k++, i++) {
-                    if (n[0] == 0) { pcm[i] = 0; continue; }
-                    double ph = (double) k * n[0] / RATE;
-                    float env = Math.min(1f, (len - k) / (float) (RATE / 200));   // pequeno fundido al final
-                    pcm[i] = (short) (((ph - Math.floor(ph)) < 0.5 ? 1 : -1) * 5200 * env);
-                }
-            }
-            try {
-                AudioTrack t = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                        .setAudioFormat(new AudioFormat.Builder()
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setSampleRate(RATE)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                        .setBufferSizeInBytes(pcm.length * 2)
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .build();
-                t.write(pcm, 0, pcm.length);
-                t.play();
-                Thread.sleep(total * 1000L / RATE + 60);
-                t.release();
-            } catch (Exception ignored) { }
-        }).start();
+        init(c);
+        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin}[which];
+        pool.play(id, 0.9f, 0.9f, 1, 0, 1f);
     }
+
+    /** Precarga los sonidos al abrir la app (SoundPool carga en segundo plano). */
+    static void preload(Context c) { init(c); }
 }
