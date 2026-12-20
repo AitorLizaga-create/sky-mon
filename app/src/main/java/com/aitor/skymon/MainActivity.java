@@ -257,6 +257,17 @@ public class MainActivity extends Activity {
         say(m, false);
     }
 
+    private static final String[] HEART = {".##...##.", "####.####", "#########", "#########", ".#######.", "..#####..", "...###...", "....#...."};
+
+    /** Corazon pixelado de 9x8 (lleno = color, vacio = gris oscuro), con brillo blanco arriba a la izquierda. */
+    private void drawHeart(Canvas c, float x, float y, float cell, int color, Paint p) {
+        for (int yy = 0; yy < 8; yy++) for (int xx = 0; xx < 9; xx++) {
+            if (HEART[yy].charAt(xx) != '#') continue;
+            p.setColor(color != 0xFF2C3650 && yy == 1 && xx == 1 ? 0xFFFFFFFF : color);
+            c.drawRect(x + xx * cell, y + yy * cell, x + (xx + 1) * cell + 0.5f, y + (yy + 1) * cell + 0.5f, p);
+        }
+    }
+
     private void drawStats(Canvas c, View v) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -264,7 +275,7 @@ public class MainActivity extends Activity {
         p.setColor(CARD);
         c.drawRoundRect(new RectF(12 * d, 6 * d, w - 12 * d, h - 6 * d), 22 * d, 22 * d, p);
         if (!game.hasPet()) return;
-        int[][] rows = {{game.hunger, 4, 0xFFFFA726, 0xFF4A3B2A}, {game.strength, 4, 0xFFEF5350, 0xFF4A2A2E},
+        int[][] rows = {{game.hunger, 4, 0xFFFF9F1C, 0xFF4A3B2A}, {game.strength, 4, 0xFFFF3B5C, 0xFF4A2A2E},
                 {Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A}, {Math.min(game.training / 10, 20), 20, 0xFF42A5F5, 0xFF243A55}};
         String[] names = {"Hambre", "Fuerza", "Errores " + game.careMistakes, "Entr. " + Game.trainingText(game.training)};
         for (int r = 0; r < 4; r++) {
@@ -272,6 +283,10 @@ public class MainActivity extends Activity {
             t.setColor(Color.WHITE); t.setTextSize(15 * d); t.setTextAlign(Paint.Align.LEFT);
             c.drawText(names[r], 28 * d, y + 6 * d, t);
             int max = rows[r][1];
+            if (r < 2) {                    // hambre y fuerza en corazones, como en el vpet
+                for (int i = 0; i < 4; i++) drawHeart(c, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : 0xFF2C3650, p);
+                continue;
+            }
             float x0 = 120 * d, x1 = w - 30 * d, gap = max > 10 ? 2 * d : 5 * d, seg = (x1 - x0 - gap * (max - 1)) / max;
             for (int i = 0; i < max; i++) {
                 float x = x0 + i * (seg + gap);
