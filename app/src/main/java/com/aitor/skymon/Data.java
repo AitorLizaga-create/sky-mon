@@ -37,6 +37,15 @@ final class Data {
     private static boolean loaded;
 
     static Digi digi(int id) { return byId.get(id); }
+
+    private static JSONObject descs;
+    /** Pequena sinopsis de cada Digimon (assets/lore.json, "desc"). */
+    static synchronized String desc(Context c, int id) {
+        try {
+            if (descs == null) descs = new JSONObject(text(c, "lore.json")).getJSONObject("desc");
+            return descs.optString(String.valueOf(id), "");
+        } catch (Exception e) { return ""; }
+    }
     static String name(int id) { Digi d = byId.get(id); return d != null ? d.name : "?"; }
 
     static synchronized void load(Context c) {

@@ -890,6 +890,22 @@ public class MainActivity extends Activity {
             if (g == null) { guideList.addView(note("Elige un huevo o quita el filtro para ver todos.")); return; }
             if (guideFocus >= 0 && guideFocus != me && me >= 0) guideList.addView(button("← Volver a mi Digimon", 0xFF3B4A6B, v -> { guideFocus = -1; buildGuideList(); }));
             guideList.addView(digiRow(g, Data.STAGES[Math.min(g.stage, 6)] + (g.attr.isEmpty() ? "" : " · " + g.attr) + (id == me ? "  (el tuyo)" : ""), true));
+            String desc = Data.desc(this, id);
+            boolean known = gotSet().contains(id) || seenSet().contains(id) || id == me;
+            if (!desc.isEmpty()) {
+                TextView dv = new TextView(this);
+                dv.setText(known ? desc : "??? Aún no lo has visto. Encuéntralo en combate o consíguelo para leer su historia.");
+                dv.setTextColor(known ? 0xFFE4ECFF : TEXT2);
+                dv.setTextSize(14);
+                dv.setLineSpacing(3 * d, 1f);
+                dv.setTypeface(Typeface.MONOSPACE);
+                dv.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+                GradientDrawable bg = round(0xFF0B1222, 14);
+                bg.setStroke((int) (2 * d), 0xFF26324D);
+                dv.setBackground(bg);
+                dv.setLayoutParams(wrap());
+                guideList.addView(dv);
+            }
             guideList.addView(section("Viene de"));
             if (g.from.isEmpty()) guideList.addView(note(g.stage == 0 ? "Sale de un huevo." : "—"));
             for (int f : g.from) {
