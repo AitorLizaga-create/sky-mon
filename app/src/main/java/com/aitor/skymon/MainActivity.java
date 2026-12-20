@@ -184,31 +184,74 @@ public class MainActivity extends Activity {
         return sv;
     }
 
+    private PixelButton alertBtn;
+
+    /** Botonera estilo digivice: 5 arriba y 5 abajo, iconos pixelados blancos que se vuelven azules al pulsar. */
     private View buildActions() {
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding((int) (10 * d), 0, (int) (10 * d), 0);
+        grid.setPadding((int) (8 * d), (int) (6 * d), (int) (8 * d), (int) (6 * d));
+        GradientDrawable panel = round(0xFF060B16, 22);
+        panel.setStroke((int) (2 * d), 0xFF1B2640);
+        grid.setBackground(panel);
         Object[][] acts = {
-                {"meat", "Comer", 0xFFFF8A5B, 0xFFB8412A, (Runnable) this::doMeat},
-                {"pill", "Vitamina", 0xFFFF6FA0, 0xFFA02458, (Runnable) this::doProtein},
-                {"dumbbell", "Entrenar", 0xFF6C8CFF, 0xFF2A3F9E, (Runnable) this::doTrain},
-                {"heal", "Curar", 0xFF4FD68C, 0xFF1C7A4A, (Runnable) this::doHeal},
-                {"bulb", "Luz", 0xFFFFC94D, 0xFFB57A12, (Runnable) this::doLight},
-                {"broom", "Limpiar", 0xFF4CC3D9, 0xFF1D6F86, (Runnable) this::doClean},
-                {"swords", "Pelear", 0xFFFF5A5F, 0xFF9B1F2F, (Runnable) this::doBattleMenu},
-                {"status", "Estado", 0xFF4FE0B0, 0xFF1B7F60, (Runnable) this::showStatus},
+                {"status", "Estado", (Runnable) this::showStatus},
+                {"food", "Comer", (Runnable) this::doFood},
+                {"train", "Entrena", (Runnable) this::doTrain},
+                {"battle", "Pelear", (Runnable) this::doBattleMenu},
+                {"clean", "Limpiar", (Runnable) this::doClean},
+                {"light", "Luz", (Runnable) this::doLight},
+                {"heal", "Curar", (Runnable) this::doHeal},
+                {"album", "Álbum", (Runnable) this::doAlbum},
+                {"online", "Online", (Runnable) this::doOnline},
+                {"alert", "Aviso", (Runnable) this::doAlert},
         };
         LinearLayout row = null;
         for (int i = 0; i < acts.length; i++) {
-            if (i % 4 == 0) { row = new LinearLayout(this); grid.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (88 * d))); }
+            if (i % 5 == 0) { row = new LinearLayout(this); grid.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (78 * d))); }
             Object[] a = acts[i];
-            GameButton gb = new GameButton(this, (String) a[0], (String) a[1], (int) a[2], (int) a[3]);
-            gb.onPress((Runnable) a[4]);
+            PixelButton pb = new PixelButton(this, (String) a[0], (String) a[1]);
+            pb.onPress(() -> { Sfx.tap(this); ((Runnable) a[2]).run(); });
+            if ("alert".equals(a[0])) alertBtn = pb;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            lp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
-            row.addView(gb, lp);
+            lp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+            row.addView(pb, lp);
         }
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gl.setMargins((int) (10 * d), 0, (int) (10 * d), 0);
+        grid.setLayoutParams(gl);
         return grid;
+    }
+
+    private void doFood() {
+        if (!alive()) return;
+        new AlertDialog.Builder(this).setTitle("Comer")
+                .setItems(new String[]{"🍖 Carne (llena el hambre)", "💊 Vitamina (llena la fuerza)"}, (dl, w) -> { if (w == 0) doMeat(); else doProtein(); })
+                .show();
+    }
+
+    private void doAlbum() { select(3); }
+
+    private void doOnline() {
+        if (!alive()) return;
+        if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
+        new AlertDialog.Builder(this).setTitle("Online")
+                .setItems(new String[]{"🌐 Crear sala (te da un código)", "🔢 Unirme con un código"}, (dl, w) -> {
+                    if (w == 0) onlineHost("battle"); else onlineJoin();
+                }).show();
+    }
+
+    private void doAlert() {
+        if (!game.hasPet()) { say("Elige un huevo", false); return; }
+        String m;
+        if (game.dead != 0) m = "Ha muerto…";
+        else if (game.calling == 1) m = "Tiene hambre: dale carne";
+        else if (game.calling == 2) m = "Le falta fuerza: vitamina o entrena";
+        else if (game.calling == 3) m = "Tiene sueño: apaga la luz";
+        else if (game.sick != 0) m = "Está enfermo: cúralo";
+        else if (game.poops >= 4) m = "Hay muchas cacas: limpia";
+        else { say("Todo bien, no necesita nada", true); return; }
+        say(m, false);
     }
 
     private void drawStats(Canvas c, View v) {
@@ -262,6 +305,7 @@ public class MainActivity extends Activity {
             headEvo.setText(evo);
         } else { headName.setText("Elige un huevo"); headEvo.setText(""); }
         statsText.invalidate();
+        if (alertBtn != null) alertBtn.setAlert(game.hasPet() && game.dead == 0 && (game.calling != 0 || game.sick != 0));
         if (game.id != lastShownId) { lastShownId = game.id; markGot(game.id); if (guideFocus < 0) buildGuideList(); }
     }
 
