@@ -492,7 +492,7 @@ public class MainActivity extends Activity {
             closeOverlay(); showStatus();
         }));
         int sst = Math.min(game.stage(), 6);
-        l.addView(note(sst == 0 ? "Los Bebé I no duermen." : "En su etapa duerme de " + Game.SLEEP_HOUR[sst] + ":00 a " + Game.WAKE_HOUR[sst] + ":00 (hora del juego). Bebé II 19-7 · Infantil 20-8 · Adulto 21-8 · Perfecto 22-9 · Definitivo 23-9 · Super 23-10."));
+        l.addView(note(sst == 0 ? "Los Bebé I no duermen." : "En su etapa duerme de " + Game.SLEEP_HOUR[sst] + ":00 a " + Game.WAKE_HOUR[sst] + ":00 (hora del juego). Bebé II 21-8 · Infantil 21-8 · Adulto 22-8 · Perfecto 23-8 · Definitivo 1-8 · Super 1-8."));
         // ---- congelar
         l.addView(section("Congelar"));
         boolean fz = game.frozen != 0;

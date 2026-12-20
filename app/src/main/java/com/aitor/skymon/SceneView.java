@@ -11,8 +11,14 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /** La casa: fondo elegido, el Digimon con sus animaciones, cacas, comida, luz apagada y bocadillos. */
@@ -33,6 +39,13 @@ public class SceneView extends View {
     private String reaction;
     private String reactionItem;
     private long reactionStart, reactionUntil;
+    // mimos: corazones que suben y bocadillo con lore
+    private final List<float[]> hearts = new ArrayList<>();      // x, y, inicio
+    private final RectF petRect = new RectF();
+    private Bitmap bubbleBmp;
+    private long bubbleUntil;
+    private int petCount;
+    private static JSONObject lore;
 
     public SceneView(Context c) {
         super(c);
@@ -51,6 +64,71 @@ public class SceneView extends View {
         if (item != null) walkX = 0.62f;        // a la derecha, para que la comida quepa a su lado sin taparse
         invalidate();
     }
+
+    private String loreLine() {
+        try {
+            if (lore == null) lore = new JSONObject(Data.text(getContext(), "lore.json"));
+            if (rnd.nextInt(3) == 0) { JSONArray ex = lore.getJSONArray("extra"); return ex.getString(rnd.nextInt(ex.length())); }
+            return lore.getJSONObject("lore").optString(String.valueOf(game.id), "...");
+        } catch (Exception e) { return "..."; }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (e.getAction() != MotionEvent.ACTION_DOWN || game == null || !game.hasPet() || game.dead != 0) return false;
+        RectF hit = new RectF(petRect);
+        hit.inset(-20, -20);
+        if (!hit.contains(e.getX(), e.getY())) return false;
+        long now = SystemClock.uptimeMillis();
+        if (game.isAsleep()) { showBubble("Zzz... (está durmiendo)", now); return true; }
+        for (int i = 0; i < 3; i++) hearts.add(new float[]{e.getX() + (rnd.nextFloat() - 0.5f) * petRect.width() * 0.6f, petRect.top + petRect.height() * 0.3f, now + i * 120});
+        pauseUntil = now + 1800;
+        Sfx.tap(getContext());
+        petCount++;
+        // a veces cuenta algo de si mismo (siempre la primera vez que lo tocas)
+        if (now > bubbleUntil && (petCount == 1 || rnd.nextInt(100) < 30)) showBubble(loreLine(), now);
+        invalidate();
+        return true;
+    }
+
+    /** Bocadillo con texto pixelado: se dibuja a baja resolucion y luego se amplia sin suavizar. */
+    private void showBubble(String text, long now) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String w : text.split(" ")) {
+            if (cur.length() > 0 && cur.length() + 1 + w.length() > 22) { lines.add(cur.toString()); cur.setLength(0); }
+            if (cur.length() > 0) cur.append(' ');
+            cur.append(w);
+        }
+        if (cur.length() > 0) lines.add(cur.toString());
+        Paint f = new Paint();
+        f.setAntiAlias(false);
+        f.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        f.setTextSize(8);
+        f.setColor(0xFF10182B);
+        int maxW = 0;
+        for (String l : lines) maxW = Math.max(maxW, (int) Math.ceil(f.measureText(l)));
+        int lh = 9, bw = maxW + 8, bh = lines.size() * lh + 6;
+        Bitmap b = Bitmap.createBitmap(bw, bh + 4, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint q = new Paint();
+        q.setColor(0xFF10182B);                                  // borde con esquinas en escalon
+        c.drawRect(1, 0, bw - 1, bh, q);
+        c.drawRect(0, 1, bw, bh - 1, q);
+        q.setColor(0xFFFFFFFF);
+        c.drawRect(2, 1, bw - 2, bh - 1, q);
+        c.drawRect(1, 2, bw - 1, bh - 2, q);
+        q.setColor(0xFF10182B);                                  // piquito
+        c.drawRect(bw / 2f - 2, bh - 1, bw / 2f + 2, bh + 1, q);
+        c.drawRect(bw / 2f - 1, bh + 1, bw / 2f + 1, bh + 3, q);
+        q.setColor(0xFFFFFFFF);
+        c.drawRect(bw / 2f - 1, bh - 1, bw / 2f + 1, bh + 1, q);
+        for (int i = 0; i < lines.size(); i++) c.drawText(lines.get(i), 4, 3 + (i + 1) * lh - 2, f);
+        bubbleBmp = b;
+        bubbleUntil = now + 4500;
+    }
+
+    private static final String[] MINI_HEART = {".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."};
 
     @Override
     protected void onDraw(Canvas c) {
@@ -111,6 +189,7 @@ public class SceneView extends View {
             if (faceRight) c.scale(-1, 1, cx, 0);
             c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
             c.restore();
+            petRect.set(cx - bw * 0.4f, bottom - bh * 0.9f, cx + bw * 0.4f, bottom);
             px.setColorFilter(null);
             float head = bottom - bh;
             // objeto que se come (cae y se va mordiendo)
@@ -136,6 +215,28 @@ public class SceneView extends View {
             if (asleep) zz(c, cx + bw * 0.3f, head, now);
             if (game.sick != 0) bubble(c, cx - bw * 0.45f, head, "+", 0xFF2E7D32, now);
             if (dead) bubble(c, cx, head, "RIP", 0xFF555555, 0);
+        }
+        // corazones de los mimos
+        float hc = Math.max(2, Math.round(h / 70f));
+        for (int i = hearts.size() - 1; i >= 0; i--) {
+            float[] hh = hearts.get(i);
+            float f = (now - hh[2]) / 1300f;
+            if (f < 0) continue;
+            if (f > 1) { hearts.remove(i); continue; }
+            float hx = hh[0] + (float) Math.sin(f * 9 + i) * hc * 2, hy = hh[1] - f * h * 0.35f;
+            int alpha = (int) (255 * (1 - f));
+            for (int yy = 0; yy < 6; yy++) for (int xx = 0; xx < 7; xx++) {
+                if (MINI_HEART[yy].charAt(xx) != '#') continue;
+                p.setColor((alpha << 24) | (yy == 1 && xx == 1 ? 0xFFFFFF : 0xFF4D7A));
+                c.drawRect(hx + xx * hc, hy + yy * hc, hx + (xx + 1) * hc, hy + (yy + 1) * hc, p);
+            }
+        }
+        // bocadillo con lore
+        if (bubbleBmp != null && now < bubbleUntil && game.hasPet()) {
+            float sc = Math.max(2, (float) Math.floor(Math.min(w * 0.92f / bubbleBmp.getWidth(), h * 0.45f / bubbleBmp.getHeight())));
+            float bw2 = bubbleBmp.getWidth() * sc, bh2 = bubbleBmp.getHeight() * sc;
+            float bx = Math.max(4, Math.min(w - bw2 - 4, petRect.centerX() - bw2 / 2)), by = Math.max(4, petRect.top - bh2);
+            c.drawBitmap(bubbleBmp, new Rect(0, 0, bubbleBmp.getWidth(), bubbleBmp.getHeight()), new RectF(bx, by, bx + bw2, by + bh2), px);
         }
         if (dark) { p.setColor(0xB005081A); c.drawRect(0, 0, w, h, p); if (asleep) zz(c, cx + h * 0.1f, h * 0.45f, now); }
         postInvalidateOnAnimation();

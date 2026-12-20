@@ -16,7 +16,7 @@ import java.util.Random;
 final class Game {
     static final int CALL_TIMEOUT = 7200, RECALL_AFTER = 3600, MAX_POOPS = 8;
     // hora de dormir y de despertar segun la etapa (los Bebe I no duermen)
-    static final int[] SLEEP_HOUR = {0, 19, 20, 21, 22, 23, 23}, WAKE_HOUR = {0, 7, 8, 8, 9, 9, 10};
+    static final int[] SLEEP_HOUR = {0, 21, 21, 22, 23, 1, 1}, WAKE_HOUR = {0, 8, 8, 8, 8, 8, 8};
     static final int[] EVO_TIME = {600, 6 * 3600, 24 * 3600, 36 * 3600, 48 * 3600, 72 * 3600, 96 * 3600};
     static final int[] HUNGER_TIME = {180, 3600, 4800, 5400, 6000, 7200, 7200};
     static final int[] STR_TIME = {180, 4800, 6000, 7200, 7200, 8400, 8400};
@@ -118,7 +118,8 @@ final class Game {
         if (stage() == 0) return false;          // los bebes I no duermen
         int h = clock / 3600;
         int st = Math.min(stage(), 6);
-        return h >= SLEEP_HOUR[st] || h < WAKE_HOUR[st];
+        int sl = SLEEP_HOUR[st], wk = WAKE_HOUR[st];
+        return sl < wk ? (h >= sl && h < wk) : (h >= sl || h < wk);     // de 1 a 8 no cruza la medianoche
     }
     boolean isSleepTime() { return isSleepTime(clockSec()); }
     boolean isAsleep() { return isSleepTime() && lightsOn == 0; }
