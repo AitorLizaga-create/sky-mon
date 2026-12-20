@@ -889,10 +889,13 @@ public class MainActivity extends Activity {
             if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
             for (Data.Evo e : g.evo) { Data.Digi n = Data.digi(e.to); if (n != null) guideList.addView(digiRow(n, e.text, false)); }
         } else {
-            int last = -1;
-            for (Data.Digi g : Data.digis) {
-                if (g.stage != last) { guideList.addView(section(Data.STAGES[Math.min(g.stage, 6)])); last = g.stage; }
-                guideList.addView(digiRow(g, g.evo.isEmpty() ? "Forma final" : g.evo.size() + " evoluciones", false));
+            for (int st = 0; st <= 6; st++) {
+                boolean head = false;
+                for (Data.Digi g : Data.digis) {
+                    if (g.stage != st) continue;
+                    if (!head) { guideList.addView(section(Data.STAGES[st])); head = true; }
+                    guideList.addView(digiRow(g, g.evo.isEmpty() ? "Forma final" : g.evo.size() + " evoluciones", false));
+                }
             }
         }
     }

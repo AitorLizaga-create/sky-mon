@@ -158,7 +158,8 @@ final class Game {
         if (dead != 0 || id < 0) return EV_NONE;
         int ev = EV_NONE;
         boolean asleep = isSleepTime(clock);
-        if (asleep && lightsOn != 0 && calling == 0 && callTimer == 0) { startCall(3); ev = EV_CALL; }
+        // de noche con la luz encendida llama para dormir (salvo que esta noche ya se le paso una llamada sin atender)
+        if (asleep && lightsOn != 0 && calling == 0 && callTimer < CALL_TIMEOUT) { startCall(3); ev = EV_CALL; }
         if (!asleep && calling == 3) calling = 0;
         if (!asleep && calling == 0) callTimer = 0;
         if (!asleep && lightsOn == 0 && clock == WAKE_HOUR * 3600) { lightsOn = 1; ev = Math.max(ev, EV_WAKE); }

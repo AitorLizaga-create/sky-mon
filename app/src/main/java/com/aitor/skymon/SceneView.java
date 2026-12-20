@@ -48,6 +48,7 @@ public class SceneView extends View {
         reaction = anim; reactionItem = item;
         reactionStart = SystemClock.uptimeMillis();
         reactionUntil = reactionStart + ms;
+        if (item != null) walkX = 0.62f;        // a la derecha, para que la comida quepa a su lado sin taparse
         invalidate();
     }
 
@@ -118,7 +119,8 @@ public class SceneView extends View {
                 if (it != null) {
                     float f = (now - reactionStart) / (float) (reactionUntil - reactionStart);
                     float isz = Math.max(1, Math.round(h * 0.13f / Math.max(it.getWidth(), it.getHeight())));
-                    float ix = cx - bw / 2 - it.getWidth() * isz * 0.7f;
+                    float iw = it.getWidth() * isz;
+                    float ix = Math.max(6, cx - bw * 0.42f - iw);      // justo delante de la boca, sin solaparse
                     float iy = Math.min(bottom - bh * 0.5f, h * 0.1f + f * 3 * h * 0.4f);
                     int bites = (int) (f * 3);
                     if (bites < 3) {
