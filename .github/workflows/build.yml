@@ -11,6 +11,14 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
+      # version = año.mes.dia.N, donde N cuenta las versiones publicadas ese dia
+      - name: Version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D=$(TZ=Europe/Madrid date +%Y.%m.%d)
+          N=$(gh release list --limit 100 --json name -q "[.[] | select(.name | contains(\"$D\"))] | length" || echo 0)
+          echo "VERSION_NAME=$D.$((N + 1))" >> $GITHUB_ENV
       - run: gradle :app:assembleRelease
       - run: cp app/build/outputs/apk/release/*.apk SkyMon.apk
       - uses: actions/upload-artifact@v4
@@ -25,4 +33,4 @@ jobs:
         run: |
           N=$((10 + ${{ github.run_number }}))
           git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' > notas.txt
-          gh release create "build-$N" SkyMon.apk --title "Sky-Mon 0.5.${{ github.run_number }}" --notes-file notas.txt --latest
+          gh release create "build-$N" SkyMon.apk --title "Sky-Mon $VERSION_NAME" --notes-file notas.txt --latest
