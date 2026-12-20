@@ -265,8 +265,8 @@ public class MainActivity extends Activity {
         c.drawRoundRect(new RectF(12 * d, 6 * d, w - 12 * d, h - 6 * d), 22 * d, 22 * d, p);
         if (!game.hasPet()) return;
         int[][] rows = {{game.hunger, 4, 0xFFFFA726, 0xFF4A3B2A}, {game.strength, 4, 0xFFEF5350, 0xFF4A2A2E},
-                {Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A}, {Math.min(game.training, 20), 20, 0xFF42A5F5, 0xFF243A55}};
-        String[] names = {"Hambre", "Fuerza", "Errores", "Esfuerzo"};
+                {Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A}, {Math.min(game.training / 10, 20), 20, 0xFF42A5F5, 0xFF243A55}};
+        String[] names = {"Hambre", "Fuerza", "Errores " + game.careMistakes, "Entr. " + Game.trainingText(game.training)};
         for (int r = 0; r < 4; r++) {
             float y = (34 + r * 38) * d;
             t.setColor(Color.WHITE); t.setTextSize(15 * d); t.setTextAlign(Paint.Align.LEFT);
@@ -374,8 +374,8 @@ public class MainActivity extends Activity {
             closeOverlay();
             game.addTraining(power);
             scene.react(power >= 3 ? "win" : "attack", null, 1500);
-            String[] txt = {"", "Flojo…", "Regular", "¡Bien! +fuerza", "¡PERFECTO! ++fuerza"};
-            say(txt[power], power >= 2);
+            String[] txt = {"", "Flojo… +0,2", "Regular +0,4", "¡Bien! +0,6", "¡PERFECTO! +1"};
+            say(txt[power] + "  (entrenos " + Game.trainingText(game.training) + ")", power >= 2);
             game.save(this);
         });
     }
@@ -449,8 +449,11 @@ public class MainActivity extends Activity {
             String tn = Game.TIER_NAME[Game.tier(game.id)];
             l.addView(note(Data.name(game.id) + "  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + (tn.isEmpty() ? "" : "  ·  " + tn)
                     + "\n⚡ Poder " + game.power() + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap()
-                    + "\n" + game.age + " días  ·  " + game.weight + " g  ·  errores " + game.careMistakes
-                    + "\nCombates " + game.battlesTotal + "  ·  victorias " + game.winsTotal));
+                    + "\n" + game.age + " días  ·  " + game.weight + " g"
+                    + "\n🏋 Entrenos " + Game.trainingText(game.training) + "  ·  errores de cuidado " + game.careMistakes
+                    + "\nEn esta etapa: " + game.battlesStage + " combates, " + (game.battlesStage > 0 ? game.winsStage * 100 / game.battlesStage : 0) + "% victorias"
+                    + "\nCombates totales " + game.battlesTotal + "  ·  victorias " + game.winsTotal));
+            l.addView(note("Entrenos: PERFECTO +1 · Bien +0,6 · Regular +0,4 · Flojo +0,2 · combate en zona +0,5. Vuelven a 0 al digievolucionar."));
         }
         // ---- hora
         l.addView(section("Hora del juego: " + hhmm(Game.clockSec()) + (Game.clockOffset != 0 ? "  (móvil " + hhmm(Game.realClockSec()) + ")" : "")));

@@ -134,8 +134,8 @@ final class Game {
         for (Data.Evo c : d.evo) {
             if (careMistakes < c.minCM) continue;
             if (c.maxCM >= 0 && careMistakes > c.maxCM) continue;
-            if (training < c.minTr) continue;
-            if (c.maxTr >= 0 && training > c.maxTr) continue;
+            if (training < c.minTr * 10) continue;                 // training va en decimas
+            if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) continue;
             if (battlesStage < c.minBattles) continue;
             if (c.minBattles > 0 && win < c.minWin) continue;
             return c.to;
@@ -254,8 +254,11 @@ final class Game {
     }
 
     /** Potencia 1..4 del minijuego: mas alta = mas fuerza, esfuerzo y ventaja en el siguiente combate. */
+    /** Entrenos en decimas: Flojo 0,2 · Regular 0,4 · Bien 0,6 · PERFECTO 1. */
+    static String trainingText(int t10) { return t10 % 10 == 0 ? String.valueOf(t10 / 10) : (t10 / 10) + "," + (t10 % 10); }
+
     void addTraining(int power) {
-        int[] STR = {0, 0, 1, 1, 2}, EFF = {0, 1, 1, 1, 2}, BOOST = {0, 0, 4, 8, 12};
+        int[] STR = {0, 0, 1, 1, 2}, EFF = {0, 2, 4, 6, 10}, BOOST = {0, 0, 4, 8, 12};
         power = Math.max(1, Math.min(4, power));
         training += EFF[power];
         strength = Math.min(4, strength + STR[power]);
@@ -284,7 +287,7 @@ final class Game {
         int pw = Math.round(90f * (pA - pB) / (pA + pB));
         int c = 50 + pw + 3 * (strA - strB)
                 + (b.stage <= 1 && a.stage > b.stage ? 10 : 0)
-                + attrBonus(a.attr, b.attr) + (trA > 16 ? 5 : 0) - (sickA ? 20 : 0) - bonusB;
+                + attrBonus(a.attr, b.attr) + (trA > 160 ? 5 : 0) - (sickA ? 20 : 0) - bonusB;
         return Math.max(5, Math.min(95, c));
     }
 
@@ -301,7 +304,7 @@ final class Game {
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 3) weight -= 4;
         if (strength > 0) strength--;
         if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;
-        if (area) training++;
+        if (area) training += 5;                     // pelear en zonas: +0,5 entrenos
         Data.Digi e = Data.digi(enemyId);
         // exp segun el poder del rival: ganar da el triple de su poder, perder un tercio
         int ep = power(enemyId, enemyLevel);
@@ -353,6 +356,7 @@ final class Game {
         try {
             for (String f : FIELDS) o.put(f, getClass().getDeclaredField(f).getInt(this));
             o.put("lastRealMs", lastRealMs);
+            o.put("tv", 2);
         } catch (Exception ignored) { }
         return o;
     }
@@ -361,6 +365,7 @@ final class Game {
         try {
             for (String f : FIELDS) if (o.has(f)) getClass().getDeclaredField(f).setInt(this, o.getInt(f));
             lastRealMs = o.optLong("lastRealMs", System.currentTimeMillis());
+            if (!o.has("tv")) training *= 10;          // partidas antiguas: entrenos enteros -> decimas
         } catch (Exception ignored) { }
     }
 
