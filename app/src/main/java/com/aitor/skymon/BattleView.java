@@ -37,7 +37,14 @@ public class BattleView extends View {
     private Listener listener;
     private boolean finished;
 
+    private boolean guest;      // online: el plan se hace desde el punto de vista del anfitrion
+
     public BattleView(Context c, int me, int enemy, boolean win, Bitmap bg, String title) {
+        this(c, me, enemy, win, bg, title, -1, false);
+    }
+
+    /** seed >= 0: los dos moviles generan las mismas rondas. guest: este movil es el que se unio con el codigo. */
+    public BattleView(Context c, int me, int enemy, boolean win, Bitmap bg, String title, long seed, boolean guest) {
         super(c);
         this.me = me; this.enemy = enemy; this.win = win; this.bg = bg; this.title = title;
         Data.Digi a = Data.digi(me), b = Data.digi(enemy);
@@ -46,7 +53,8 @@ public class BattleView extends View {
         px.setFilterBitmap(false);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         t.setTextAlign(Paint.Align.CENTER);
-        plan(new Random());
+        this.guest = guest;
+        plan(seed >= 0 ? new Random(seed) : new Random(), guest ? !win : win, guest ? enStage : meStage, guest ? meStage : enStage);
     }
 
     void setListener(Listener l) { listener = l; }
@@ -55,7 +63,7 @@ public class BattleView extends View {
     void setLevels(int me, int en) { lvMe = me; lvEn = en; }
 
     /** Genera 4 rondas que cuadran con el resultado (igual que planBattle del vpet). */
-    private void plan(Random r) {
+    private void plan(Random r, boolean win, int meStage, int enStage) {
         for (int tries = 0; tries < 400; tries++) {
             int hpMe = 100, hpEn = 100; steps = 0;
             for (int i = 0; i < 8; i++) {
@@ -76,7 +84,7 @@ public class BattleView extends View {
 
     private int[] hpAfter(int n) {
         int a = 100, b = 100;
-        for (int i = 0; i < n && i < steps; i++) { if (i % 2 == 0) b -= dmg[i]; else a -= dmg[i]; }
+        for (int i = 0; i < n && i < steps; i++) { if ((i % 2 == 0) != guest) b -= dmg[i]; else a -= dmg[i]; }
         return new int[]{Math.max(0, a), Math.max(0, b)};
     }
 
@@ -112,7 +120,7 @@ public class BattleView extends View {
         int step = phase == 1 ? (int) (el / STEP_MS) : (phase == 2 ? steps : 0);
         long sub = el % STEP_MS;
         boolean active = phase == 1 && step < steps;
-        boolean mineTurn = step % 2 == 0;
+        boolean mineTurn = (step % 2 == 0) != guest;
         boolean impact = active && sub >= 650 && sub < 1050;
         int[] hp = hpAfter(step + (active && sub >= 650 ? 1 : 0));
         boolean flashMe = impact && hit[step] == 1 && !mineTurn && (sub / 80) % 2 == 1;

@@ -339,10 +339,11 @@ public class MainActivity extends Activity {
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
         new AlertDialog.Builder(this).setTitle("¿Contra quién?")
-                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "Contra el móvil de un amigo (próximamente)"}, (dlg, which) -> {
+                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🌐 Online: crear sala (te da un código)", "🌐 Online: unirme con un código"}, (dlg, which) -> {
                     if (which == 0) startBattle(false);
                     else if (which == 1) startBattle(true);
-                    else say("Lo terminamos más adelante", false);
+                    else if (which == 2) onlineHost();
+                    else onlineJoin();
                 }).show();
     }
 
@@ -381,6 +382,134 @@ public class MainActivity extends Activity {
         game.save(this);
         android.graphics.Bitmap bg = area ? Data.areaBg(this, game.areaCur) : Data.battleBg(this, rnd.nextInt(Math.max(1, Data.battleBgCount(this))));
         BattleView bv = new BattleView(this, game.id, enemy, win, bg, (boss ? "¡JEFE! " : "VS ") + Data.name(enemy));
+        bv.setLevels(game.level, level);
+        bv.setResultText(r1, r2);
+        openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        bv.setListener(this::closeOverlay);
+    }
+
+    // ================================================================== COMBATE ONLINE (codigo de 6 digitos)
+
+    private String server() { return prefs.getString("server", Online.DEFAULT_SERVER); }
+    private boolean onlineWaiting;
+
+    /** Panel de espera con el codigo en grande. */
+    private TextView onlinePanel(String head, String big, String foot) {
+        LinearLayout l = column();
+        l.setGravity(Gravity.CENTER);
+        l.setBackground(round(CARD, 26));
+        TextView h = title(head);
+        h.setGravity(Gravity.CENTER);
+        l.addView(h);
+        TextView code = new TextView(this);
+        code.setText(big);
+        code.setTextColor(ACCENT);
+        code.setTextSize(44);
+        code.setLetterSpacing(0.2f);
+        code.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        code.setGravity(Gravity.CENTER);
+        l.addView(code);
+        TextView f = note(foot);
+        f.setGravity(Gravity.CENTER);
+        l.addView(f);
+        l.addView(button("Cancelar", 0xFF8A2B2B, v -> { onlineWaiting = false; closeOverlay(); }));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lp.setMargins((int) (20 * d), 0, (int) (20 * d), 0);
+        openOverlay(l, lp, false);
+        overlay.setBackgroundColor(0xCC000000);
+        return f;
+    }
+
+    private void onlineHost() {
+        TextView foot = onlinePanel("Creando sala…", "······", "Conectando con el servidor");
+        onlineWaiting = true;
+        try {
+            JSONObject body = new JSONObject().put("pet", Online.pet(game));
+            Online.call(server(), "POST", "/api/room", body, (ok, err) -> {
+                if (!onlineWaiting) return;
+                if (err != null) { closeOverlay(); onlineWaiting = false; say(err, false); return; }
+                String code = ok.optString("code");
+                foot.setText("Esperando a tu amigo…");
+                onlinePanel("Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
+                onlineWaiting = true;
+                pollHost(code);
+            });
+        } catch (Exception ignored) { }
+    }
+
+    private void pollHost(String code) {
+        if (!onlineWaiting) return;
+        Online.call(server(), "GET", "/api/room/" + code, null, (ok, err) -> {
+            if (!onlineWaiting) return;
+            if (err != null && err.contains("caducado")) { onlineWaiting = false; closeOverlay(); say("La sala ha caducado", false); return; }
+            JSONObject g = ok != null ? ok.optJSONObject("guest") : null;
+            if (g == null) { handler.postDelayed(() -> pollHost(code), 1500); return; }
+            // el anfitrion decide el resultado con las mismas reglas que un combate normal
+            int gid = g.optInt("id"), glv = g.optInt("level", 1);
+            int chance = Math.min(95, Game.winChance(game.id, game.strength, game.level, game.training, game.sick != 0,
+                    gid, g.optInt("strength", 2), glv, g.optInt("sick") != 0 ? -20 : 0) + game.trainBoost);
+            boolean hostWins = rnd.nextInt(100) < chance;
+            long seed = rnd.nextInt(Integer.MAX_VALUE);
+            try {
+                JSONObject res = new JSONObject().put("hostWins", hostWins).put("seed", seed);
+                Online.call(server(), "POST", "/api/result", new JSONObject().put("code", code).put("result", res), (ok2, err2) -> {
+                    if (!onlineWaiting) return;
+                    onlineWaiting = false;
+                    if (err2 != null) { closeOverlay(); say(err2, false); return; }
+                    playOnline(gid, glv, hostWins, seed, false, g.optString("name"));
+                });
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private void onlineJoin() {
+        android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        in.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        in.setHint("123456");
+        in.setTextSize(28);
+        in.setGravity(Gravity.CENTER);
+        new AlertDialog.Builder(this).setTitle("Código de la sala").setView(in)
+                .setPositiveButton("Unirme", (dl, w) -> {
+                    String code = in.getText().toString().trim();
+                    if (code.length() != 6) { say("El código tiene 6 números", false); return; }
+                    onlinePanel("Uniéndome…", code.substring(0, 3) + " " + code.substring(3), "Conectando con la sala");
+                    onlineWaiting = true;
+                    try {
+                        Online.call(server(), "POST", "/api/join", new JSONObject().put("code", code).put("pet", Online.pet(game)), (ok, err) -> {
+                            if (!onlineWaiting) return;
+                            if (err != null) { onlineWaiting = false; closeOverlay(); say(err, false); return; }
+                            pollGuest(code, ok.optJSONObject("host"));
+                        });
+                    } catch (Exception ignored) { }
+                })
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void pollGuest(String code, JSONObject host) {
+        if (!onlineWaiting || host == null) return;
+        Online.call(server(), "GET", "/api/room/" + code, null, (ok, err) -> {
+            if (!onlineWaiting) return;
+            JSONObject r = ok != null ? ok.optJSONObject("result") : null;
+            if (r == null) {
+                if (err != null && err.contains("caducado")) { onlineWaiting = false; closeOverlay(); say("La sala ha caducado", false); return; }
+                handler.postDelayed(() -> pollGuest(code, host), 1200);
+                return;
+            }
+            onlineWaiting = false;
+            playOnline(host.optInt("id"), host.optInt("level", 1), !r.optBoolean("hostWins"), r.optLong("seed"), true, host.optString("name"));
+        });
+    }
+
+    private void playOnline(int enemy, int level, boolean win, long seed, boolean guest, String name) {
+        closeOverlay();
+        markSeen(enemy);
+        game.battleResult(enemy, level, 0, false, win);
+        String r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
+        String r2 = win ? (game.rollDigimental(10) >= 0 ? "¡Has conseguido un Digimental!" : "¡Victoria online!") : (game.sick != 0 ? "Se ha puesto enfermo" : "Combate online");
+        game.save(this);
+        android.graphics.Bitmap bg = Data.battleBg(this, (int) (seed % Math.max(1, Data.battleBgCount(this))));
+        BattleView bv = new BattleView(this, game.id, enemy, win, bg, "🌐 VS " + Data.name(enemy), seed, guest);
         bv.setLevels(game.level, level);
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
@@ -683,6 +812,16 @@ public class MainActivity extends Activity {
         snd.setBackground(round(CARD, 14));
         snd.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("sounds", on).apply());
         l.addView(snd, wrap());
+        l.addView(button("Servidor online: " + server().replace("https://", ""), 0xFF3B4A6B, v -> {
+            android.widget.EditText in = new android.widget.EditText(this);
+            in.setText(server());
+            new AlertDialog.Builder(this).setTitle("Dirección del servidor de salas").setView(in)
+                    .setPositiveButton("Guardar", (dl, w) -> { prefs.edit().putString("server", in.getText().toString().trim().replaceAll("/+$", "")).apply(); buildMoreList(); })
+                    .setNeutralButton("Por defecto", (dl, w) -> { prefs.edit().remove("server").apply(); buildMoreList(); })
+                    .setNegativeButton("Cancelar", null).show();
+        }));
+        l.addView(button("Probar conexión con el servidor", 0xFF3B4A6B, v ->
+                Online.call(server(), "GET", "/api/ping", null, (ok, err) -> { select(0); say(err == null ? "Servidor online OK" : err, err == null); })));
         l.addView(button("Notificaciones de Sky-Mon", 0xFF3B4A6B, v ->
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
         l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)

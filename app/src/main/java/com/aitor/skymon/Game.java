@@ -281,8 +281,12 @@ final class Game {
 
     boolean battleAgainst(int enemyId, int enemyLevel, int bonus, boolean area) {
         int chance = Math.min(95, winChance(id, strength, level, training, sick != 0, enemyId, 2, enemyLevel, bonus) + trainBoost);
+        return battleResult(enemyId, enemyLevel, bonus, area, rnd.nextInt(100) < chance);
+    }
+
+    /** Aplica un combate con el resultado ya decidido (combates online: lo decide el que crea la sala). */
+    boolean battleResult(int enemyId, int enemyLevel, int bonus, boolean area, boolean win) {
         trainBoost = 0;
-        boolean win = rnd.nextInt(100) < chance;
         battlesStage++; battlesTotal++;
         if (win) { winsStage++; winsTotal++; }
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 3) weight -= 4;

@@ -12,3 +12,10 @@ Tu vpet Digimon en el móvil: el mismo juego que el D-3 casero (ESP32-C6), pasad
 ## Compilar
 Cada push compila el APK en GitHub Actions (artefacto **SkyMon-apk**).
 `tools/make_assets.py` regenera `app/src/main/assets` a partir del firmware y del pack de la SD.
+
+## Combates online
+Uno crea una sala y le sale un código de 6 dígitos; el otro elige «Unirme con un código» y lo escribe.
+Los móviles no se hablan directamente: pasan por un servidor de salas muy pequeño (`server/`), que corre en el servidor de casa.
+
+En el servidor (Ubuntu): `bash server/install.sh` y abrir en el router el puerto **8790** → 192.168.1.200:8790.
+La dirección se puede cambiar en la app: Más → Servidor online.
