@@ -51,6 +51,8 @@ public class BattleView extends View {
 
     void setListener(Listener l) { listener = l; }
     void setResultText(String a, String b) { result1 = a; result2 = b; }
+    private int lvMe = 1, lvEn = 1;
+    void setLevels(int me, int en) { lvMe = me; lvEn = en; }
 
     /** Genera 4 rondas que cuadran con el resultado (igual que planBattle del vpet). */
     private void plan(Random r) {
@@ -131,8 +133,8 @@ public class BattleView extends View {
         hpBar(c, 16 * d, 50 * d, w / 2f - 24 * d, hp[0], false);
         hpBar(c, w / 2f + 8 * d, 50 * d, w / 2f - 24 * d, hp[1], true);
         t.setTextSize(12 * d); t.setColor(0xFFFFFFFF);
-        t.setTextAlign(Paint.Align.LEFT); c.drawText(Data.name(me), 16 * d, 80 * d, t);
-        t.setTextAlign(Paint.Align.RIGHT); c.drawText(Data.name(enemy), w - 16 * d, 80 * d, t);
+        t.setTextAlign(Paint.Align.LEFT); c.drawText(Data.name(me) + "  ⚡" + Game.power(me, lvMe), 16 * d, 80 * d, t);
+        t.setTextAlign(Paint.Align.RIGHT); c.drawText("⚡" + Game.power(enemy, lvEn) + "  " + Data.name(enemy), w - 16 * d, 80 * d, t);
         t.setTextAlign(Paint.Align.CENTER);
 
         // ataque que vuela

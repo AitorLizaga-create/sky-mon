@@ -61,7 +61,41 @@ final class Game {
     int needInterval() { return HUNGER_TIME[Math.min(stage(), 6)]; }
     int strInterval() { return STR_TIME[Math.min(stage(), 6)]; }
     int poopInterval() { return POOP_TIME[Math.min(stage(), 6)]; }
-    int xpForNext() { return level * 25; }
+    // ---- niveles de poder
+    /** Nivel maximo segun la etapa: al digievolucionar sube el techo. */
+    static final int[] LEVEL_CAP = {5, 10, 20, 35, 50, 70, 99};
+    /** Poder base de cada etapa y extra por Digimon (0 normal, 1 fuerte, 2 muy fuerte, 3 legendario). */
+    static final int[] BASE_POWER = {5, 12, 30, 70, 150, 300, 520};
+    static final int[] TIER_PCT = {100, 125, 155, 190};
+    static final int[] TIER = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,1,1,0,0,0,0,0,0,0,0,1,0,1,0,1,0,0,1,1,0,0,1,1,0,0,1,0,0,0,0,1,1,0,0,1,0,0,0,1,0,0,2,0,0,1,2,1,0,1,0,0,0,1,0,1,0,1,1,1,2,1,3,3,2,1,0,1,2,1,1,2,1,1,0,0,2,2,0,0,1,0,2,2,1,1,1,2,1,1,2,2,2,3,3,2,2,2,2,3,2,3,3,3};
+    static final String[] TIER_NAME = {"", "Fuerte", "Muy fuerte", "Legendario"};
+
+    static int tier(int id) { return id >= 0 && id < TIER.length ? TIER[id] : 0; }
+    static int levelCap(int id) { Data.Digi d = Data.digi(id); return LEVEL_CAP[Math.min(d != null ? d.stage : 0, 6)]; }
+    /** Poder total: base de la etapa x extra del Digimon, +3% por cada nivel. */
+    static int power(int id, int lvl) {
+        Data.Digi d = Data.digi(id);
+        int st = Math.min(d != null ? d.stage : 0, 6);
+        lvl = Math.max(1, Math.min(lvl, LEVEL_CAP[st]));
+        return Math.round(BASE_POWER[st] * TIER_PCT[tier(id)] / 100f * (1 + (lvl - 1) * 0.03f));
+    }
+    int power() { return power(id, level); }
+    int levelCap() { return levelCap(id); }
+    boolean atLevelCap() { return level >= levelCap(); }
+    /** Exp para el siguiente nivel: de 100 en 100 hasta nivel 20 (2000), luego de 200 en 200, y desde 50 de 500 en 500. */
+    static int xpFor(int lvl) {
+        if (lvl <= 20) return 100 * lvl;
+        if (lvl <= 50) return 2000 + (lvl - 20) * 200;
+        return 8000 + (lvl - 50) * 500;
+    }
+    int xpForNext() { return xpFor(level); }
+    void gainXp(int amount) {
+        lastLevelUp = false;
+        if (atLevelCap()) { xp = 0; return; }
+        xp += amount;
+        while (!atLevelCap() && xp >= xpForNext()) { xp -= xpForNext(); level++; lastLevelUp = true; }
+        if (atLevelCap()) xp = 0;
+    }
 
     /** Segundos para intentar evolucionar (-1 = ya no evoluciona). */
     int evolutionRemaining() {
@@ -217,6 +251,7 @@ final class Game {
         training += EFF[power];
         strength = Math.min(4, strength + STR[power]);
         trainBoost = BOOST[power];
+        gainXp(power * BASE_POWER[Math.min(stage(), 6)] / 2);
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 1) weight -= 2;
         if (calling == 2 && strength > 0) calling = 0;
     }
@@ -235,10 +270,12 @@ final class Game {
     static int winChance(int idA, int strA, int lvlA, int trA, boolean sickA, int idB, int strB, int lvlB, int bonusB) {
         Data.Digi a = Data.digi(idA), b = Data.digi(idB);
         if (a == null || b == null) return 50;
-        int lv = Math.max(-20, Math.min(20, 2 * (lvlA - lvlB)));
-        int c = 50 + 25 * (a.stage - b.stage) + 3 * (strA - strB)
+        int pA = power(idA, lvlA), pB = power(idB, lvlB);
+        // diferencia de poder relativa: el doble de poder = +45
+        int pw = Math.round(90f * (pA - pB) / (pA + pB));
+        int c = 50 + pw + 3 * (strA - strB)
                 + (b.stage <= 1 && a.stage > b.stage ? 10 : 0)
-                + attrBonus(a.attr, b.attr) + lv + (trA > 16 ? 5 : 0) - (sickA ? 20 : 0) - bonusB;
+                + attrBonus(a.attr, b.attr) + (trA > 16 ? 5 : 0) - (sickA ? 20 : 0) - bonusB;
         return Math.max(5, Math.min(95, c));
     }
 
@@ -253,10 +290,10 @@ final class Game {
         if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;
         if (area) training++;
         Data.Digi e = Data.digi(enemyId);
-        lastXp = win ? 10 + 5 * (e != null ? e.stage : 0) + bonus : 3;
-        lastLevelUp = false;
-        xp += lastXp;
-        while (level < 99 && xp >= xpForNext()) { xp -= xpForNext(); level++; lastLevelUp = true; }
+        // exp segun el poder del rival: ganar da el triple de su poder, perder un tercio
+        int ep = power(enemyId, enemyLevel);
+        lastXp = win ? ep * 3 + bonus * 5 : Math.max(1, ep / 3);
+        gainXp(lastXp);
         return win;
     }
 

@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
         statsText = new TextView(this) {
             @Override protected void onDraw(Canvas c) { drawStats(c, this); }
         };
-        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (230 * d)));
+        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (250 * d)));
         sv.addView(l);
         return sv;
     }
@@ -235,7 +235,11 @@ public class MainActivity extends Activity {
         }
         int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
         t.setTextSize(13 * d); t.setColor(TEXT2);
-        c.drawText("Nv " + game.level + "  ·  " + game.xp + "/" + game.xpForNext() + " exp  ·  " + game.weight + " g  ·  " + game.age + " días", 28 * d, h - 46 * d, t);
+        String tn = Game.TIER_NAME[Game.tier(game.id)];
+        t.setColor(0xFFFFE066);
+        c.drawText("⚡ Poder " + game.power() + (tn.isEmpty() ? "" : "  (" + tn + ")") + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap(), 28 * d, h - 68 * d, t);
+        t.setColor(TEXT2);
+        c.drawText((game.atLevelCap() ? "Nivel máximo de su etapa: digievoluciona para subir más" : "Exp " + game.xp + " / " + game.xpForNext()) + "  ·  " + game.weight + " g  ·  " + game.age + " días", 28 * d, h - 46 * d, t);
         c.drawText("Combates " + game.battlesTotal + " (" + winPct + "% victorias)  ·  " + Data.STAGES[Math.min(game.stage(), 6)], 28 * d, h - 24 * d, t);
     }
 
@@ -347,14 +351,16 @@ public class MainActivity extends Activity {
         boolean boss = false;
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
         if (area) {
-            if (game.areaWins >= 3) { boss = true; enemy = a.boss; level = game.areaCur * 3 + 6; bonus = 10; dropChance = 40; }
-            else { enemy = a.pool[rnd.nextInt(a.pool.length)]; level = game.areaCur * 3 + 1 + rnd.nextInt(3); dropChance = 8; }
+            // el nivel de los rivales sube con la zona, dentro del maximo de su etapa
+            float prog = game.areaCur / (float) Math.max(1, Data.areas.size() - 1);
+            if (game.areaWins >= 3) { boss = true; enemy = a.boss; int cap = Game.levelCap(enemy); level = Math.min(cap, 1 + Math.round((cap - 1) * prog) + cap / 5); bonus = 10; dropChance = 40; }
+            else { enemy = a.pool[rnd.nextInt(a.pool.length)]; int cap = Game.levelCap(enemy); level = Math.min(cap, 1 + Math.round((cap - 1) * prog) + rnd.nextInt(3)); dropChance = 8; }
         } else {
             int st = game.stage();
             java.util.List<Integer> same = new java.util.ArrayList<>();
             for (Data.Digi g : Data.digis) if (g.stage == st && g.id != game.id) same.add(g.id);
             enemy = same.isEmpty() ? game.id : same.get(rnd.nextInt(same.size()));
-            level = Math.max(1, game.level + rnd.nextInt(5) - 2);
+            level = Math.max(1, Math.min(Game.levelCap(enemy), game.level + rnd.nextInt(5) - 2));
             dropChance = 5;
         }
         markSeen(enemy);
@@ -375,6 +381,7 @@ public class MainActivity extends Activity {
         game.save(this);
         android.graphics.Bitmap bg = area ? Data.areaBg(this, game.areaCur) : Data.battleBg(this, rnd.nextInt(Math.max(1, Data.battleBgCount(this))));
         BattleView bv = new BattleView(this, game.id, enemy, win, bg, (boss ? "¡JEFE! " : "VS ") + Data.name(enemy));
+        bv.setLevels(game.level, level);
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
         bv.setListener(this::closeOverlay);
@@ -575,7 +582,8 @@ public class MainActivity extends Activity {
         int sz = (int) ((big ? 90 : 52) * d);
         r.addView(iv, new LinearLayout.LayoutParams(sz, sz));
         TextView t = new TextView(this);
-        t.setText(g.name + "\n" + sub);
+        String tn = Game.TIER_NAME[Game.tier(g.id)];
+        t.setText(g.name + "  ·  ⚡" + Game.power(g.id, 1) + "–" + Game.power(g.id, 99) + (tn.isEmpty() ? "" : " " + tn) + "\n" + sub);
         t.setTextColor(Color.WHITE);
         t.setTextSize(big ? 17 : 14);
         t.setPadding((int) (12 * d), 0, 0, 0);
