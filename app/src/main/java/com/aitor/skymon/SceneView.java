@@ -31,6 +31,12 @@ public class SceneView extends View {
     private final long start = SystemClock.uptimeMillis();
     private long last = start;
     private Game game;
+    // cambiar el fondo deslizando el dedo de lado a lado
+    interface BgListener { void changed(); }
+    BgListener onBgChanged;
+    private float downX, downY;
+    private int prevBg = -1, slideDir = 0;
+    private long slideStart = 0;
 
     private float walkX = 0.5f;
     private int dir = -1;
@@ -75,20 +81,50 @@ public class SceneView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() != MotionEvent.ACTION_DOWN || game == null || !game.hasPet() || game.dead != 0) return false;
+        if (game == null) return false;
+        float dens = getResources().getDisplayMetrics().density;
+        switch (e.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX(); downY = e.getY();
+                getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(e.getX() - downX) > 12 * dens && Math.abs(e.getX() - downX) > Math.abs(e.getY() - downY))
+                    getParent().requestDisallowInterceptTouchEvent(true);      // que el scroll no se lleve el gesto
+                return true;
+            case MotionEvent.ACTION_UP:
+                float dx = e.getX() - downX, dy = e.getY() - downY;
+                if (Math.abs(dx) > 50 * dens && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                    int n = Math.max(1, Data.homeBgCount(getContext()));
+                    prevBg = game.homeBg;
+                    slideDir = dx < 0 ? 1 : -1;
+                    game.homeBg = (game.homeBg + slideDir + n) % n;
+                    slideStart = SystemClock.uptimeMillis();
+                    Sfx.tap(getContext());
+                    if (onBgChanged != null) onBgChanged.changed();
+                    invalidate();
+                    return true;
+                }
+                if (Math.abs(dx) < 15 * dens && Math.abs(dy) < 15 * dens) pet(e.getX(), e.getY());
+                return true;
+        }
+        return true;
+    }
+
+    private void pet(float x, float y) {
+        if (!game.hasPet() || game.dead != 0) return;
         RectF hit = new RectF(petRect);
         hit.inset(-20, -20);
-        if (!hit.contains(e.getX(), e.getY())) return false;
+        if (!hit.contains(x, y)) return;
         long now = SystemClock.uptimeMillis();
-        if (game.isAsleep()) { showBubble("Zzz... (está durmiendo)", now); return true; }
-        for (int i = 0; i < 3; i++) hearts.add(new float[]{e.getX() + (rnd.nextFloat() - 0.5f) * petRect.width() * 0.6f, petRect.top + petRect.height() * 0.3f, now + i * 120});
+        if (game.isAsleep()) { showBubble("Zzz... (está durmiendo)", now); return; }
+        for (int i = 0; i < 3; i++) hearts.add(new float[]{x + (rnd.nextFloat() - 0.5f) * petRect.width() * 0.6f, petRect.top + petRect.height() * 0.3f, now + i * 120});
         pauseUntil = now + 1800;
         Sfx.tap(getContext());
         petCount++;
         // a veces cuenta algo de si mismo (siempre la primera vez que lo tocas)
         if (now > bubbleUntil && (petCount == 1 || rnd.nextInt(100) < 30)) showBubble(loreLine(), now);
         invalidate();
-        return true;
     }
 
     /** Bocadillo con texto pixelado: se dibuja a baja resolucion y luego se amplia sin suavizar. */
@@ -140,12 +176,11 @@ public class SceneView extends View {
         Context ctx = getContext();
 
         // fondo de casa
-        Bitmap bg = Data.homeBg(ctx, game.homeBg);
-        if (bg != null) {
-            float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
-            float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-            c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
-        }
+        // fondo (al deslizar, el viejo sale por un lado y el nuevo entra por el otro)
+        float slide = slideStart > 0 ? Math.min(1f, (now - slideStart) / 260f) : 1f;
+        float off = (1 - slide) * (1 - slide);
+        if (slide < 1f && prevBg >= 0) drawBg(c, Data.homeBg(ctx, prevBg), w, h, -slideDir * w * (1 - off));
+        drawBg(c, Data.homeBg(ctx, game.homeBg), w, h, slide < 1f ? slideDir * w * off : 0);
         boolean dark = game.lightsOn == 0;
         float ground = h * 0.86f;
 
@@ -240,6 +275,13 @@ public class SceneView extends View {
         }
         if (dark) { p.setColor(0xB005081A); c.drawRect(0, 0, w, h, p); if (asleep) zz(c, cx + h * 0.1f, h * 0.45f, now); }
         postInvalidateOnAnimation();
+    }
+
+    private void drawBg(Canvas c, Bitmap bg, int w, int h, float dx) {
+        if (bg == null) return;
+        float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
+        float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
+        c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2 + dx, (h - bh) / 2, (w + bw) / 2 + dx, (h + bh) / 2), px);
     }
 
     private void bubble(Canvas c, float x, float y, String s, int color, long now) {

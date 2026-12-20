@@ -288,7 +288,7 @@ final class Social {
         card.addView(info);
         card.setLayoutParams(a.wrap());
         l.addView(card);
-        l.addView(a.button("🕹 Modo Arcade", 0xFFB5751B, v -> showArcade(a)));
+        l.addView(a.button("👤 Mi perfil y foto", 0xFF2E5B8A, v -> showProfile(a)));
         LinearLayout row = new LinearLayout(a);
         row.addView(a.button("🏷 Título", 0xFF3B4A6B, v -> chooseTitle(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(a.button("🏆 Logros", 0xFF3B4A6B, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -321,6 +321,7 @@ final class Social {
         int digi = p.isNull("digi") ? -1 : p.optInt("digi", -1);
         Bitmap b = digi >= 0 ? Data.sprite(a, digi) : null;
         if (b != null) iv.setImageDrawable(Data.crisp(a, b));
+        loadAvatar(a, p.optString("name"), iv);
         r.addView(iv, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
         TextView t = new TextView(a);
         String title = p.optString("title", "");
@@ -453,6 +454,228 @@ final class Social {
             lp.setMargins((int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d));
             a.openOverlay(sv, lp, true);
         });
+    }
+
+    // =============================================================== foto de perfil
+    private static final Map<String, Bitmap> avatars = new HashMap<>();
+    private static final java.util.Set<String> noAvatar = new java.util.HashSet<>();
+
+    static Bitmap decode64(String b64) {
+        try { byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT); return android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length); }
+        catch (Exception e) { return null; }
+    }
+
+    static Bitmap myAvatar(Context c) {
+        String b64 = Game.prefs(c).getString("avatar", null);
+        if (b64 == null) return null;
+        Bitmap b = avatars.get("\u0000me");
+        if (b == null) { b = decode64(b64); if (b != null) avatars.put("\u0000me", b); }
+        return b;
+    }
+
+    static void round(ImageView iv) {
+        GradientDrawable o = new GradientDrawable();
+        o.setShape(GradientDrawable.OVAL);
+        o.setColor(0xFF0B1222);
+        iv.setBackground(o);
+        iv.setClipToOutline(true);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    }
+
+    /** Pone la foto de esa persona en el ImageView si tiene (se pide una vez y se guarda en memoria). */
+    static void loadAvatar(MainActivity a, String name, ImageView iv) {
+        if (name.equalsIgnoreCase(Cloud.name(a))) { Bitmap m = myAvatar(a); if (m != null) { round(iv); iv.setImageBitmap(m); } return; }
+        Bitmap c = avatars.get(name.toLowerCase());
+        if (c != null) { round(iv); iv.setImageBitmap(c); return; }
+        if (noAvatar.contains(name.toLowerCase())) return;
+        call(a, "GET", "/api/social/avatar?name=" + android.net.Uri.encode(name), null, (ok, err) -> {
+            String img = ok != null && !ok.isNull("img") ? ok.optString("img") : null;
+            Bitmap b = img != null ? decode64(img) : null;
+            if (b == null) { noAvatar.add(name.toLowerCase()); return; }
+            avatars.put(name.toLowerCase(), b);
+            round(iv);
+            iv.setImageBitmap(b);
+        });
+    }
+
+    /** Recorta la foto elegida en cuadrado, la reduce a 160x160 y la sube. */
+    static void setAvatar(MainActivity a, android.net.Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            java.io.InputStream in = a.getContentResolver().openInputStream(uri);
+            android.graphics.BitmapFactory.decodeStream(in, null, o); in.close();
+            int sample = 1; while (Math.min(o.outWidth, o.outHeight) / sample > 640) sample *= 2;
+            o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample;
+            in = a.getContentResolver().openInputStream(uri);
+            Bitmap src = android.graphics.BitmapFactory.decodeStream(in, null, o); in.close();
+            int side = Math.min(src.getWidth(), src.getHeight());
+            Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
+            Bitmap small = Bitmap.createScaledBitmap(sq, 160, 160, true);
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 82, bo);
+            String b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+            Game.prefs(a).edit().putString("avatar", b64).apply();
+            avatars.remove("\u0000me");
+            a.refreshAvatar();
+            call(a, "POST", "/api/social/avatar", new JSONObject().put("img", b64), (ok, err) -> toast(a, err != null ? err : "¡Foto de perfil guardada!", err == null));
+            if (a.overlayBusy) { a.closeOverlay(); showProfile(a); }
+        } catch (Exception e) { toast(a, "No he podido abrir esa foto", false); }
+    }
+
+    // =============================================================== perfil con barras
+    static View bar(MainActivity a, String label, String value, float frac, int color) {
+        float d = a.d;
+        View v = new View(a) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c) {
+                float w = getWidth(), h = getHeight();
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(13 * d); p.setColor(Color.WHITE); p.setTextAlign(Paint.Align.LEFT);
+                c.drawText(label, 2 * d, 15 * d, p);
+                p.setTextAlign(Paint.Align.RIGHT); p.setColor(color);
+                c.drawText(value, w - 2 * d, 15 * d, p);
+                RectF r = new RectF(0, 22 * d, w, h - 2 * d);
+                p.setColor(0xFF2A3550);
+                c.drawRoundRect(r, 8 * d, 8 * d, p);
+                float f = Math.max(0, Math.min(1, frac));
+                if (f > 0) {
+                    p.setColor(color);
+                    c.drawRoundRect(new RectF(0, r.top, Math.max(r.height(), w * f), r.bottom), 8 * d, 8 * d, p);
+                    p.setColor(0x44FFFFFF);
+                    c.drawRoundRect(new RectF(4 * d, r.top + 2 * d, Math.max(r.height(), w * f) - 4 * d, r.top + r.height() * 0.4f), 4 * d, 4 * d, p);
+                }
+            }
+        };
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (42 * d));
+        lp.setMargins(0, (int) (6 * d), 0, (int) (6 * d));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    static void showProfile(MainActivity a) {
+        float d = a.d;
+        Game g = a.game;
+        JSONObject s = st(a);
+        int pts = s.optInt("arcPoints", 0), ri = rankIndex(pts);
+        ScrollView sv = new ScrollView(a);
+        LinearLayout l = a.column();
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable bg = a.round(0xFF16233D, 26);
+        bg.setStroke((int) (2 * d), RANK_COLOR[ri]);
+        l.setBackground(bg);
+        ImageView av = new ImageView(a);
+        round(av);
+        Bitmap mine = myAvatar(a);
+        if (mine != null) av.setImageBitmap(mine);
+        else if (g.hasPet()) { Bitmap sp = Data.sprite(a, g.id); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL); ring.setColor(0xFF0B1222); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
+        av.setBackground(ring);
+        av.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+        av.setOnClickListener(v -> a.pickAvatar());
+        l.addView(av, new LinearLayout.LayoutParams((int) (110 * d), (int) (110 * d)));
+        TextView ch = a.note("Toca la foto para cambiarla");
+        ch.setGravity(Gravity.CENTER);
+        l.addView(ch);
+        TextView nm = a.title(Cloud.name(a));
+        nm.setGravity(Gravity.CENTER);
+        nm.setPadding(0, 0, 0, 0);
+        l.addView(nm);
+        String title = s.optString("title", "");
+        TextView tt = a.note(title.isEmpty() ? "Sin título" : "«" + title + "»");
+        tt.setTextColor(title.isEmpty() ? TEXT2 : GOLD);
+        tt.setGravity(Gravity.CENTER);
+        l.addView(tt);
+        TextView rk = new TextView(a);
+        rk.setText("🏅 " + RANK[ri]);
+        rk.setTextColor(RANK_COLOR[ri]); rk.setTextSize(20); rk.setTypeface(Typeface.DEFAULT_BOLD);
+        rk.setGravity(Gravity.CENTER);
+        l.addView(rk);
+        // barras
+        int lvl = accountLevel(a, g), lvlGoal = lvl < 50 ? 50 : lvl < 200 ? 200 : lvl < 500 ? 500 : ((lvl / 500) + 1) * 500;
+        int lo = RANK_AT[ri], hi = ri + 1 < RANK_AT.length ? RANK_AT[ri + 1] : lo;
+        int wins = s.optInt("wins", 0), winGoal = wins < 10 ? 10 : wins < 100 ? 100 : ((wins / 100) + 1) * 100;
+        int achN = unlockedIds(a, g).size(), lib = libGot(a), coins = s.optInt("coins", 0);
+        l.addView(bar(a, "⭐ Nivel de cuenta", lvl + " / " + lvlGoal, lvl / (float) lvlGoal, 0xFFFFC93C));
+        l.addView(bar(a, "🏅 Puntos de rango", hi > lo ? pts + " / " + hi : pts + " (máximo)", hi > lo ? (pts - lo) / (float) (hi - lo) : 1f, RANK_COLOR[ri]));
+        l.addView(bar(a, "🕹 Mejor racha Arcade", s.optInt("arcBest", 0) + " / 30", s.optInt("arcBest", 0) / 30f, 0xFFFF8A2B));
+        l.addView(bar(a, "⚔ Victorias Arcade", String.valueOf(s.optInt("arcWins", 0)), Math.min(1f, s.optInt("arcWins", 0) / 100f), 0xFFFF5A5F));
+        l.addView(bar(a, "🥊 Victorias totales", wins + " / " + winGoal, wins / (float) winGoal, 0xFFEF5350));
+        l.addView(bar(a, "🏆 Logros", achN + " / " + ACH.length, achN / (float) ACH.length, 0xFFAB47BC));
+        l.addView(bar(a, "📖 Library", lib + " / " + Data.digis.size(), lib / (float) Math.max(1, Data.digis.size()), 0xFF42A5F5));
+        l.addView(bar(a, "🪙 Monedas", coins + (coins < 200 ? " / 200 para un grupo" : ""), Math.min(1f, coins / 200f), 0xFFFFE066));
+        LinearLayout row = new LinearLayout(a);
+        row.addView(a.button("🏷 Título", 0xFF3B4A6B, v -> { a.closeOverlay(); chooseTitle(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏆 Logros", 0xFF3B4A6B, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        l.addView(row);
+        l.addView(a.button("Cerrar", 0xFF3B4A6B, v -> a.closeOverlay()));
+        sv.addView(l);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
+        a.openOverlay(sv, lp, true);
+    }
+
+    // =============================================================== retos: aviso desplegable arriba
+    private static boolean polling;
+    private static View banner;
+
+    static void pollChallenges(MainActivity a) {
+        if (polling || !Cloud.on(a) || banner != null) return;
+        polling = true;
+        long since = Game.prefs(a).getLong("lastChallenge", 0);
+        call(a, "GET", "/api/social/challenges?since=" + since, null, (ok, err) -> {
+            polling = false;
+            JSONArray ch = ok != null ? ok.optJSONArray("challenges") : null;
+            if (ch == null || ch.length() == 0) return;
+            long max = since;
+            for (int i = 0; i < ch.length(); i++) max = Math.max(max, ch.optJSONObject(i).optLong("id"));
+            Game.prefs(a).edit().putLong("lastChallenge", max).apply();
+            JSONObject c = ch.optJSONObject(ch.length() - 1);
+            showChallenge(a, c.optString("from"), c.optString("code"));
+        });
+    }
+
+    static void showChallenge(MainActivity a, String from, String code) {
+        float d = a.d;
+        FrameLayout root = (FrameLayout) a.overlay.getParent();
+        LinearLayout b = new LinearLayout(a);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (12 * d));
+        GradientDrawable bg = a.round(0xFF2A1A12, 20);
+        bg.setStroke((int) (2 * d), 0xFFFFA726);
+        b.setBackground(bg);
+        b.setElevation(12 * d);
+        TextView t = new TextView(a);
+        t.setText("⚔ " + from + " te reta a un combate");
+        t.setTextColor(Color.WHITE); t.setTextSize(17); t.setTypeface(Typeface.DEFAULT_BOLD);
+        b.addView(t);
+        LinearLayout row = new LinearLayout(a);
+        Runnable hide = () -> {
+            if (banner == null) return;
+            View v = banner; banner = null;
+            v.animate().translationY(-v.getHeight() - 40 * d).setDuration(250).withEndAction(() -> root.removeView(v)).start();
+        };
+        row.addView(a.button("Aceptar", 0xFF2E8A5B, v -> {
+            hide.run();
+            if (a.overlayBusy) a.closeOverlay();
+            a.select(0);
+            a.onlineJoinCode(code);
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("Rechazar", 0xFF8A2B2B, v -> {
+            hide.run();
+            try { Online.call(a.server(), "POST", "/api/room/decline", new JSONObject().put("code", code), (o2, e2) -> { }); } catch (Exception ignored) { }
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        b.addView(row);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        lp.setMargins((int) (10 * d), (int) (8 * d), (int) (10 * d), 0);
+        root.addView(b, lp);
+        banner = b;
+        b.setTranslationY(-300 * d);
+        b.animate().translationY(0).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+        Sfx.fanfare(a);
+        try { ((android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(300); } catch (Exception ignored) { }
+        a.handler.postDelayed(hide, 60000);
     }
 
     // =============================================================== modo Arcade
@@ -770,6 +993,7 @@ final class Social {
         if (!g.hasPet() || g.dead != 0 || g.isAsleep() || !g.canBattle() || g.sick != 0) { toast(a, "Tu Digimon no puede pelear ahora", false); return; }
         closeGroup(a);
         a.select(0);
+        a.challengeTarget = who;
         a.roomCodeListener = code -> sendMsg(a, gid, 1, who, code);
         a.onlineHost("battle");
     }

@@ -12,6 +12,7 @@ IF OBJECT_ID('dbo.SkyMonProfile') IS NULL CREATE TABLE dbo.SkyMonProfile (
     DigiId INT NULL, DigiLevel INT NULL,      -- su Digimon actual (para el mundillo)
     Updated DATETIME2 NULL);
 IF COL_LENGTH('dbo.SkyMonProfile', 'Gift') IS NULL ALTER TABLE dbo.SkyMonProfile ADD Gift INT NOT NULL DEFAULT 0;   -- monedas regaladas a mano
+IF COL_LENGTH('dbo.SkyMonProfile', 'Avatar') IS NULL ALTER TABLE dbo.SkyMonProfile ADD Avatar NVARCHAR(MAX) NULL;   -- foto de perfil
 IF OBJECT_ID('dbo.SkyMonFriends') IS NULL CREATE TABLE dbo.SkyMonFriends (
     A NVARCHAR(16) NOT NULL, B NVARCHAR(16) NOT NULL,      -- A pidio amistad a B
     Accepted BIT NOT NULL DEFAULT 0, Created DATETIME2 NOT NULL,

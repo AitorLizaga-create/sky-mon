@@ -43,6 +43,28 @@ public class MainActivity extends Activity {
     Game game;
 
     private View pageHome, pageMap, pageGuide, pageMore, pageSocial;
+    ImageView avatarView;
+    TextView avatarName;
+    static final int PICK_AVATAR = 7;
+
+    void refreshAvatar() {
+        if (avatarView == null) return;
+        avatarName.setText(Cloud.on(this) ? Cloud.name(this) : "");
+        android.graphics.Bitmap b = Social.myAvatar(this);
+        if (b != null) avatarView.setImageBitmap(b);
+        else if (game.hasPet()) { android.graphics.Bitmap sp = Data.sprite(this, game.id); if (sp != null) avatarView.setImageDrawable(Data.crisp(this, sp)); }
+    }
+
+    void pickAvatar() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(Intent.createChooser(i, "Elige tu foto"), PICK_AVATAR); } catch (Exception e) { say("No hay galería", false); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == PICK_AVATAR && res == RESULT_OK && data != null && data.getData() != null) Social.setAvatar(this, data.getData());
+    }
     private final TextView[] tabs = new TextView[5];
     private int currentTab = -1;
     FrameLayout overlay;
@@ -69,6 +91,8 @@ public class MainActivity extends Activity {
             }
             refresh();
             if (++saveCounter % 10 == 0) game.saveQuiet(MainActivity.this);
+            if (saveCounter % 5 == 0) Social.pollChallenges(MainActivity.this);
+            if (saveCounter % 30 == 0) refreshAvatar();
             handler.postDelayed(this, 1000);
         }
     };
@@ -118,7 +142,7 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); Social.profileSoon(this); }
+    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); Social.profileSoon(this); refreshAvatar(); }
 
     @Override
     protected void onPause() {
@@ -259,7 +283,33 @@ public class MainActivity extends Activity {
         headEvo.setTextSize(14);
         headEvo.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(logo); head.addView(headName); head.addView(headEvo);
-        l.addView(head);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout me = new LinearLayout(this);
+        me.setOrientation(LinearLayout.VERTICAL);
+        me.setGravity(Gravity.CENTER_HORIZONTAL);
+        me.setPadding(0, 0, (int) (14 * d), 0);
+        avatarView = new ImageView(this);
+        avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(CARD);
+        ring.setStroke((int) (2 * d), ACCENT);
+        avatarView.setBackground(ring);
+        avatarView.setClipToOutline(true);
+        int pad = (int) (2 * d);
+        avatarView.setPadding(pad, pad, pad, pad);
+        me.addView(avatarView, new LinearLayout.LayoutParams((int) (52 * d), (int) (52 * d)));
+        avatarName = new TextView(this);
+        avatarName.setTextColor(Color.WHITE);
+        avatarName.setTextSize(11);
+        avatarName.setTypeface(Typeface.DEFAULT_BOLD);
+        avatarName.setGravity(Gravity.CENTER);
+        me.addView(avatarName);
+        me.setOnClickListener(v -> { Sfx.tap(this); Social.showProfile(this); });
+        top.addView(me);
+        l.addView(top);
 
         FrameLayout box = new FrameLayout(this);
         GradientDrawable clip = round(CARD, 26);
@@ -268,6 +318,7 @@ public class MainActivity extends Activity {
         box.setClipToOutline(true);
         scene = new SceneView(this);
         scene.setGame(game);
+        scene.onBgChanged = () -> game.save(this);
         box.addView(scene);
         banner = new TextView(this);
         banner.setTextColor(Color.WHITE);
@@ -510,11 +561,12 @@ public class MainActivity extends Activity {
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
         new AlertDialog.Builder(this).setTitle("¿Contra quién?")
-                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🌐 Online: crear sala (te da un código)", "🌐 Online: unirme con un código"}, (dlg, which) -> {
+                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🕹 Modo Arcade", "🌐 Online: crear sala (te da un código)", "🌐 Online: unirme con un código"}, (dlg, which) -> {
                     if (which == 0) startBattle(false);
                     else if (which == 1) startBattle(true);
-                    else if (which == 2) onlineHost("battle");
-                    else onlineJoin();
+                    else if (which == 2) Social.showArcade(this);
+                    else if (which == 3) onlineHost("battle");
+                    else if (which == 4) onlineJoin();
                 }).show();
     }
 
@@ -678,6 +730,7 @@ public class MainActivity extends Activity {
 
     /** Si alguien espera el codigo de la sala (un reto del grupo), se le pasa aqui. */
     java.util.function.Consumer<String> roomCodeListener;
+    String challengeTarget;
 
     void onlineHost(String mode) {
         TextView foot = onlinePanel("Creando sala…", "······", "Conectando con el servidor");
@@ -689,8 +742,10 @@ public class MainActivity extends Activity {
                 if (err != null) { closeOverlay(); onlineWaiting = false; say(err, false); return; }
                 String code = ok.optString("code");
                 foot.setText("Esperando a tu amigo…");
-                if (roomCodeListener != null) { roomCodeListener.accept(code); roomCodeListener = null; }
-                onlinePanel("Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
+                if (roomCodeListener != null) {
+                    roomCodeListener.accept(code); roomCodeListener = null;
+                    onlinePanel("Retando a " + challengeTarget, "⚔", "Le ha salido tu reto arriba en la pantalla.\nEsperando a que acepte…");
+                } else onlinePanel("Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
                 onlineWaiting = true;
                 pollHost(code);
             });
@@ -702,6 +757,7 @@ public class MainActivity extends Activity {
         Online.call(server(), "GET", "/api/room/" + code, null, (ok, err) -> {
             if (!onlineWaiting) return;
             if (err != null && err.contains("caducado")) { onlineWaiting = false; closeOverlay(); say("La sala ha caducado", false); return; }
+            if (ok != null && ok.optBoolean("declined")) { onlineWaiting = false; closeOverlay(); say((challengeTarget != null ? challengeTarget : "Tu amigo") + " ha rechazado el reto", false); return; }
             JSONObject g = ok != null ? ok.optJSONObject("guest") : null;
             if (g == null) { handler.postDelayed(() -> pollHost(code), 1500); return; }
             // si sois pareja de Jogress, primero se pregunta a los dos
@@ -1173,11 +1229,7 @@ public class MainActivity extends Activity {
         l.addView(note("Guardar: tu Digimon queda a salvo y empiezas con un huevo. Recuperar: vuelve, y el que tenías se guarda en su lugar."));
         // fondo de casa
         l.addView(section("Fondo de casa"));
-        LinearLayout row = new LinearLayout(this);
-        int nb = Math.max(1, Data.homeBgCount(this));
-        row.addView(button("◀", 0xFF3B4A6B, v -> { game.homeBg = (game.homeBg + nb - 1) % nb; game.save(this); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(button("▶", 0xFF3B4A6B, v -> { game.homeBg = (game.homeBg + 1) % nb; game.save(this); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        l.addView(row);
+        l.addView(note("Desliza el dedo de lado a lado sobre la pantalla de tu Digimon para cambiar el fondo."));
         // ajustes
         l.addView(section("Ajustes"));
         Switch snd = new Switch(this);

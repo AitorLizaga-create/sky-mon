@@ -309,7 +309,7 @@ class H(BaseHTTPRequestHandler):
                 r = rooms.get(code)
                 if not r:
                     return self.send(404, {"error": "Esa sala no existe o ha caducado"})
-                return self.send(200, {"mode": r["mode"], "host": r["host"], "guest": r["guest"], "result": r["result"], "accept": r["accept"]})
+                return self.send(200, {"mode": r["mode"], "host": r["host"], "guest": r["guest"], "result": r["result"], "accept": r["accept"], "declined": r.get("declined", False)})
         self.send(404, {"error": "no"})
 
     def do_POST(self):
@@ -354,6 +354,10 @@ class H(BaseHTTPRequestHandler):
                 r["guest"] = pet
                 r["t"] = time.time()
                 return self.send(200, {"host": r["host"], "mode": r["mode"]})
+            if self.path == "/api/room/decline":
+                r = rooms.get(str(b.get("code", "")))
+                if r: r["declined"] = True; r["t"] = time.time()
+                return self.send(200, {"ok": True})
             if self.path == "/api/result":
                 r = rooms.get(str(b.get("code", "")))
                 res = b.get("result")
@@ -470,6 +474,30 @@ class H(BaseHTTPRequestHandler):
             if not r: return self.send(404, {"error": "Ese jugador no existe o aún no ha jugado"})
             p = prof(r); p["achievements"] = json.loads(r[7] or "[]")
             return self.send(200, p)
+        # ---- foto de perfil (JPEG pequeno en base64)
+        if path == "/api/social/avatar" and method == "POST":
+            img = str(b.get("img", ""))
+            if len(img) > 60000: return self.send(413, {"error": "Foto demasiado grande"})
+            if not db_exec("SELECT 1 FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one"):
+                db_exec("INSERT INTO dbo.SkyMonProfile (Name, Updated) VALUES (?, SYSUTCDATETIME())", me)
+            try:
+                db_exec("UPDATE dbo.SkyMonProfile SET Avatar = ? WHERE Name = ?", img or None, me)
+            except Exception:
+                return self.send(503, {"error": "Falta la columna Avatar en la base de datos"})
+            return self.send(200, {"ok": True})
+        if path == "/api/social/avatar":
+            try:
+                r = db_exec("SELECT Avatar FROM dbo.SkyMonProfile WHERE Name = ?", q.get("name", [""])[0], fetch="one")
+            except Exception:
+                r = None
+            return self.send(200, {"img": r[0] if r and r[0] else None})
+        # ---- retos pendientes para mi (de mis grupos, de los ultimos 3 minutos)
+        if path == "/api/social/challenges":
+            since = int(q.get("since", ["0"])[0])
+            rows = db_exec("""SELECT TOP 5 m.Id, m.Sender, m.Body, m.GroupId FROM dbo.SkyMonMessages m
+                              WHERE m.Kind = 1 AND m.Target = ? AND m.Id > ? AND m.Created > DATEADD(minute, -3, SYSUTCDATETIME())
+                              ORDER BY m.Id""", me, since, fetch="all")
+            return self.send(200, {"challenges": [{"id": r[0], "from": r[1], "code": r[2], "group": r[3]} for r in rows]})
         # ---- amigos
         if path == "/api/social/friends":
             rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, p.DigiId, p.DigiLevel
