@@ -19,3 +19,9 @@ Los móviles no se hablan directamente: pasan por un servidor de salas muy peque
 
 En el servidor (Ubuntu): `bash server/install.sh` y abrir en el router el puerto **8790** → 192.168.1.200:8790.
 La dirección se puede cambiar en la app: Más → Servidor online.
+
+## Versión web (iPhone y cualquier navegador)
+La misma app en `web/`, servida por el servidor de salas en **https://skycueva.abrdns.com:8790**.
+En iPhone: abrir en Safari → Compartir → **Añadir a pantalla de inicio**, y abrirla desde ese icono (así funcionan los avisos).
+Los avisos los manda el propio servidor (Web Push con claves VAPID propias, sin servicios externos).
+Para actualizar el servidor: `git -C sky-mon pull` (y `sudo systemctl restart skymon` si cambió `server/`).

@@ -10,12 +10,16 @@ Sin dependencias: Python 3 de serie. HTTPS con el certificado de Let's Encrypt d
   POST /api/result            {code, result} -> {ok}
   POST /api/accept            {code, role, accept} -> {ok}     (Jogress: los dos tienen que aceptar)
 """
-import json, os, random, ssl, threading, time
+import base64, hashlib, json, mimetypes, os, random, secrets, ssl, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("SKYMON_PORT", "8790"))
 CERT = os.environ.get("SKYMON_CERT", "/etc/letsencrypt/live/skycueva.abrdns.com/fullchain.pem")
 KEY = os.environ.get("SKYMON_KEY", "/etc/letsencrypt/live/skycueva.abrdns.com/privkey.pem")
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.environ.get("SKYMON_WEB", os.path.join(HERE, "..", "web"))
+ASSETS = os.environ.get("SKYMON_ASSETS", os.path.join(HERE, "..", "app", "src", "main", "assets"))
+DATA = os.environ.get("SKYMON_DATA", HERE)
 ROOM_TTL = 600          # una sala sin usar caduca a los 10 min
 MAX_ROOMS = 500
 
@@ -38,6 +42,121 @@ def pet_ok(p):
         return None
 
 
+# ---------------------------------------------------------------- Web Push (avisos al movil), sin librerias
+# Curva P-256 para firmar con VAPID (ES256). Los avisos van sin contenido: el movil pregunta luego /api/push/pending.
+P = 2**256 - 2**224 + 2**192 + 2**96 - 1
+N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+GX = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+GY = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+
+
+def ec_add(a, b):
+    if a is None: return b
+    if b is None: return a
+    if a[0] == b[0] and (a[1] + b[1]) % P == 0: return None
+    if a == b: l = (3 * a[0] * a[0] - 3) * pow(2 * a[1], P - 2, P) % P
+    else: l = (b[1] - a[1]) * pow(b[0] - a[0], P - 2, P) % P
+    x = (l * l - a[0] - b[0]) % P
+    return (x, (l * (a[0] - x) - a[1]) % P)
+
+
+def ec_mul(k, pt=(GX, GY)):
+    r = None
+    while k:
+        if k & 1: r = ec_add(r, pt)
+        pt = ec_add(pt, pt); k >>= 1
+    return r
+
+
+b64u = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def load_vapid():
+    f = os.path.join(DATA, "vapid.json")
+    try:
+        d = int(json.load(open(f))["d"], 16)
+    except Exception:
+        d = secrets.randbelow(N - 1) + 1
+        json.dump({"d": "%x" % d}, open(f, "w"))
+        os.chmod(f, 0o600)
+    x, y = ec_mul(d)
+    return d, b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")
+
+
+VAPID_D, VAPID_PUB = load_vapid()
+
+
+def vapid_jwt(endpoint):
+    u = urllib.parse.urlparse(endpoint)
+    head = b64u(json.dumps({"typ": "JWT", "alg": "ES256"}).encode())
+    body = b64u(json.dumps({"aud": u.scheme + "://" + u.netloc, "exp": int(time.time()) + 12 * 3600, "sub": "mailto:skymon@skycueva.abrdns.com"}).encode())
+    msg = (head + "." + body).encode()
+    z = int.from_bytes(hashlib.sha256(msg).digest(), "big")
+    while True:
+        k = secrets.randbelow(N - 1) + 1
+        r = ec_mul(k)[0] % N
+        sig = pow(k, N - 2, N) * (z + r * VAPID_D) % N
+        if r and sig: break
+    return head + "." + body + "." + b64u(r.to_bytes(32, "big") + sig.to_bytes(32, "big"))
+
+
+PUSH_FILE = os.path.join(DATA, "push.json")
+try:
+    subs = json.load(open(PUSH_FILE))
+except Exception:
+    subs = {}
+push_lock = threading.Lock()
+
+
+def push_save():
+    tmp = PUSH_FILE + ".tmp"
+    json.dump(subs, open(tmp, "w"))
+    os.replace(tmp, PUSH_FILE)
+
+
+def send_push(endpoint):
+    req = urllib.request.Request(endpoint, data=b"", method="POST", headers={
+        "TTL": "86400", "Urgency": "high", "Content-Length": "0",
+        "Authorization": "vapid t=%s, k=%s" % (vapid_jwt(endpoint), b64u(VAPID_PUB))})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return 0
+
+
+def push_loop():
+    while True:
+        time.sleep(5)
+        now = time.time() * 1000
+        due = []
+        with push_lock:
+            for ep, s in list(subs.items()):
+                ready = [e for e in s["events"] if e["at"] <= now]
+                if ready:
+                    s["events"] = [e for e in s["events"] if e["at"] > now]
+                    s["inbox"] = (s.get("inbox", []) + ready)[-10:]
+                    due.append(ep)
+            if due: push_save()
+        for ep in due:
+            st = send_push(ep)
+            if st in (404, 410):
+                with push_lock:
+                    subs.pop(ep, None); push_save()
+
+
+def clean_events(evs):
+    out = []
+    for e in (evs if isinstance(evs, list) else [])[:30]:
+        try:
+            out.append({"at": float(e["at"]), "title": str(e["title"])[:80], "body": str(e.get("body", ""))[:160]})
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "SkyMon/1"
 
@@ -53,13 +172,43 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        n = min(int(self.headers.get("Content-Length") or 0), 4096)
+        n = min(int(self.headers.get("Content-Length") or 0), 32768)
         try:
             return json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return {}
 
+    def static(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/": path = "/index.html"
+        base = ASSETS if path.startswith("/assets/") else WEB
+        rel = path[len("/assets/"):] if base == ASSETS else path.lstrip("/")
+        full = os.path.realpath(os.path.join(base, urllib.parse.unquote(rel)))
+        if not full.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(full):
+            return self.send(404, {"error": "no"})
+        data = open(full, "rb").read()
+        ctype = "application/manifest+json" if full.endswith(".webmanifest") else (mimetypes.guess_type(full)[0] or "application/octet-stream")
+        if ctype.startswith("text/") or ctype.endswith("javascript") or ctype.endswith("json"): ctype += "; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=604800" if "/sprites/" in path or "/bg/" in path or "/items/" in path else "no-cache")
+        if path.endswith("sw.js"): self.send_header("Service-Worker-Allowed", "/")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
+        if not self.path.startswith("/api/"):
+            return self.static()
+        if self.path == "/api/push/key":
+            return self.send(200, {"key": b64u(VAPID_PUB)})
+        if self.path.startswith("/api/push/pending"):
+            ep = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("ep", [""])[0]
+            with push_lock:
+                s = subs.get(ep)
+                evs = s.pop("inbox", []) if s else []
+                if s: push_save()
+            return self.send(200, {"events": evs})
         if self.path == "/api/ping":
             return self.send(200, {"ok": True})
         if self.path.startswith("/api/room/"):
@@ -74,6 +223,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         b = self.body()
+        if self.path.startswith("/api/push/"):
+            return self.push_post(b)
         with lock:
             clean()
             if self.path == "/api/room":
@@ -119,7 +270,34 @@ class H(BaseHTTPRequestHandler):
         self.send(404, {"error": "no"})
 
 
+    def push_post(self, b):
+        with push_lock:
+            if self.path == "/api/push/subscribe":
+                sub = b.get("sub") or {}
+                ep = str(sub.get("endpoint", ""))
+                if not ep.startswith("https://") or len(ep) > 600:
+                    return self.send(400, {"error": "Suscripción rara"})
+                if ep not in subs and len(subs) >= 2000:
+                    return self.send(503, {"error": "Servidor lleno"})
+                subs.setdefault(ep, {"events": [], "inbox": []})
+                push_save()
+                return self.send(200, {"ok": True})
+            ep = str(b.get("endpoint", ""))
+            s = subs.get(ep)
+            if not s:
+                return self.send(404, {"error": "Vuelve a activar los avisos"})
+            if self.path == "/api/push/schedule":
+                s["events"] = clean_events(b.get("events"))
+            elif self.path == "/api/push/test":
+                s["events"].append({"at": time.time() * 1000, "title": "Sky-Mon te saluda", "body": "Si ves esto, los avisos funcionan"})
+            else:
+                return self.send(404, {"error": "no"})
+            push_save()
+        return self.send(200, {"ok": True})
+
+
 def main():
+    threading.Thread(target=push_loop, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     if os.path.exists(CERT) and os.path.exists(KEY):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
