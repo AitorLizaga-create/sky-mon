@@ -22,15 +22,16 @@ import org.json.JSONObject;
  */
 final class Updater {
     static final String API = "https://api.github.com/repos/AitorLizaga-create/sky-mon/releases/latest";
-    private static boolean checkedThisSession;
+    private static long lastCheck;          // la app puede seguir viva en segundo plano: se vuelve a mirar cada 5 min
 
     static int myVersion(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
     }
 
     static void check(Activity a, boolean manual) {
-        if (!manual && checkedThisSession) return;
-        checkedThisSession = true;
+        long now = System.currentTimeMillis();
+        if (!manual && now - lastCheck < 5 * 60 * 1000) return;
+        lastCheck = now;
         Online.call(API.replace("/releases/latest", ""), "GET", "/releases/latest", null, (ok, err) -> {
             if (a.isFinishing()) return;
             if (err != null || ok == null) { if (manual) Toast.makeText(a, "No he podido mirar si hay actualización", Toast.LENGTH_SHORT).show(); return; }
@@ -59,7 +60,7 @@ final class Updater {
                     .setMessage("Para instalar la actualización, activa «Permitir de esta fuente» para Sky-Mon y vuelve. Solo hay que hacerlo una vez.")
                     .setPositiveButton("Abrir ajustes", (d, w) -> a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))))
                     .setNegativeButton("Cancelar", null).show();
-            checkedThisSession = false;          // al volver se vuelve a ofrecer
+            lastCheck = 0;                       // al volver se vuelve a ofrecer
             return;
         }
         DownloadManager dm = a.getSystemService(DownloadManager.class);
