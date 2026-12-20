@@ -494,11 +494,7 @@ final class Social {
     }
 
     /** Al tocar tu foto: elegir un Digimon que hayas visto o una foto tuya. */
-    static void chooseAvatar(MainActivity a) {
-        new AlertDialog.Builder(a).setTitle("Foto de perfil")
-                .setItems(new String[]{"🐾 Un Digimon que hayas visto", "📷 Una foto tuya (galería)"}, (dl, w) -> { if (w == 0) pickDigiAvatar(a); else a.pickAvatar(); })
-                .show();
-    }
+    static void chooseAvatar(MainActivity a) { pickDigiAvatar(a); }
 
     static void pickDigiAvatar(MainActivity a) {
         float d = a.d;
@@ -508,8 +504,8 @@ final class Social {
         ScrollView sv = new ScrollView(a);
         LinearLayout l = a.column();
         l.setBackground(a.round(BG, 26));
-        l.addView(a.title("Elige tu Digimon"));
-        l.addView(a.note("Solo los que has conseguido o visto en combate (" + ids.size() + ")."));
+        l.addView(a.title("Foto de perfil"));
+        l.addView(a.note("Elige uno de los Digimon que has conseguido o visto en combate (" + ids.size() + "), o usa una foto tuya abajo."));
         android.widget.GridLayout grid = new android.widget.GridLayout(a);
         grid.setColumnCount(5);
         int cell = (int) ((a.getResources().getDisplayMetrics().widthPixels - 80 * d) / 5);
@@ -539,6 +535,27 @@ final class Social {
             grid.addView(iv, gp);
         }
         l.addView(grid);
+        // opcion personalizada resaltada: una foto tuya
+        LinearLayout custom = new LinearLayout(a);
+        custom.setGravity(Gravity.CENTER_VERTICAL);
+        custom.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
+        GradientDrawable cb = a.round(0xFF1A3A2A, 18);
+        cb.setStroke((int) (3 * d), ACCENT);
+        custom.setBackground(cb);
+        TextView cam = new TextView(a);
+        cam.setText("📷");
+        cam.setTextSize(30);
+        custom.addView(cam);
+        TextView ct = new TextView(a);
+        ct.setText("Personalizado\nUna foto tuya de la galería (la recortas tú)");
+        ct.setTextColor(Color.WHITE); ct.setTextSize(15); ct.setTypeface(Typeface.DEFAULT_BOLD);
+        ct.setPadding((int) (14 * d), 0, 0, 0);
+        custom.addView(ct);
+        LinearLayout.LayoutParams clp = a.wrap();
+        clp.setMargins(0, (int) (14 * d), 0, (int) (6 * d));
+        custom.setLayoutParams(clp);
+        custom.setOnClickListener(v -> { Sfx.tap(a); a.closeOverlay(); a.pickAvatar(); });
+        l.addView(custom);
         l.addView(a.button("Cancelar", 0xFF3B4A6B, v -> { a.closeOverlay(); showProfile(a); }));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
