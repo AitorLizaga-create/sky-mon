@@ -149,6 +149,23 @@ final class Data {
         return bitmap(c, "sprites/" + id + "/" + anim + "_" + k + ".png");
     }
 
+    private static final java.util.WeakHashMap<Bitmap, int[]> boxes = new java.util.WeakHashMap<>();
+
+    /** Filas [primera, ultima] con pixeles visibles: para medir lo que mide el Digimon de verdad, sin el hueco transparente. */
+    static synchronized int[] visibleRows(Bitmap b) {
+        int[] r = boxes.get(b);
+        if (r != null) return r;
+        int w = b.getWidth(), h = b.getHeight(), top = h, bot = -1;
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            for (int x = 0; x < w; x++) if ((row[x] >>> 24) > 16) { if (y < top) top = y; bot = y; break; }
+        }
+        r = bot < 0 ? new int[]{0, h - 1} : new int[]{top, bot};
+        boxes.put(b, r);
+        return r;
+    }
+
     static Bitmap sprite(Context c, int id) { return bitmap(c, "sprites/" + id + "/idle_0.png"); }
     static Bitmap item(Context c, String name) { return bitmap(c, "items/" + name + ".png"); }
     static Bitmap homeBg(Context c, int n) { return bitmap(c, String.format("bg/home_%02d.png", n)); }

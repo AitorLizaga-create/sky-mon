@@ -788,9 +788,24 @@ final class Social {
 
         static class Mon { String name; int digi, level; float x, dir = 1, pauseUntil; String bubble; long bubbleUntil; RectF rect = new RectF(); }
 
+        float zoom = 1f;
+        final android.view.ScaleGestureDetector pinch;
+        // altura del Digimon (lo visible) segun su etapa, en fraccion de la habitacion: un bebe es pequeno y un Super Definitivo enorme
+        static final float[] STAGE_H = {0.12f, 0.16f, 0.24f, 0.31f, 0.38f, 0.45f, 0.52f};
+
         WorldView(MainActivity a) {
             super(a);
             this.a = a;
+            float saved = Game.prefs(a).getFloat("worldZoom", 1f);
+            zoom = saved;
+            pinch = new android.view.ScaleGestureDetector(a, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(android.view.ScaleGestureDetector det) {
+                    zoom = Math.max(0.4f, Math.min(2.5f, zoom * det.getScaleFactor()));
+                    Game.prefs(a).edit().putFloat("worldZoom", zoom).apply();
+                    invalidate();
+                    return true;
+                }
+            });
             px.setFilterBitmap(false);
             t.setTextAlign(Paint.Align.CENTER);
             t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -821,7 +836,9 @@ final class Social {
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
-            if (e.getAction() != MotionEvent.ACTION_DOWN) return true;
+            pinch.onTouchEvent(e);
+            getParent().requestDisallowInterceptTouchEvent(true);
+            if (e.getPointerCount() > 1 || pinch.isInProgress() || e.getAction() != MotionEvent.ACTION_DOWN) return true;
             for (Mon m : mons) {
                 if (!m.rect.contains(e.getX(), e.getY())) continue;
                 if (m.name.equalsIgnoreCase(Cloud.name(a))) { emote(m.name, null, "😊"); return true; }
@@ -856,6 +873,8 @@ final class Social {
                 t.setColor(Color.WHITE); t.setTextSize(14 * a.d);
                 c.drawText("Aquí se juntan los Digimon del grupo", w / 2f, h / 2f, t);
             }
+            t.setColor(0x99FFFFFF); t.setTextSize(9 * a.d);
+            c.drawText("pellizca para acercar o alejar", w / 2f, 12 * a.d, t);
             for (int i = 0; i < mons.size(); i++) {
                 Mon m = mons.get(i);
                 boolean walking = now > m.pauseUntil;
@@ -868,20 +887,25 @@ final class Social {
                 Bitmap b = Data.frame(getContext(), m.digi, walking ? "walk" : "idle", now - start + i * 137);
                 if (b == null) continue;
                 Data.Digi dd = Data.digi(m.digi);
-                float target = h * (0.28f + 0.03f * (dd != null ? Math.min(dd.stage, 6) : 0));
-                float sc = Math.max(1, Math.round(target / b.getHeight())), bw = b.getWidth() * sc, bh = b.getHeight() * sc;
-                float cx = w * m.x, bottom = ground - i % 3 * h * 0.04f;
+                // se escala por lo que mide de verdad (sin el hueco transparente) y segun su etapa; con dos dedos se acerca o aleja
+                int[] vis = Data.visibleRows(b);
+                float visH = Math.max(1, vis[1] - vis[0] + 1);
+                float sc = h * STAGE_H[dd != null ? Math.min(dd.stage, 6) : 0] * zoom / visH;
+                float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+                float cx = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), bottom = ground - i % 3 * h * 0.04f;
+                float drawBottom = bottom + (b.getHeight() - 1 - vis[1]) * sc;      // los pies tocan el suelo
                 c.save();
                 if (m.dir > 0) c.scale(-1, 1, cx, 0);
-                c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
+                c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, drawBottom - bh, cx + bw / 2, drawBottom), px);
                 c.restore();
-                m.rect.set(cx - bw / 2, bottom - bh, cx + bw / 2, bottom);
+                float top = drawBottom - bh + vis[0] * sc;
+                m.rect.set(cx - bw / 2, top, cx + bw / 2, bottom);
                 t.setColor(Color.WHITE); t.setTextSize(10 * a.d);
                 t.setShadowLayer(3, 0, 1, Color.BLACK);
                 c.drawText(m.name, cx, bottom + 11 * a.d, t);
                 t.clearShadowLayer();
                 if (m.bubble != null && now < m.bubbleUntil) {
-                    float r = 14 * a.d, by = bottom - bh - r - (float) Math.abs(Math.sin(now / 200.0)) * 4;
+                    float r = 14 * a.d, by = top - r - (float) Math.abs(Math.sin(now / 200.0)) * 4;
                     p.setColor(Color.WHITE);
                     c.drawCircle(cx, by, r, p);
                     int col = m.bubble.equals("❤") || m.bubble.equals("♪") ? 0xFFFF4D7A : m.bubble.equals("✖") ? 0xFFE53935 : 0xFF3949AB;
