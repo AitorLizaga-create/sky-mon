@@ -70,7 +70,7 @@ dattack = [[int(m.group(1)), m.group(2)] for m in re.finditer(r'\{(\d+), ELEM_(\
 elems = re.search(r'enum AttackElem : uint8_t \{([^}]*)\}', att).group(1)
 elems = [e.strip().replace('ELEM_', '') for e in elems.split(',')]
 data = {'digi': digi, 'eggs': list(range(14)), 'areas': areas, 'armor': [[42, 2, 77]],
-        'jogress': [[120, 111, 123], [118, 113, 129]],
+        'jogress': [[120, 111, 123], [118, 113, 129], [63, 59, 84]],
         'attack': {'icons': icons, 'colors565': colors, 'elems': elems, 'digi': [[ic, elems.index(el)] for ic, el in dattack]}}
 json.dump(data, open(os.path.join(OUT, 'data.json'), 'w'), ensure_ascii=False)
 print('digimon', len(index), 'zonas', len(areas), 'iconos', len(icons), 'objetos', len(os.listdir(os.path.join(OUT, 'items'))))

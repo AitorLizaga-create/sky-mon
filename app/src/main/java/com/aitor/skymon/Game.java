@@ -319,6 +319,12 @@ final class Game {
         return got;
     }
 
+    /** Jogress: si los dos Digimon forman pareja devuelve en quien se fusionan (-1 si no). */
+    static int jogressTarget(int a, int b) {
+        for (int[] j : Data.jogress) if ((j[0] == a && j[1] == b) || (j[0] == b && j[1] == a)) return j[2];
+        return -1;
+    }
+
     int armorTarget() {
         for (int[] a : Data.armor) if (a[0] == id && (digimentals & (1 << a[1])) != 0) return a[2];
         return -1;

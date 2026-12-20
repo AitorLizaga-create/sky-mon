@@ -10,7 +10,7 @@ Tu vpet Digimon en el móvil: el mismo juego que el D-3 casero (ESP32-C6), pasad
 - El tiempo es el real: con la app cerrada el Digimon sigue viviendo y te avisa con notificaciones.
 
 ## Compilar
-Cada push compila el APK en GitHub Actions (artefacto **SkyMon-apk**).
+Cada push compila el APK y lo publica en **Releases** (SkyMon.apk). La app avisa sola cuando hay una versión nueva.
 `tools/make_assets.py` regenera `app/src/main/assets` a partir del firmware y del pack de la SD.
 
 ## Combates online

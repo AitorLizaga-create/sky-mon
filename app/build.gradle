@@ -10,8 +10,10 @@ android {
         applicationId 'com.aitor.skymon'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName "0.4"
+        // cada compilacion de GitHub tiene un numero mayor: la app lo usa para saber si hay actualizacion
+        def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+        versionCode 10 + build
+        versionName "0.5." + build
     }
 
     // clave fija del proyecto: asi cada APK nuevo se instala encima del anterior sin desinstalar

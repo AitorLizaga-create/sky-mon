@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); }
+    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); }
 
     @Override
     protected void onPause() {
@@ -340,10 +340,11 @@ public class MainActivity extends Activity {
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
         new AlertDialog.Builder(this).setTitle("¿Contra quién?")
-                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🌐 Online: crear sala (te da un código)", "🌐 Online: unirme con un código"}, (dlg, which) -> {
+                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🌐 Online: crear sala de combate", "🌐 Online: crear sala de Jogress", "🌐 Online: unirme con un código"}, (dlg, which) -> {
                     if (which == 0) startBattle(false);
                     else if (which == 1) startBattle(true);
-                    else if (which == 2) onlineHost();
+                    else if (which == 2) onlineHost("battle");
+                    else if (which == 3) onlineHost("jogress");
                     else onlineJoin();
                 }).show();
     }
@@ -498,17 +499,17 @@ public class MainActivity extends Activity {
         return f;
     }
 
-    private void onlineHost() {
+    private void onlineHost(String mode) {
         TextView foot = onlinePanel("Creando sala…", "······", "Conectando con el servidor");
         onlineWaiting = true;
         try {
-            JSONObject body = new JSONObject().put("pet", Online.pet(game));
+            JSONObject body = new JSONObject().put("pet", Online.pet(game)).put("mode", mode);
             Online.call(server(), "POST", "/api/room", body, (ok, err) -> {
                 if (!onlineWaiting) return;
                 if (err != null) { closeOverlay(); onlineWaiting = false; say(err, false); return; }
                 String code = ok.optString("code");
                 foot.setText("Esperando a tu amigo…");
-                onlinePanel("Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
+                onlinePanel(mode.equals("jogress") ? "Sala de Jogress" : "Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
                 onlineWaiting = true;
                 pollHost(code);
             });
@@ -522,6 +523,7 @@ public class MainActivity extends Activity {
             if (err != null && err.contains("caducado")) { onlineWaiting = false; closeOverlay(); say("La sala ha caducado", false); return; }
             JSONObject g = ok != null ? ok.optJSONObject("guest") : null;
             if (g == null) { handler.postDelayed(() -> pollHost(code), 1500); return; }
+            if ("jogress".equals(ok.optString("mode"))) { jogressAsk(code, "host", g); return; }
             // el anfitrion decide el resultado con las mismas reglas que un combate normal
             int gid = g.optInt("id"), glv = g.optInt("level", 1);
             int chance = Math.min(95, Game.winChance(game.id, game.strength, game.level, game.training, game.sick != 0,
@@ -557,7 +559,8 @@ public class MainActivity extends Activity {
                         Online.call(server(), "POST", "/api/join", new JSONObject().put("code", code).put("pet", Online.pet(game)), (ok, err) -> {
                             if (!onlineWaiting) return;
                             if (err != null) { onlineWaiting = false; closeOverlay(); say(err, false); return; }
-                            pollGuest(code, ok.optJSONObject("host"));
+                            if ("jogress".equals(ok.optString("mode"))) jogressAsk(code, "guest", ok.optJSONObject("host"));
+                            else pollGuest(code, ok.optJSONObject("host"));
                         });
                     } catch (Exception ignored) { }
                 })
@@ -576,6 +579,58 @@ public class MainActivity extends Activity {
             }
             onlineWaiting = false;
             playOnline(host.optInt("id"), host.optInt("level", 1), !r.optBoolean("hostWins"), r.optLong("seed"), true, host.optString("name"));
+        });
+    }
+
+    // ---- Jogress online: los dos tienen que aceptar y formar pareja
+
+    private void jogressAccept(String code, String role, boolean yes) {
+        try { Online.call(server(), "POST", "/api/accept", new JSONObject().put("code", code).put("role", role).put("accept", yes), (ok, err) -> { }); }
+        catch (Exception ignored) { }
+    }
+
+    private void jogressAsk(String code, String role, JSONObject partner) {
+        onlineWaiting = false;
+        closeOverlay();
+        int pid = partner != null ? partner.optInt("id", -1) : -1;
+        int target = Game.jogressTarget(game.id, pid);
+        markSeen(pid);
+        if (target < 0) {
+            jogressAccept(code, role, false);
+            say(Data.name(game.id) + " y " + Data.name(pid) + " no pueden hacer Jogress", false);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("¡Jogress!")
+                .setMessage(Data.name(game.id) + " + " + Data.name(pid) + "  →  " + Data.name(target) + "\n\nLos dos os convertiréis en " + Data.name(target) + ". ¿Aceptas?")
+                .setCancelable(false)
+                .setPositiveButton("Aceptar", (dl, w) -> {
+                    jogressAccept(code, role, true);
+                    onlinePanel("Jogress", "✓", "Esperando a que tu amigo acepte…");
+                    onlineWaiting = true;
+                    pollAccept(code, role, target);
+                })
+                .setNegativeButton("Rechazar", (dl, w) -> { jogressAccept(code, role, false); say("Jogress rechazado", false); })
+                .show();
+    }
+
+    private void pollAccept(String code, String role, int target) {
+        if (!onlineWaiting) return;
+        Online.call(server(), "GET", "/api/room/" + code, null, (ok, err) -> {
+            if (!onlineWaiting) return;
+            JSONObject acc = ok != null ? ok.optJSONObject("accept") : null;
+            String other = role.equals("host") ? "guest" : "host";
+            if (acc != null && acc.has(other)) {
+                onlineWaiting = false;
+                closeOverlay();
+                if (!acc.optBoolean(other)) { say("Tu amigo ha rechazado el Jogress", false); return; }
+                game.pendingEvolution = target;
+                game.lastWasArmor = false;
+                game.save(this);
+                showEvolution("¡Jogress!");
+                return;
+            }
+            if (err != null && err.contains("caducado")) { onlineWaiting = false; closeOverlay(); say("La sala ha caducado", false); return; }
+            handler.postDelayed(() -> pollAccept(code, role, target), 1200);
         });
     }
 
@@ -764,6 +819,14 @@ public class MainActivity extends Activity {
                 for (Data.Evo e : p.evo) if (e.to == id) cond = e.text;
                 guideList.addView(digiRow(p, cond, false));
             }
+            for (int[] j : Data.jogress) {
+                if (j[0] != id && j[1] != id) continue;
+                int mate = j[0] == id ? j[1] : j[0];
+                Data.Digi m = Data.digi(mate), r = Data.digi(j[2]);
+                if (m == null || r == null) continue;
+                guideList.addView(section("Jogress (online, los dos aceptan)"));
+                guideList.addView(digiRow(r, "Con " + m.name + " de un amigo", false));
+            }
             guideList.addView(section("Evoluciona a"));
             if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
             for (Data.Evo e : g.evo) { Data.Digi n = Data.digi(e.to); if (n != null) guideList.addView(digiRow(n, e.text, false)); }
@@ -900,6 +963,9 @@ public class MainActivity extends Activity {
         }));
         l.addView(button("Probar conexión con el servidor", 0xFF3B4A6B, v ->
                 Online.call(server(), "GET", "/api/ping", null, (ok, err) -> { select(0); say(err == null ? "Servidor online OK" : err, err == null); })));
+        String vn = "";
+        try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        l.addView(button("Buscar actualizaciones (tienes la " + vn + ")", 0xFF2E5B8A, v -> Updater.check(this, true)));
         l.addView(button("Notificaciones de Sky-Mon", 0xFF3B4A6B, v ->
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
         l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)

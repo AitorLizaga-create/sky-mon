@@ -8,6 +8,7 @@ Sin dependencias: Python 3 de serie. HTTPS con el certificado de Let's Encrypt d
   POST /api/join              {code, pet}    -> {host}
   GET  /api/room/<code>                      -> {guest, result}
   POST /api/result            {code, result} -> {ok}
+  POST /api/accept            {code, role, accept} -> {ok}     (Jogress: los dos tienen que aceptar)
 """
 import json, os, random, ssl, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -68,7 +69,7 @@ class H(BaseHTTPRequestHandler):
                 r = rooms.get(code)
                 if not r:
                     return self.send(404, {"error": "Esa sala no existe o ha caducado"})
-                return self.send(200, {"host": r["host"], "guest": r["guest"], "result": r["result"]})
+                return self.send(200, {"mode": r["mode"], "host": r["host"], "guest": r["guest"], "result": r["result"], "accept": r["accept"]})
         self.send(404, {"error": "no"})
 
     def do_POST(self):
@@ -84,7 +85,8 @@ class H(BaseHTTPRequestHandler):
                 code = f"{random.SystemRandom().randrange(1000000):06d}"
                 while code in rooms:
                     code = f"{random.SystemRandom().randrange(1000000):06d}"
-                rooms[code] = {"t": time.time(), "host": pet, "guest": None, "result": None}
+                mode = "jogress" if b.get("mode") == "jogress" else "battle"
+                rooms[code] = {"t": time.time(), "mode": mode, "host": pet, "guest": None, "result": None, "accept": {}}
                 return self.send(200, {"code": code})
             if self.path == "/api/join":
                 r = rooms.get(str(b.get("code", "")))
@@ -97,13 +99,21 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "Datos raros"})
                 r["guest"] = pet
                 r["t"] = time.time()
-                return self.send(200, {"host": r["host"]})
+                return self.send(200, {"host": r["host"], "mode": r["mode"]})
             if self.path == "/api/result":
                 r = rooms.get(str(b.get("code", "")))
                 res = b.get("result")
                 if not r or not r["guest"] or not isinstance(res, dict):
                     return self.send(400, {"error": "No se puede"})
                 r["result"] = {"hostWins": bool(res.get("hostWins")), "seed": int(res.get("seed", 0)) & 0x7FFFFFFF}
+                r["t"] = time.time()
+                return self.send(200, {"ok": True})
+            if self.path == "/api/accept":
+                r = rooms.get(str(b.get("code", "")))
+                role = b.get("role")
+                if not r or not r["guest"] or role not in ("host", "guest"):
+                    return self.send(400, {"error": "No se puede"})
+                r["accept"][role] = bool(b.get("accept"))
                 r["t"] = time.time()
                 return self.send(200, {"ok": True})
         self.send(404, {"error": "no"})
