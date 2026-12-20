@@ -57,6 +57,7 @@ final class Cloud {
         for (String k : new String[]{"bk0", "bk1"}) { JSONObject b = o.optJSONObject(k); if (b != null) e.putString(k, b.toString()); else e.remove(k); }
         JSONObject soc = o.optJSONObject("social");
         if (soc != null) e.putString("social", soc.toString());
+        Shop.cache = null;
         int off = o.optInt("clockOffset", 0);
         e.putInt("clockOffset", off);
         Game.clockOffset = off;

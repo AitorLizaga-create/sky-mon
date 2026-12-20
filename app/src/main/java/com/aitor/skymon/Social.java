@@ -46,6 +46,7 @@ final class Social {
 
     static void save(Context c, JSONObject o) {
         Game.prefs(c).edit().putString("social", o.toString()).putLong("localAt", System.currentTimeMillis()).apply();
+        Shop.cache = null;
         Cloud.soon(c);
     }
 

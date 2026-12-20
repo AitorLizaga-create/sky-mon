@@ -167,6 +167,19 @@ final class Icons {
                 c.drawPath(pl, ln);
                 break;
             }
+            case "shop": {
+                // bolsa de la compra
+                p.moveTo(x - s * 0.34f, y - s * 0.16f);
+                p.lineTo(x + s * 0.34f, y - s * 0.16f);
+                p.lineTo(x + s * 0.28f, y + s * 0.4f);
+                p.lineTo(x - s * 0.28f, y + s * 0.4f);
+                p.close();
+                shape(c, p, s, y - s * 0.16f, y + s * 0.4f, 0xFFFF8FB8, 0xFFD03A78);
+                line.setStrokeWidth(s * 0.07f);
+                c.drawArc(new RectF(x - s * 0.17f, y - s * 0.42f, x + s * 0.17f, y - s * 0.02f), 180, 180, false, line);
+                shine(c, x - s * 0.14f, y + s * 0.02f, s * 0.05f);
+                break;
+            }
             case "guild": {
                 // escudo
                 p.moveTo(x, y - s * 0.4f);

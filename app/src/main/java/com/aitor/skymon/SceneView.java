@@ -184,6 +184,8 @@ public class SceneView extends View {
         boolean dark = game.lightsOn == 0;
         float ground = h * 0.86f;
 
+        // muebles comprados en la tienda
+        Shop.drawDecor(ctx, c, w, h, px);
         // cacas (sprite de caca del juego)
         Bitmap poop = Data.item(ctx, "poop");
         float ps = Math.max(1, Math.round(h * 0.12f / 16));
@@ -223,6 +225,7 @@ public class SceneView extends View {
             boolean faceRight = reacting ? false : dir > 0;
             if (faceRight) c.scale(-1, 1, cx, 0);
             c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
+            if (!dead) Shop.drawAccessories(ctx, c, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), sc, px);
             c.restore();
             petRect.set(cx - bw * 0.4f, bottom - bh * 0.9f, cx + bw * 0.4f, bottom);
             px.setColorFilter(null);
