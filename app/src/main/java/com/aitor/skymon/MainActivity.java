@@ -47,6 +47,8 @@ public class MainActivity extends Activity {
     TextView avatarName;
     static final int PICK_AVATAR = 7;
 
+    void invalidateNav() { for (TextView t : tabs) if (t != null) t.invalidate(); }
+
     void refreshAvatar() {
         if (avatarView == null) return;
         avatarName.setText(Cloud.on(this) ? Cloud.name(this) : "");
@@ -92,6 +94,7 @@ public class MainActivity extends Activity {
             refresh();
             if (++saveCounter % 10 == 0) game.saveQuiet(MainActivity.this);
             if (saveCounter % 5 == 0) Social.pollChallenges(MainActivity.this);
+            if (saveCounter % 15 == 3) Social.pollGuildUnread(MainActivity.this);
             if (saveCounter % 30 == 0) refreshAvatar();
             handler.postDelayed(this, 1000);
         }
@@ -1388,6 +1391,7 @@ public class MainActivity extends Activity {
                         c.drawRoundRect(new RectF(w * 0.14f, h * 0.08f, w * 0.86f, h * 0.92f), 16 * d, 16 * d, g);
                     }
                     Icons.draw(c, ic, new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s));
+                    if ("guild".equals(ic) && Icons.guildAlert) postInvalidateDelayed(60);       // el aro late mientras haya algo nuevo
                     super.onDraw(c);
                 }
             };

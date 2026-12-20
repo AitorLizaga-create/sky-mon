@@ -532,9 +532,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         # ---- grupos
         if path == "/api/social/groups":
-            rows = db_exec("""SELECT g.Id, g.Name, g.Owner, (SELECT COUNT(*) FROM dbo.SkyMonGroupMembers m2 WHERE m2.GroupId = g.Id)
-                              FROM dbo.SkyMonGroups g JOIN dbo.SkyMonGroupMembers m ON m.GroupId = g.Id WHERE m.Name = ?""", me, fetch="all")
-            return self.send(200, {"groups": [{"id": r[0], "name": r[1], "owner": r[2], "members": r[3]} for r in rows]})
+            rows = db_exec("""SELECT g.Id, g.Name, g.Owner, (SELECT COUNT(*) FROM dbo.SkyMonGroupMembers m2 WHERE m2.GroupId = g.Id),
+                                     (SELECT ISNULL(MAX(x.Id), 0) FROM dbo.SkyMonMessages x WHERE x.GroupId = g.Id AND x.Sender <> ?)
+                              FROM dbo.SkyMonGroups g JOIN dbo.SkyMonGroupMembers m ON m.GroupId = g.Id WHERE m.Name = ?""", me, me, fetch="all")
+            return self.send(200, {"groups": [{"id": r[0], "name": r[1], "owner": r[2], "members": r[3], "last": r[4]} for r in rows]})
         if path == "/api/social/group/create" and method == "POST":
             name = str(b.get("name", "")).strip()[:24]
             if len(name) < 3: return self.send(400, {"error": "El nombre del guild necesita al menos 3 letras"})

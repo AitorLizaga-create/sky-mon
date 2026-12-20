@@ -16,11 +16,15 @@ import android.os.Build;
  * Cuando salta, la propia alarma pone el juego al dia, avisa y programa la siguiente.
  */
 public class Notifier extends BroadcastReceiver {
-    static final String CH = "llamadas";
+    static final String CH = "llamadas_v2";        // canal nuevo: el sonido de un canal no se puede cambiar una vez creado
 
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.deleteNotificationChannel("llamadas");
         NotificationChannel ch = new NotificationChannel(CH, "Llamadas de tu Digimon", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(android.net.Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.llamada),
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         ch.enableVibration(true);
         ch.setVibrationPattern(new long[]{0, 300, 150, 300, 150, 600});
         nm.createNotificationChannel(ch);

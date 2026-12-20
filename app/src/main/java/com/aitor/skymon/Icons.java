@@ -12,6 +12,14 @@ import android.graphics.Shader;
  * Se dibujan con formas, asi se ven nitidos a cualquier tamano.
  */
 final class Icons {
+    /** El icono del guild brilla si hay mensajes o retos nuevos. */
+    static boolean guildAlert;
+
+    static int blend(int a, int b, float k) {
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255, br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        return 0xFF000000 | ((int) (ar + (br - ar) * k) << 16) | ((int) (ag + (bg - ag) * k) << 8) | (int) (ab + (bb - ab) * k);
+    }
+
     private static final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path p = new Path();
@@ -181,20 +189,28 @@ final class Icons {
                 break;
             }
             case "guild": {
-                // escudo
-                p.moveTo(x, y - s * 0.4f);
-                p.lineTo(x + s * 0.34f, y - s * 0.28f);
-                p.cubicTo(x + s * 0.34f, y + s * 0.1f, x + s * 0.2f, y + s * 0.3f, x, y + s * 0.42f);
-                p.cubicTo(x - s * 0.2f, y + s * 0.3f, x - s * 0.34f, y + s * 0.1f, x - s * 0.34f, y - s * 0.28f);
-                p.close();
-                shape(c, p, s, y - s * 0.4f, y + s * 0.42f, 0xFFFFD36E, 0xFFC97A12);
-                p.reset();
-                p.moveTo(x, y - s * 0.22f); p.lineTo(x + s * 0.06f, y - s * 0.06f); p.lineTo(x + s * 0.2f, y - s * 0.05f);
-                p.lineTo(x + s * 0.09f, y + s * 0.05f); p.lineTo(x + s * 0.13f, y + s * 0.2f); p.lineTo(x, y + s * 0.11f);
-                p.lineTo(x - s * 0.13f, y + s * 0.2f); p.lineTo(x - s * 0.09f, y + s * 0.05f); p.lineTo(x - s * 0.2f, y - s * 0.05f);
-                p.lineTo(x - s * 0.06f, y - s * 0.06f); p.close();
-                fill.setShader(null); fill.setColor(0xFFFFFFFF);
-                c.drawPath(p, fill);
+                // aparato redondo: carcasa clara, aro que se ilumina cuando hay mensajes o retos, y el centro negro
+                float r = s * 0.44f;
+                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+                q.setColor(0xFF15202E); c.drawCircle(x, y, r + s * 0.03f, q);
+                q.setColor(0xFFCDEFF6); c.drawCircle(x, y, r, q);
+                q.setColor(0xFF8FBFCC); c.drawCircle(x, y + s * 0.03f, r * 0.86f, q);
+                if (guildAlert) {
+                    float pulse = 0.55f + 0.45f * (float) Math.abs(Math.sin(android.os.SystemClock.uptimeMillis() / 260.0));
+                    q.setColor(0xFF7FE3FF); q.setAlpha((int) (120 * pulse));
+                    c.drawCircle(x, y, r * 0.98f, q);
+                    q.setAlpha(255);
+                    q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(s * 0.09f);
+                    q.setColor(blend(0xFF3FD0FF, 0xFFFFFFFF, pulse * 0.5f));
+                    c.drawCircle(x, y, r * 0.7f, q);
+                    q.setStyle(Paint.Style.FILL);
+                } else {
+                    q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(s * 0.07f); q.setColor(0xFF3A6C7A);
+                    c.drawCircle(x, y, r * 0.7f, q);
+                    q.setStyle(Paint.Style.FILL);
+                }
+                q.setColor(0xFF000000); c.drawCircle(x, y, r * 0.52f, q);
+                q.setColor(0x55FFFFFF); c.drawCircle(x - r * 0.2f, y - r * 0.2f, r * 0.1f, q);
                 break;
             }
             case "social": {

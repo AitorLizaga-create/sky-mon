@@ -781,6 +781,33 @@ final class Social {
         });
     }
 
+    /** Mira si hay mensajes nuevos en tus guilds (de otros) para que el icono del guild brille. */
+    static void pollGuildUnread(MainActivity a) {
+        if (!Cloud.on(a)) return;
+        call(a, "GET", "/api/social/groups", null, (ok, err) -> {
+            JSONArray gs = ok != null ? ok.optJSONArray("groups") : null;
+            boolean any = false;
+            for (int i = 0; gs != null && i < gs.length(); i++) {
+                JSONObject g = gs.optJSONObject(i);
+                int gid = g.optInt("id");
+                long last = g.optLong("last", 0), seen = Game.prefs(a).getLong("gseen_" + gid, 0);
+                if (gid == openGroupId && guildPage != null && guildPage.isShown()) { markSeen(a, gid, last); continue; }
+                if (last > seen) any = true;
+            }
+            setGuildAlert(a, any || banner != null);
+        });
+    }
+
+    static void markSeen(Context c, int gid, long last) {
+        if (last > Game.prefs(c).getLong("gseen_" + gid, 0)) Game.prefs(c).edit().putLong("gseen_" + gid, last).apply();
+    }
+
+    static void setGuildAlert(MainActivity a, boolean on) {
+        if (Icons.guildAlert == on) return;
+        Icons.guildAlert = on;
+        a.invalidateNav();
+    }
+
     static void showChallenge(MainActivity a, String from, String code) {
         float d = a.d;
         FrameLayout root = (FrameLayout) a.overlay.getParent();
@@ -816,6 +843,7 @@ final class Social {
         lp.setMargins((int) (10 * d), (int) (8 * d), (int) (10 * d), 0);
         root.addView(b, lp);
         banner = b;
+        setGuildAlert(a, true);
         b.setTranslationY(-300 * d);
         b.animate().translationY(0).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
         Sfx.fanfare(a);
@@ -1103,6 +1131,7 @@ final class Social {
                         if (m.optInt("kind") == 2 && !first) world.emote(m.optString("from"), m.optString("to"), m.optString("body"));
                     }
                     if (ms != null && ms.length() > 0) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+                    if (root.isShown()) { markSeen(a, gid, lastMsg); setGuildAlert(a, false); }
                 });
                 a.handler.postDelayed(this, 3000);
             }
