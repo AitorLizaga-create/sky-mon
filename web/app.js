@@ -884,11 +884,8 @@ function buildMore() {
       say(err || 'Contraseña cambiada', !err);
     }));
     p.appendChild(btn('Cerrar sesión', '#8A2B2B', async () => {
-      await cloudUpload(); acct = null; store.del('acct'); buildMore(); say('Sesión cerrada (la partida sigue en este móvil)', true);
+      if (await ask('Cerrar sesión', 'Tu partida queda guardada en tu cuenta y se borra de este móvil. Para volver a jugar tendrás que entrar otra vez.')) logout();
     }));
-  } else {
-    p.appendChild(el('div', 'note', 'Crea una cuenta (solo nombre y contraseña) para guardar tu partida en el servidor y no perderla si cambias de móvil.'));
-    p.appendChild(btn('👤 Entrar o crear cuenta', '#2E8A5B', () => loginDialog()));
   }
   p.appendChild(el('h2', '', 'Avisos'));
   p.appendChild(el('div', 'note', 'Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere.' +
@@ -1009,24 +1006,51 @@ async function cloudCheck() {
   }
   applyBundle(r.data); store.set('syncAt', Date.now()); store.set('localAt', Date.now());
 }
-async function loginDialog() {
-  const box = el('div');
-  const n = el('input'); n.placeholder = 'Nombre'; n.autocapitalize = 'off'; n.autocomplete = 'username'; n.style.cssText = 'font-size:20px;letter-spacing:0;margin-bottom:8px';
-  const pw = el('input'); pw.type = 'password'; pw.placeholder = 'Contraseña'; pw.autocomplete = 'current-password'; pw.style.cssText = 'font-size:20px;letter-spacing:0';
-  box.appendChild(n); box.appendChild(pw);
-  box.appendChild(el('div', 'note', 'El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña.'));
-  const how = await dialog('Cuenta de Sky-Mon', box, [['Cancelar', 0], ['Crear cuenta', 2], ['Entrar', 1, 1]]);
-  if (!how) return;
-  const [r, err] = await api('POST', how === 2 ? '/api/account/register' : '/api/account/login', { name: n.value.trim(), pass: pw.value });
-  if (err) { say(err, false); return; }
-  acct = { name: r.name, token: r.token }; store.set('acct', acct);
-  if (r.data && r.data.pet) {
-    const i = await menu('Hola, ' + r.name, ['☁ Cargar mi partida de la nube (' + dname(r.data.pet.id) + ' Nv ' + r.data.pet.level + ')', '📱 Subir la de este móvil (' + (game.hasPet() ? dname(game.id) : 'sin Digimon') + ')']);
-    if (i === 0) { applyBundle(r.data); store.set('syncAt', Date.now()); store.set('localAt', Date.now()); }
-    else await cloudUpload();
-  } else await cloudUpload();
-  say('Conectado como ' + r.name, true);
-  if (curTab === 3) buildMore();
+// Pantalla de entrada: hay que tener cuenta para jugar. Si ya tenias un Digimon en este movil, se sube a tu cuenta.
+let loginShown = false;
+function showLogin() {
+  if (loginShown) return;
+  loginShown = true;
+  const p = el('div', 'panel');
+  p.style.textAlign = 'center';
+  p.innerHTML = '<img src="icon-192.png" style="width:96px;image-rendering:pixelated"><h1>Sky-Mon</h1>' +
+    '<div class="note">Entra con tu cuenta para jugar. Si aún no tienes, créala: solo nombre y contraseña.' +
+    (game.hasPet() ? '<br><b style="color:#7FE3B0">Tu ' + esc(dname(game.id)) + ' de este móvil se guardará en tu cuenta.</b>' : '') + '</div>';
+  const n = el('input'); n.placeholder = 'Nombre'; n.autocapitalize = 'off'; n.autocomplete = 'username';
+  const pw = el('input'); pw.type = 'password'; pw.placeholder = 'Contraseña'; pw.autocomplete = 'current-password';
+  for (const i of [n, pw]) { i.style.cssText = 'width:100%;font-size:20px;padding:12px;border-radius:14px;border:0;background:#0B1222;color:#fff;margin:6px 0'; p.appendChild(i); }
+  const go = path => async () => {
+    Sfx.tap();
+    const [r, err] = await api('POST', path, { name: n.value.trim(), pass: pw.value });
+    if (err) { Sfx.error(); msg.textContent = '⚠️ ' + err; return; }
+    acct = { name: r.name, token: r.token }; store.set('acct', acct);
+    loginShown = false; closeOverlay();
+    await afterLogin(r);
+  };
+  const msg = el('div'); msg.style.cssText = 'color:#FF8A8A;font-weight:700;min-height:20px;margin:4px';
+  p.appendChild(msg);
+  p.appendChild(btn('Entrar', '#2E8A5B', go('/api/account/login')));
+  p.appendChild(btn('Crear cuenta nueva', '#2E5B8A', go('/api/account/register')));
+  p.appendChild(el('div', 'note', 'El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña.'));
+  openOverlay(p, false); overlay.classList.add('dim');
+}
+async function afterLogin(r) {
+  const cloud = r.data && r.data.pet && r.data.pet.id >= 0 ? r.data : null;
+  if (cloud && game.hasPet() && !store.get('syncAt', 0)) {
+    const i = await dialog('Hola, ' + r.name, 'Tienes un Digimon en tu cuenta y otro en este móvil. ¿Con cuál sigues?', null,
+      ['☁ El de mi cuenta (' + dname(cloud.pet.id) + ' Nv ' + cloud.pet.level + ')', '📱 El de este móvil (' + dname(game.id) + ' Nv ' + game.level + ')']);
+    if (i === 1) await cloudUpload(); else { applyBundle(cloud); store.set('syncAt', Date.now()); store.set('localAt', Date.now()); }
+  } else if (cloud) { applyBundle(cloud); store.set('syncAt', Date.now()); store.set('localAt', Date.now()); }
+  else await cloudUpload();                               // cuenta nueva: se guarda lo que haya en este movil
+  say('Hola, ' + r.name, true);
+  refreshAll(); if (curTab === 3) buildMore();
+}
+async function logout() {
+  await cloudUpload();
+  acct = null; store.del('acct');
+  for (const k of ['pet', 'got', 'seen', 'bk0', 'bk1', 'syncAt', 'localAt', 'clockOffset']) store.del(k);
+  game = new Pet(); G.clockOffset = 0;
+  select(0); refreshAll(); showLogin();
 }
 
 // ------------------------------------------------------------------ navegacion
@@ -1054,7 +1078,8 @@ function tick() {
   const ev = game.catchUp();
   if (ev === G.EV_CALL && game.calling && game.calling !== lastCalling) { Sfx.error(); vib([100, 80, 100]); }
   lastCalling = game.calling;
-  if (!overlayBusy && !document.querySelector('.dlg')) {
+  if (!acct) { if (!overlayBusy) showLogin(); }
+  else if (!overlayBusy && !document.querySelector('.dlg')) {
     if (!game.hasPet() || game.dead) showEggPicker();
     else if (game.pendingEvolution >= 0) {
       const a = digi(game.id), b = digi(game.pendingEvolution);

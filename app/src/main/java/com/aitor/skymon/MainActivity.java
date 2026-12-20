@@ -59,7 +59,8 @@ public class MainActivity extends Activity {
             int ev = game.catchUp();
             if (ev == Game.EV_CALL && game.calling != lastCalling && game.calling != 0) Sfx.error(MainActivity.this);
             lastCalling = game.calling;
-            if (!overlayBusy) {
+            if (!Cloud.on(MainActivity.this)) { if (!overlayBusy) showLogin(); }
+            else if (!overlayBusy) {
                 if (!game.hasPet() || game.dead != 0) showEggPicker();
                 else if (game.pendingEvolution >= 0) {
                     Data.Digi a = Data.digi(game.id), b = Data.digi(game.pendingEvolution);
@@ -158,47 +159,80 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void loginDialog() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), 0);
+    /** Pantalla de entrada: hay que tener cuenta para jugar. Si ya tenias un Digimon en este movil, se sube a tu cuenta. */
+    private void showLogin() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = column();
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setBackground(round(CARD, 26));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_fg);
+        l.addView(logo, new LinearLayout.LayoutParams((int) (120 * d), (int) (120 * d)));
+        TextView t = title("Sky-Mon");
+        t.setGravity(Gravity.CENTER);
+        l.addView(t);
+        TextView info = note("Entra con tu cuenta para jugar. Si aún no tienes, créala: solo nombre y contraseña." +
+                (game.hasPet() && game.dead == 0 ? "\nTu " + Data.name(game.id) + " de este móvil se guardará en tu cuenta." : ""));
+        info.setGravity(Gravity.CENTER);
+        l.addView(info);
         android.widget.EditText n = new android.widget.EditText(this), pw = new android.widget.EditText(this);
-        n.setHint("Nombre"); n.setSingleLine();
-        pw.setHint("Contraseña"); pw.setSingleLine();
+        n.setHint("Nombre"); pw.setHint("Contraseña");
         pw.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(n); box.addView(pw);
-        TextView hint = note("El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña.");
-        box.addView(hint);
-        AlertDialog dl = new AlertDialog.Builder(this).setTitle("Cuenta de Sky-Mon").setView(box)
-                .setPositiveButton("Entrar", null).setNeutralButton("Crear cuenta", null).setNegativeButton("Cancelar", null).create();
-        dl.setOnShowListener(x -> {
-            dl.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { dl.dismiss(); accountCall("/api/account/login", n.getText().toString().trim(), pw.getText().toString()); });
-            dl.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { dl.dismiss(); accountCall("/api/account/register", n.getText().toString().trim(), pw.getText().toString()); });
-        });
-        dl.show();
+        for (android.widget.EditText e : new android.widget.EditText[]{n, pw}) {
+            e.setSingleLine(); e.setTextColor(Color.WHITE); e.setHintTextColor(TEXT2); e.setTextSize(18);
+            e.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
+            e.setBackground(round(0xFF0B1222, 14));
+            e.setLayoutParams(wrap());
+            l.addView(e);
+        }
+        l.addView(button("Entrar", 0xFF2E8A5B, v -> accountCall("/api/account/login", n.getText().toString().trim(), pw.getText().toString())));
+        l.addView(button("Crear cuenta nueva", 0xFF2E5B8A, v -> accountCall("/api/account/register", n.getText().toString().trim(), pw.getText().toString())));
+        l.addView(note("El nombre es único: nadie más puede usarlo. Mínimo 6 caracteres de contraseña."));
+        sv.addView(l);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lp.setMargins((int) (14 * d), 0, (int) (14 * d), 0);
+        select(0);
+        openOverlay(sv, lp, false);
+        overlay.setBackgroundColor(0xEE0B1020);
     }
 
     private void accountCall(String path, String name, String pass) {
         try {
             Online.call(server(), "POST", path, new JSONObject().put("name", name).put("pass", pass), (ok, err) -> {
-                if (err != null) { select(0); say(err, false); return; }
+                if (err != null) { Sfx.error(this); android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_LONG).show(); return; }
                 prefs.edit().putString("acctName", ok.optString("name")).putString("acctToken", ok.optString("token")).apply();
+                closeOverlay();
                 JSONObject data = ok.optJSONObject("data");
                 JSONObject pet = data != null ? data.optJSONObject("pet") : null;
-                if (pet != null) {
+                boolean cloudPet = pet != null && pet.optInt("id", -1) >= 0;
+                if (cloudPet && game.hasPet() && prefs.getLong("syncAt", 0) == 0) {
+                    overlayBusy = true;      // que no salga el selector de huevo mientras eliges
                     new AlertDialog.Builder(this).setTitle("Hola, " + ok.optString("name")).setCancelable(false)
-                            .setItems(new String[]{"☁ Cargar mi partida de la nube (" + Data.name(pet.optInt("id", -1)) + " Nv " + pet.optInt("level", 1) + ")",
-                                    "📱 Subir la de este móvil (" + (game.hasPet() ? Data.name(game.id) : "sin Digimon") + ")"}, (d, w) -> {
-                                if (w == 0) { Cloud.apply(this, data); reloadFromPrefs(); } else { game.saveQuiet(this); Cloud.upload(this, null); }
-                                buildMoreList();
-                            }).show();
-                } else { game.saveQuiet(this); Cloud.upload(this, null); buildMoreList(); }
-                Sfx.ok(this);
+                            .setMessage("Tienes un Digimon en tu cuenta y otro en este móvil. ¿Con cuál sigues?")
+                            .setPositiveButton("☁ " + Data.name(pet.optInt("id", -1)) + " (cuenta)", (dl, w) -> { overlayBusy = false; Cloud.apply(this, data); reloadFromPrefs(); })
+                            .setNegativeButton("📱 " + Data.name(game.id) + " (móvil)", (dl, w) -> { overlayBusy = false; game.saveQuiet(this); Cloud.upload(this, null); })
+                            .show();
+                } else if (cloudPet) { Cloud.apply(this, data); reloadFromPrefs(); }
+                else { game.saveQuiet(this); Cloud.upload(this, null); }        // cuenta nueva: se guarda lo que haya en este movil
+                say("Hola, " + ok.optString("name"), true);
             });
         } catch (Exception ignored) { }
     }
 
-    // ================================================================== INICIO
+    private void logout() {
+        game.saveQuiet(this);
+        Cloud.upload(this, (ok, err) -> {
+            Cloud.logout(this);
+            prefs.edit().remove("pet").remove("got").remove("seen").remove("bk0").remove("bk1").remove("syncAt").remove("localAt").remove("clockOffset").apply();
+            Game.clockOffset = 0;
+            game = new Game();
+            scene.setGame(game);
+            lastShownId = -2;
+            refresh();
+            select(0);
+            showLogin();
+        });
+    }
 
     private View buildHome() {
         ScrollView sv = new ScrollView(this);
@@ -1155,10 +1189,9 @@ public class MainActivity extends Activity {
         if (Cloud.on(this)) {
             l.addView(note("Conectado como " + Cloud.name(this) + ". Tu partida se guarda sola en el servidor y la recuperas en cualquier móvil (o en la web) entrando con tu nombre."));
             l.addView(button("☁ Guardar ahora", 0xFF2E5B8A, v -> { game.saveQuiet(this); Cloud.upload(this, (ok, err) -> { select(0); say(err == null ? "Partida guardada en la nube" : err, err == null); }); }));
-            l.addView(button("Cerrar sesión", 0xFF8A2B2B, v -> { game.saveQuiet(this); Cloud.upload(this, null); Cloud.logout(this); buildMoreList(); }));
-        } else {
-            l.addView(note("Crea una cuenta (solo nombre y contraseña) para guardar tu partida en el servidor y no perderla si cambias de móvil."));
-            l.addView(button("👤 Entrar o crear cuenta", 0xFF2E8A5B, v -> loginDialog()));
+            l.addView(button("Cerrar sesión", 0xFF8A2B2B, v -> new AlertDialog.Builder(this).setTitle("Cerrar sesión")
+                    .setMessage("Tu partida queda guardada en tu cuenta y se borra de este móvil. Para volver a jugar tendrás que entrar otra vez.")
+                    .setPositiveButton("Cerrar sesión", (dl, w) -> logout()).setNegativeButton("Cancelar", null).show()));
         }
         l.addView(section("Avisos"));
         l.addView(note("Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere."));
