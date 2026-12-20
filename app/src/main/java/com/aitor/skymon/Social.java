@@ -300,14 +300,8 @@ final class Social {
         friends.setOrientation(LinearLayout.VERTICAL);
         l.addView(friends);
         l.addView(a.button("➕ Añadir amigo por nombre", 0xFF2E8A5B, v -> addFriend(a)));
-        l.addView(a.section("Grupos"));
-        LinearLayout groups = new LinearLayout(a);
-        groups.setOrientation(LinearLayout.VERTICAL);
-        l.addView(groups);
-        l.addView(a.button("👥 Crear grupo (200 🪙)", 0xFF2E5B8A, v -> createGroup(a)));
-        l.addView(a.note("Monedas: cada combate da de 10 a 20 si ganas (más contra rivales más fuertes) y 5 si pierdes."));
+        l.addView(a.note("Monedas: cada combate da de 10 a 20 si ganas (más contra rivales más fuertes) y 5 si pierdes. Tu guild está en el botón Guild de abajo."));
         loadFriends(a, friends);
-        loadGroups(a, groups);
         sendProfile(a);
     }
 
@@ -377,7 +371,7 @@ final class Social {
                 .setPositiveButton("Enviar solicitud", (dl, w) -> {
                     try {
                         call(a, "POST", "/api/social/friend/add", new JSONObject().put("name", in.getText().toString().trim()), (ok, err) -> {
-                            a.select(4);
+                            a.select(5);
                             toast(a, err != null ? err : ok.optBoolean("accepted") ? "¡Ya sois amigos!" : "Solicitud enviada", err == null);
                             if (err == null) refreshPage(a);
                         });
@@ -789,26 +783,69 @@ final class Social {
     }
 
     // =============================================================== grupos
-    static void loadGroups(MainActivity a, LinearLayout box) {
+    // =============================================================== pestana Guild
+    static FrameLayout guildPage;
+
+    static View buildGuildPage(MainActivity a) {
+        guildPage = new FrameLayout(a);
+        return guildPage;
+    }
+
+    /** Si estas en un guild sale directamente (con selector si estas en varios); si no, te propone unirte o crear uno. */
+    static void refreshGuild(MainActivity a) {
+        guildPage.removeAllViews();
+        closeGroup(a);
+        TextView wait = a.note("Cargando tu guild…");
+        wait.setPadding((int) (20 * a.d), (int) (20 * a.d), 0, 0);
+        guildPage.addView(wait);
         call(a, "GET", "/api/social/groups", null, (ok, err) -> {
-            box.removeAllViews();
-            if (err != null) { box.addView(a.note(err)); return; }
-            JSONArray gs = ok.optJSONArray("groups");
-            if (gs == null || gs.length() == 0) box.addView(a.note("No estás en ningún grupo. Crea uno y mete a tus amigos."));
-            for (int i = 0; gs != null && i < gs.length(); i++) {
-                JSONObject gr = gs.optJSONObject(i);
-                TextView t = a.button("👥 " + gr.optString("name") + "  ·  " + gr.optInt("members") + " miembros", 0xFF24456B, v -> openGroup(a, gr.optInt("id")));
-                box.addView(t);
+            guildPage.removeAllViews();
+            JSONArray gs = ok != null ? ok.optJSONArray("groups") : null;
+            if (err != null || gs == null || gs.length() == 0) {
+                ScrollView sv = new ScrollView(a);
+                LinearLayout l = a.column();
+                l.setGravity(Gravity.CENTER_HORIZONTAL);
+                l.addView(a.title("Guild"));
+                TextView big = new TextView(a);
+                big.setText("🛡");
+                big.setTextSize(64);
+                big.setGravity(Gravity.CENTER);
+                l.addView(big);
+                TextView n = a.note(err != null ? err : "No estás en ningún guild.\nÚnete a uno con su nombre o crea el tuyo y mete a tus amigos.");
+                n.setGravity(Gravity.CENTER);
+                l.addView(n);
+                l.addView(a.button("🙋 Unirme a un guild", 0xFF2E8A5B, v -> joinGuild(a)));
+                l.addView(a.button("🛡 Crear guild (200 🪙)", 0xFF2E5B8A, v -> createGroup(a)));
+                l.addView(a.note("Tienes " + coins(a) + " monedas. Cada combate da de 10 a 20 si ganas y 5 si pierdes."));
+                sv.addView(l);
+                guildPage.addView(sv);
+                return;
             }
+            int sel = Game.prefs(a).getInt("guildSel", -1), gid = gs.optJSONObject(0).optInt("id");
+            for (int i = 0; i < gs.length(); i++) if (gs.optJSONObject(i).optInt("id") == sel) gid = sel;
+            guildPage.addView(groupView(a, gid, gs));
         });
+    }
+
+    static void joinGuild(MainActivity a) {
+        EditText in = new EditText(a);
+        in.setHint("Nombre del guild");
+        in.setSingleLine();
+        new AlertDialog.Builder(a).setTitle("Unirme a un guild").setMessage("Los miembros del guild recibirán tu solicitud y la tienen que aceptar.").setView(in)
+                .setPositiveButton("Pedir entrar", (dl, w) -> {
+                    try {
+                        call(a, "POST", "/api/social/group/request", new JSONObject().put("name", in.getText().toString().trim()),
+                                (ok, err) -> toast(a, err != null ? err : "Solicitud enviada: espera a que te acepten", err == null));
+                    } catch (Exception ignored) { }
+                }).setNegativeButton("Cancelar", null).show();
     }
 
     static void createGroup(MainActivity a) {
         if (coins(a) < 200) { toast(a, "Necesitas 200 monedas (tienes " + coins(a) + "). ¡A pelear!", false); return; }
         EditText in = new EditText(a);
-        in.setHint("Nombre del grupo");
+        in.setHint("Nombre del guild");
         in.setSingleLine();
-        new AlertDialog.Builder(a).setTitle("Crear grupo (200 🪙)").setView(in)
+        new AlertDialog.Builder(a).setTitle("Crear guild (200 🪙)").setView(in)
                 .setPositiveButton("Crear", (dl, w) -> {
                     sendProfile(a);           // que el servidor sepa tus monedas
                     a.handler.postDelayed(() -> {
@@ -818,8 +855,7 @@ final class Social {
                                 add(a, "coins", -200);
                                 add(a, "groups", 1);
                                 checkAchievements(a);
-                                toast(a, "¡Grupo creado!", true);
-                                refreshPage(a);
+                                toast(a, "¡Guild creado!", true);
                                 openGroup(a, ok.optInt("id"));
                             });
                         } catch (Exception ignored) { }
@@ -832,7 +868,14 @@ final class Social {
     static long lastMsg = 0;
     static Runnable poll;
 
+    /** Abre la pestana Guild en ese guild. */
     static void openGroup(MainActivity a, int gid) {
+        Game.prefs(a).edit().putInt("guildSel", gid).apply();
+        a.select(4);
+        refreshGuild(a);
+    }
+
+    static View groupView(MainActivity a, int gid, JSONArray myGroups) {
         openGroupId = gid;
         lastMsg = 0;
         float d = a.d;
@@ -844,8 +887,12 @@ final class Social {
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = a.title("Grupo");
         head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView close = a.button("✕", 0xFF3B4A6B, v -> closeGroup(a));
-        head.addView(close, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (myGroups != null && myGroups.length() > 1) {
+            String[] names = new String[myGroups.length()];
+            for (int i = 0; i < names.length; i++) names[i] = myGroups.optJSONObject(i).optString("name");
+            TextView sw = a.button("⇄", 0xFF3B4A6B, v -> new AlertDialog.Builder(a).setTitle("Tus guilds").setItems(names, (dl, w) -> openGroup(a, myGroups.optJSONObject(w).optInt("id"))).show());
+            head.addView(sw, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         root.addView(head);
         // mundillo
         WorldView world = new WorldView(a);
@@ -860,7 +907,7 @@ final class Social {
         ScrollView chatScroll = new ScrollView(a), memScroll = new ScrollView(a);
         chatScroll.addView(chat); memScroll.addView(members);
         memScroll.setVisibility(View.GONE);
-        TextView tChat = a.button("💬 Chat", 0xFF24456B, null), tMem = a.button("👥 Miembros", 0xFF3B4A6B, null);
+        TextView tChat = a.button("💬 Chat", 0xFF24456B, null), tMem = a.button("🛡 Miembros", 0xFF3B4A6B, null);
         tChat.setOnClickListener(v -> { chatScroll.setVisibility(View.VISIBLE); memScroll.setVisibility(View.GONE); tChat.setBackground(a.round(0xFF24456B, 16)); tMem.setBackground(a.round(0xFF3B4A6B, 16)); });
         tMem.setOnClickListener(v -> { chatScroll.setVisibility(View.GONE); memScroll.setVisibility(View.VISIBLE); tMem.setBackground(a.round(0xFF24456B, 16)); tChat.setBackground(a.round(0xFF3B4A6B, 16)); });
         tabs.addView(tChat, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -885,14 +932,14 @@ final class Social {
         send.addView(sb, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(send);
         world.onEmote = (to, emo) -> sendMsg(a, gid, 2, to, emo);
-        a.openOverlay(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
         if (poll != null) a.handler.removeCallbacks(poll);
         poll = new Runnable() {
             @Override public void run() {
                 if (openGroupId != gid || !root.isAttachedToWindow()) return;
+                if (!root.isShown()) { a.handler.postDelayed(this, 3000); return; }      // en otra pestana: no pregunta al servidor
                 call(a, "GET", "/api/social/group?id=" + gid + "&since=" + lastMsg, null, (ok, err) -> {
                     if (err != null || openGroupId != gid) return;
-                    name.setText("👥 " + ok.optString("name"));
+                    name.setText("🛡 " + ok.optString("name"));
                     JSONArray mem = ok.optJSONArray("members");
                     world.setMembers(mem);
                     fillMembers(a, gid, members, mem, ok.optString("owner"));
@@ -910,13 +957,12 @@ final class Social {
             }
         };
         a.handler.post(poll);
+        return root;
     }
 
     static void closeGroup(MainActivity a) {
         openGroupId = -1;
         if (poll != null) a.handler.removeCallbacks(poll);
-        a.closeOverlay();
-        refreshPage(a);
     }
 
     static void sendMsg(MainActivity a, int gid, int kind, String to, String body) {
@@ -938,13 +984,25 @@ final class Social {
         t.setPadding((int) (12 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
         if (kind == 0) { t.setText((mine ? "" : from + ": ") + body); t.setBackground(a.round(mine ? 0xFF1F5A44 : CARD, 14)); }
         else if (kind == 2) { t.setText(from + " " + body + " " + to); t.setTextColor(TEXT2); t.setTextSize(12); }
+        else if (kind == 3) {
+            t.setText("🙋 " + from + " quiere unirse al guild\nToca para aceptarlo");
+            GradientDrawable bg = a.round(0xFF1A3A2A, 14);
+            bg.setStroke((int) (2 * d), ACCENT);
+            t.setBackground(bg);
+            final int gid = m.optInt("group", openGroupId);
+            t.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("¿Aceptar a " + from + " en el guild?")
+                    .setPositiveButton("Aceptar", (dl, w) -> {
+                        try { call(a, "POST", "/api/social/group/accept", new JSONObject().put("group", gid).put("name", from), (ok, err) -> toast(a, err != null ? err : from + " ya está en el guild", err == null)); }
+                        catch (Exception ignored) { }
+                    }).setNegativeButton("No", null).show());
+        }
         else {
             boolean forMe = to.equalsIgnoreCase(Cloud.name(a));
             t.setText("⚔ " + from + " reta a " + to + (forMe ? "\nToca para aceptar el combate" : ""));
             GradientDrawable bg = a.round(0xFF4A2A1A, 14);
             bg.setStroke((int) (2 * d), 0xFFFFA726);
             t.setBackground(bg);
-            if (forMe) t.setOnClickListener(v -> { closeGroup(a); a.select(0); a.onlineJoinCode(body); });
+            if (forMe) t.setOnClickListener(v -> { a.select(0); a.onlineJoinCode(body); });
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = mine && kind == 0 ? Gravity.END : Gravity.START;
@@ -968,9 +1026,9 @@ final class Social {
             box.addView(row);
         }
         box.addView(a.button("➕ Meter a un amigo", 0xFF2E8A5B, v -> addMember(a, gid)));
-        box.addView(a.button("Salir del grupo", 0xFF8A2B2B, v -> new AlertDialog.Builder(a).setTitle("¿Salir del grupo?")
+        box.addView(a.button("Salir del guild", 0xFF8A2B2B, v -> new AlertDialog.Builder(a).setTitle("¿Salir del guild?")
                 .setPositiveButton("Salir", (dl, w) -> {
-                    try { call(a, "POST", "/api/social/group/leave", new JSONObject().put("group", gid), (ok, err) -> closeGroup(a)); } catch (Exception ignored) { }
+                    try { call(a, "POST", "/api/social/group/leave", new JSONObject().put("group", gid), (ok, err) -> refreshGuild(a)); } catch (Exception ignored) { }
                 }).setNegativeButton("Cancelar", null).show()));
     }
 
@@ -981,7 +1039,7 @@ final class Social {
             String[] names = new String[fr.length()];
             for (int i = 0; i < names.length; i++) names[i] = fr.optJSONObject(i).optString("name");
             new AlertDialog.Builder(a).setTitle("¿A quién metes?").setItems(names, (dl, w) -> {
-                try { call(a, "POST", "/api/social/group/add", new JSONObject().put("group", gid).put("name", names[w]), (o2, e2) -> toast(a, e2 != null ? e2 : names[w] + " ya está en el grupo", e2 == null)); }
+                try { call(a, "POST", "/api/social/group/add", new JSONObject().put("group", gid).put("name", names[w]), (o2, e2) -> toast(a, e2 != null ? e2 : names[w] + " ya está en el guild", e2 == null)); }
                 catch (Exception ignored) { }
             }).show();
         });
@@ -991,7 +1049,6 @@ final class Social {
     static void challenge(MainActivity a, int gid, String who) {
         Game g = a.game;
         if (!g.hasPet() || g.dead != 0 || g.isAsleep() || !g.canBattle() || g.sick != 0) { toast(a, "Tu Digimon no puede pelear ahora", false); return; }
-        closeGroup(a);
         a.select(0);
         a.challengeTarget = who;
         a.roomCodeListener = code -> sendMsg(a, gid, 1, who, code);
@@ -1095,7 +1152,7 @@ final class Social {
             float ground = h * 0.9f;
             if (mons.isEmpty()) {
                 t.setColor(Color.WHITE); t.setTextSize(14 * a.d);
-                c.drawText("Aquí se juntan los Digimon del grupo", w / 2f, h / 2f, t);
+                c.drawText("Aquí se juntan los Digimon del guild", w / 2f, h / 2f, t);
             }
             t.setColor(0x99FFFFFF); t.setTextSize(9 * a.d);
             c.drawText("pellizca para acercar o alejar", w / 2f, 12 * a.d, t);

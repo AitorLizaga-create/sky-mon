@@ -537,10 +537,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"groups": [{"id": r[0], "name": r[1], "owner": r[2], "members": r[3]} for r in rows]})
         if path == "/api/social/group/create" and method == "POST":
             name = str(b.get("name", "")).strip()[:24]
-            if len(name) < 3: return self.send(400, {"error": "El nombre del grupo necesita al menos 3 letras"})
+            if len(name) < 3: return self.send(400, {"error": "El nombre del guild necesita al menos 3 letras"})
             coins = db_exec("SELECT Coins FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one")
             if not coins or coins[0] < 200: return self.send(402, {"error": "Necesitas 200 monedas"})
-            if db_exec("SELECT 1 FROM dbo.SkyMonGroups WHERE Name = ?", name, fetch="one"): return self.send(409, {"error": "Ya hay un grupo con ese nombre"})
+            if db_exec("SELECT 1 FROM dbo.SkyMonGroups WHERE Name = ?", name, fetch="one"): return self.send(409, {"error": "Ya hay un guild con ese nombre"})
             db_exec("INSERT INTO dbo.SkyMonGroups (Name, Owner, Created) VALUES (?, ?, SYSUTCDATETIME())", name, me)
             gid = db_exec("SELECT Id FROM dbo.SkyMonGroups WHERE Name = ?", name, fetch="one")[0]
             db_exec("INSERT INTO dbo.SkyMonGroupMembers (GroupId, Name) VALUES (?, ?)", gid, me)
@@ -548,12 +548,29 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "id": gid})
         if path == "/api/social/group/add" and method == "POST":
             gid, name = int(b.get("group", 0)), str(b.get("name", ""))
-            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            if not member(gid): return self.send(403, {"error": "No estás en ese guild"})
             fr = db_exec("SELECT 1 FROM dbo.SkyMonFriends WHERE Accepted = 1 AND ((A = ? AND B = ?) OR (A = ? AND B = ?))", me, name, name, me, fetch="one")
             if not fr: return self.send(400, {"error": "Solo puedes meter a tus amigos"})
             if not db_exec("SELECT 1 FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, name, fetch="one"):
                 db_exec("INSERT INTO dbo.SkyMonGroupMembers (GroupId, Name) VALUES (?, ?)", gid, name)
-                db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Body, Created) VALUES (?, ?, 0, ?, SYSUTCDATETIME())", gid, me, "ha añadido a " + name + " al grupo")
+                db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Body, Created) VALUES (?, ?, 0, ?, SYSUTCDATETIME())", gid, me, "ha añadido a " + name + " al guild")
+            return self.send(200, {"ok": True})
+        if path == "/api/social/group/request" and method == "POST":
+            g = db_exec("SELECT Id, Name FROM dbo.SkyMonGroups WHERE Name = ?", str(b.get("name", "")).strip(), fetch="one")
+            if not g: return self.send(404, {"error": "No hay ningún guild con ese nombre"})
+            if member(g[0]): return self.send(409, {"error": "Ya estás en ese guild"})
+            if db_exec("SELECT 1 FROM dbo.SkyMonMessages WHERE GroupId = ? AND Kind = 3 AND Sender = ? AND Created > DATEADD(hour, -24, SYSUTCDATETIME())", g[0], me, fetch="one"):
+                return self.send(409, {"error": "Ya lo has pedido, espera a que te acepten"})
+            db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Body, Created) VALUES (?, ?, 3, 'join', SYSUTCDATETIME())", g[0], me)
+            return self.send(200, {"ok": True})
+        if path == "/api/social/group/accept" and method == "POST":
+            gid, name = int(b.get("group", 0)), str(b.get("name", ""))
+            if not member(gid): return self.send(403, {"error": "No estás en ese guild"})
+            if not db_exec("SELECT 1 FROM dbo.SkyMonMessages WHERE GroupId = ? AND Kind = 3 AND Sender = ?", gid, name, fetch="one"):
+                return self.send(400, {"error": "Esa persona no lo ha pedido"})
+            if not db_exec("SELECT 1 FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, name, fetch="one"):
+                db_exec("INSERT INTO dbo.SkyMonGroupMembers (GroupId, Name) VALUES (?, ?)", gid, name)
+                db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Body, Created) VALUES (?, ?, 0, ?, SYSUTCDATETIME())", gid, me, "ha aceptado a " + name + " en el guild")
             return self.send(200, {"ok": True})
         if path == "/api/social/group/leave" and method == "POST":
             gid = int(b.get("group", 0))
@@ -565,7 +582,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if path == "/api/social/group":
             gid, since = int(q.get("id", ["0"])[0]), int(q.get("since", ["0"])[0])
-            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            if not member(gid): return self.send(403, {"error": "No estás en ese guild"})
             g = db_exec("SELECT Name, Owner FROM dbo.SkyMonGroups WHERE Id = ?", gid, fetch="one")
             mem = db_exec("""SELECT m.Name, p.AccountLevel, p.Title, p.ArcadePoints, p.ArcadeWins, p.DigiId, p.DigiLevel
                              FROM dbo.SkyMonGroupMembers m LEFT JOIN dbo.SkyMonProfile p ON p.Name = m.Name WHERE m.GroupId = ?""", gid, fetch="all")
@@ -576,7 +593,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/social/group/send" and method == "POST":
             gid, kind = int(b.get("group", 0)), int(b.get("kind", 0))
             body = str(b.get("body", "")).strip()[:300]
-            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            if not member(gid): return self.send(403, {"error": "No estás en ese guild"})
             if kind not in (0, 1, 2) or not body: return self.send(400, {"error": "Mensaje vacío"})
             db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Target, Body, Created) VALUES (?, ?, ?, ?, ?, SYSUTCDATETIME())",
                     gid, me, kind, (str(b.get("to")) if b.get("to") else None), body)

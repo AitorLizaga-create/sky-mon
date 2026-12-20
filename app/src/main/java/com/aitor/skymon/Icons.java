@@ -167,6 +167,23 @@ final class Icons {
                 c.drawPath(pl, ln);
                 break;
             }
+            case "guild": {
+                // escudo
+                p.moveTo(x, y - s * 0.4f);
+                p.lineTo(x + s * 0.34f, y - s * 0.28f);
+                p.cubicTo(x + s * 0.34f, y + s * 0.1f, x + s * 0.2f, y + s * 0.3f, x, y + s * 0.42f);
+                p.cubicTo(x - s * 0.2f, y + s * 0.3f, x - s * 0.34f, y + s * 0.1f, x - s * 0.34f, y - s * 0.28f);
+                p.close();
+                shape(c, p, s, y - s * 0.4f, y + s * 0.42f, 0xFFFFD36E, 0xFFC97A12);
+                p.reset();
+                p.moveTo(x, y - s * 0.22f); p.lineTo(x + s * 0.06f, y - s * 0.06f); p.lineTo(x + s * 0.2f, y - s * 0.05f);
+                p.lineTo(x + s * 0.09f, y + s * 0.05f); p.lineTo(x + s * 0.13f, y + s * 0.2f); p.lineTo(x, y + s * 0.11f);
+                p.lineTo(x - s * 0.13f, y + s * 0.2f); p.lineTo(x - s * 0.09f, y + s * 0.05f); p.lineTo(x - s * 0.2f, y - s * 0.05f);
+                p.lineTo(x - s * 0.06f, y - s * 0.06f); p.close();
+                fill.setShader(null); fill.setColor(0xFFFFFFFF);
+                c.drawPath(p, fill);
+                break;
+            }
             case "social": {
                 // dos personas
                 for (int k = 0; k < 2; k++) {
