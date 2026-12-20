@@ -560,22 +560,95 @@ final class Social {
         } catch (Exception e) { toast(a, "No he podido guardar la foto", false); }
     }
 
-    /** Recorta la foto elegida en cuadrado, la reduce a 160x160 y la sube. */
+    /** Abre la foto elegida en un recortador: la mueves y la acercas dentro del cuadro, y se guarda lo que queda dentro. */
     static void setAvatar(MainActivity a, android.net.Uri uri) {
+        Bitmap src;
         try {
             android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             java.io.InputStream in = a.getContentResolver().openInputStream(uri);
             android.graphics.BitmapFactory.decodeStream(in, null, o); in.close();
-            int sample = 1; while (Math.min(o.outWidth, o.outHeight) / sample > 640) sample *= 2;
+            int sample = 1; while (Math.max(o.outWidth, o.outHeight) / sample > 1400) sample *= 2;
             o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample;
             in = a.getContentResolver().openInputStream(uri);
-            Bitmap src = android.graphics.BitmapFactory.decodeStream(in, null, o); in.close();
-            int side = Math.min(src.getWidth(), src.getHeight());
-            Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
-            Bitmap small = Bitmap.createScaledBitmap(sq, 160, 160, true);
-            setAvatarBitmap(a, small, Bitmap.CompressFormat.JPEG);
-        } catch (Exception e) { toast(a, "No he podido abrir esa foto", false); }
+            src = android.graphics.BitmapFactory.decodeStream(in, null, o); in.close();
+            if (src == null) throw new Exception();
+        } catch (Exception e) { toast(a, "No he podido abrir esa foto", false); return; }
+        final Bitmap img = src;
+        float d = a.d;
+        // estado: escala de la foto y desplazamiento de su centro respecto al centro del cuadro
+        final float[] st = {0, 0, 0};
+        class CropView extends View {
+            CropView() { super(a); }
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            float lastX, lastY;
+            final android.view.ScaleGestureDetector pinch = new android.view.ScaleGestureDetector(a, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(android.view.ScaleGestureDetector det) { st[0] = Math.max(minScale(), Math.min(minScale() * 6, st[0] * det.getScaleFactor())); clamp(); invalidate(); return true; }
+            });
+            float side() { return Math.min(getWidth(), getHeight()) * 0.82f; }
+            float minScale() { return side() / Math.min(img.getWidth(), img.getHeight()); }
+            void clamp() {
+                float hw = img.getWidth() * st[0] / 2 - side() / 2, hh = img.getHeight() * st[0] / 2 - side() / 2;
+                st[1] = Math.max(-hw, Math.min(hw, st[1])); st[2] = Math.max(-hh, Math.min(hh, st[2]));
+            }
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                pinch.onTouchEvent(e);
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { lastX = e.getX(); lastY = e.getY(); }
+                else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1 && !pinch.isInProgress()) {
+                    st[1] += e.getX() - lastX; st[2] += e.getY() - lastY; lastX = e.getX(); lastY = e.getY(); clamp(); invalidate();
+                } else if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) { lastX = e.getX(0); lastY = e.getY(0); }
+                return true;
+            }
+            @Override protected void onDraw(Canvas c) {
+                if (st[0] == 0) st[0] = minScale();
+                float w = getWidth(), h = getHeight(), cx = w / 2 + st[1], cy = h / 2 + st[2];
+                float iw = img.getWidth() * st[0], ih = img.getHeight() * st[0];
+                c.drawColor(0xFF0B1020);
+                Paint bp = new Paint(Paint.FILTER_BITMAP_FLAG);
+                c.drawBitmap(img, new Rect(0, 0, img.getWidth(), img.getHeight()), new RectF(cx - iw / 2, cy - ih / 2, cx + iw / 2, cy + ih / 2), bp);
+                // oscurece lo de fuera y marca el circulo de la foto de perfil
+                float sd = side(), l = (w - sd) / 2, t = (h - sd) / 2;
+                android.graphics.Path hole = new android.graphics.Path();
+                hole.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+                hole.addRect(0, 0, w, h, android.graphics.Path.Direction.CW);
+                hole.addCircle(w / 2, h / 2, sd / 2, android.graphics.Path.Direction.CW);
+                p.setStyle(Paint.Style.FILL); p.setColor(0xAA000000);
+                c.drawPath(hole, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(0xFF7FE3B0);
+                c.drawCircle(w / 2, h / 2, sd / 2, p);
+                p.setStrokeWidth(1 * d); p.setColor(0x66FFFFFF);
+                c.drawRect(l, t, l + sd, t + sd, p);
+            }
+            Bitmap result() {
+                float w = getWidth(), h = getHeight(), sd = side();
+                float cx = w / 2 + st[1], cy = h / 2 + st[2];
+                float left = ((w - sd) / 2 - (cx - img.getWidth() * st[0] / 2)) / st[0], top = ((h - sd) / 2 - (cy - img.getHeight() * st[0] / 2)) / st[0];
+                int s0 = Math.max(1, Math.round(sd / st[0]));
+                int x0 = Math.max(0, Math.min(img.getWidth() - s0, Math.round(left))), y0 = Math.max(0, Math.min(img.getHeight() - s0, Math.round(top)));
+                s0 = Math.min(s0, Math.min(img.getWidth(), img.getHeight()));
+                return Bitmap.createScaledBitmap(Bitmap.createBitmap(img, x0, y0, s0, s0), 160, 160, true);
+            }
+        }
+        CropView crop = new CropView();
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF0B1020);
+        root.setPadding((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
+        root.addView(a.title("Recorta tu foto"));
+        root.addView(a.note("Arrastra para mover la foto y pellizca para acercarla. Lo que quede dentro del círculo será tu foto."));
+        root.addView(crop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout row = new LinearLayout(a);
+        row.addView(a.button("Cancelar", 0xFF3B4A6B, v -> { a.closeOverlay(); showProfile(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("✓ Usar esta foto", 0xFF2E8A5B, v -> {
+            try {
+                Bitmap out = crop.result();
+                a.closeOverlay();
+                setAvatarBitmap(a, out, Bitmap.CompressFormat.JPEG);
+            } catch (Exception e) { toast(a, "No he podido recortarla", false); }
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(row);
+        if (a.overlayBusy) a.closeOverlay();
+        a.openOverlay(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
     }
 
     // =============================================================== perfil con barras

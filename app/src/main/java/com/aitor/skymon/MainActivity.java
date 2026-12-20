@@ -1178,6 +1178,8 @@ public class MainActivity extends Activity {
             android.graphics.Bitmap b = Data.item(this, String.format("digimental_%02d", i));
             if (b != null) iv.setImageDrawable(Data.crisp(this, b));
             if ((game.digimentals & (1 << i)) == 0) iv.setAlpha(0.2f);
+            final int mental = i;
+            iv.setOnClickListener(v -> { Sfx.tap(this); showDigimental(mental); });
             GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
             gp.width = (int) (42 * d); gp.height = (int) (42 * d);
             gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
@@ -1285,6 +1287,51 @@ public class MainActivity extends Activity {
                 .setTitle("¿Seguro?").setMessage("Perderás a " + Data.name(game.id) + " (si no lo guardas en el Backup).")
                 .setPositiveButton("Sí", (dl, w) -> { Social.retirePet(this, game); game.id = -1; game.save(this); select(0); })
                 .setNegativeButton("No", null).show()));
+    }
+
+    static String digimentalName(int i) { return i == 2 ? "Digimental de los Milagros" : "Digimental " + (i + 1); }
+
+    /** Que hace un Digimental: que Digimon lo usan, en que se convierten y como se usa. */
+    private void showDigimental(int i) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), 0);
+        ImageView big = new ImageView(this);
+        android.graphics.Bitmap b = Data.item(this, String.format("digimental_%02d", i));
+        if (b != null) big.setImageDrawable(Data.crisp(this, b));
+        boolean have = (game.digimentals & (1 << i)) != 0;
+        if (!have) big.setAlpha(0.35f);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d));
+        bl.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(big, bl);
+        StringBuilder t = new StringBuilder(have ? "✅ Lo tienes\n\n" : "🔒 Aún no lo tienes\n\n");
+        int usableNow = -1;
+        boolean any = false;
+        for (int[] ar : Data.armor) {
+            if (ar[1] != i) continue;
+            any = true;
+            t.append("✨ ").append(Data.name(ar[0])).append("  →  ").append(Data.name(ar[2]));
+            Data.Digi to = Data.digi(ar[2]);
+            if (to != null) t.append(" (").append(Data.STAGES[Math.min(to.stage, 6)]).append(")");
+            if (game.id == ar[0]) { t.append("  ← ¡el tuyo!"); if (have) usableNow = ar[2]; }
+            t.append("\n");
+        }
+        if (!any) t.append("Todavía ningún Digimon lo usa para la Armor Digievolución. Guárdalo: iremos añadiendo más.\n");
+        t.append("\nCómo se usa:\n")
+                .append("1. Consíguelo ganando combates: jefe de zona 40 %, online 10 %, zona 8 %, combate libre 5 %.\n")
+                .append("2. Ten al Digimon que lo usa (el de la lista).\n")
+                .append("3. En Más aparece el botón «✨ Armor Digievolución». Púlsalo y evoluciona al momento.\n")
+                .append("El Digimental se gasta al usarlo.");
+        TextView tv = new TextView(this);
+        tv.setText(t.toString());
+        tv.setTextSize(15);
+        tv.setLineSpacing(3 * d, 1f);
+        tv.setPadding(0, (int) (10 * d), 0, 0);
+        box.addView(tv);
+        AlertDialog.Builder db = new AlertDialog.Builder(this).setTitle(digimentalName(i)).setView(box).setNegativeButton("Cerrar", null);
+        final int target = usableNow;
+        if (target >= 0) db.setPositiveButton("✨ Usarlo ahora", (dl, w) -> { if (game.armorEvolve()) { select(0); showEvolution("¡Armor Digievolución!"); } });
+        db.show();
     }
 
     private void backup(int slot, Game stored) {
