@@ -1397,6 +1397,13 @@ public class MainActivity extends Activity {
             tv.setTextSize(10);
             tv.setTypeface(Typeface.DEFAULT_BOLD);
             tv.setOnClickListener(v -> {
+                // Inicio cierra todo lo que haya abierto (estado, perfil, tienda, esperas online...) y vuelve a la pantalla principal
+                if (idx == 0 && Cloud.on(this)) {
+                    onlineWaiting = false;
+                    roomCodeListener = null;
+                    if (overlayBusy) closeOverlay();
+                    guideFocus = -1;
+                }
                 if (currentTab != idx) Sfx.tab(this);
                 v.setScaleX(0.85f); v.setScaleY(0.85f);
                 v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(3f)).start();
