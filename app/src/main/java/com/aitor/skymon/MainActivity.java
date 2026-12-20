@@ -476,7 +476,8 @@ public class MainActivity extends Activity {
             prefs.edit().remove("clockOffset").apply();
             closeOverlay(); showStatus();
         }));
-        l.addView(note("Sirve para que duerma cuando a ti te venga bien (duerme de 21:00 a 8:00 en la hora del juego)."));
+        int sst = Math.min(game.stage(), 6);
+        l.addView(note(sst == 0 ? "Los Bebé I no duermen." : "En su etapa duerme de " + Game.SLEEP_HOUR[sst] + ":00 a " + Game.WAKE_HOUR[sst] + ":00 (hora del juego). Bebé II 19-7 · Infantil 20-8 · Adulto 21-8 · Perfecto 22-9 · Definitivo 23-9 · Super 23-10."));
         // ---- congelar
         l.addView(section("Congelar"));
         boolean fz = game.frozen != 0;

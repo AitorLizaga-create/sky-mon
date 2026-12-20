@@ -14,7 +14,9 @@ import java.util.Random;
  * El tiempo es el real: al abrir la app se "pone al dia" con los segundos que han pasado.
  */
 final class Game {
-    static final int CALL_TIMEOUT = 7200, RECALL_AFTER = 3600, SLEEP_HOUR = 21, WAKE_HOUR = 8, MAX_POOPS = 8;
+    static final int CALL_TIMEOUT = 7200, RECALL_AFTER = 3600, MAX_POOPS = 8;
+    // hora de dormir y de despertar segun la etapa (los Bebe I no duermen)
+    static final int[] SLEEP_HOUR = {0, 19, 20, 21, 22, 23, 23}, WAKE_HOUR = {0, 7, 8, 8, 9, 9, 10};
     static final int[] EVO_TIME = {600, 6 * 3600, 24 * 3600, 36 * 3600, 48 * 3600, 72 * 3600, 96 * 3600};
     static final int[] HUNGER_TIME = {180, 3600, 4800, 5400, 6000, 7200, 7200};
     static final int[] STR_TIME = {180, 4800, 6000, 7200, 7200, 8400, 8400};
@@ -115,7 +117,8 @@ final class Game {
     boolean isSleepTime(int clock) {
         if (stage() == 0) return false;          // los bebes I no duermen
         int h = clock / 3600;
-        return h >= SLEEP_HOUR || h < WAKE_HOUR;
+        int st = Math.min(stage(), 6);
+        return h >= SLEEP_HOUR[st] || h < WAKE_HOUR[st];
     }
     boolean isSleepTime() { return isSleepTime(clockSec()); }
     boolean isAsleep() { return isSleepTime() && lightsOn == 0; }
@@ -151,6 +154,8 @@ final class Game {
         careMistakes = 0; training = 0; overfeed = 0; battlesStage = 0; winsStage = 0; evoTimer = 0;
         hunger = 4; strength = 4; calling = 0; sick = 0;
         weight = Math.max(weight, MIN_WEIGHT[Math.min(stage(), 6)]);
+        // si digievoluciona de noche sigue durmiendo
+        if (isSleepTime()) { lightsOn = 0; callTimer = 0; }
     }
 
     /** Un segundo de juego (igual que secondTick del vpet). clock = hora del dia de ese segundo. */
@@ -162,7 +167,7 @@ final class Game {
         if (asleep && lightsOn != 0 && calling == 0 && callTimer < CALL_TIMEOUT) { startCall(3); ev = EV_CALL; }
         if (!asleep && calling == 3) calling = 0;
         if (!asleep && calling == 0) callTimer = 0;
-        if (!asleep && lightsOn == 0 && clock == WAKE_HOUR * 3600) { lightsOn = 1; ev = Math.max(ev, EV_WAKE); }
+        if (!asleep && lightsOn == 0 && clock == WAKE_HOUR[Math.min(stage(), 6)] * 3600) { lightsOn = 1; ev = Math.max(ev, EV_WAKE); }
         if (!asleep) {
             if (++hungerTimer >= needInterval()) {
                 hungerTimer = 0;
