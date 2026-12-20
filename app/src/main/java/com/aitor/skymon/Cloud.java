@@ -32,6 +32,7 @@ final class Cloud {
             o.put("seen", list(s.getString("seen", "")));
             for (String k : new String[]{"bk0", "bk1"}) { String b = s.getString(k, null); o.put(k, b != null ? new JSONObject(b) : JSONObject.NULL); }
             o.put("clockOffset", s.getInt("clockOffset", 0));
+            o.put("social", new JSONObject(s.getString("social", "{}")));
         } catch (Exception ignored) { }
         return o;
     }
@@ -54,6 +55,8 @@ final class Cloud {
         if (pet != null) { try { pet.put("tv", 2); } catch (Exception ignored) { } e.putString("pet", pet.toString()); }
         e.putString("got", csv(o.optJSONArray("got"))).putString("seen", csv(o.optJSONArray("seen")));
         for (String k : new String[]{"bk0", "bk1"}) { JSONObject b = o.optJSONObject(k); if (b != null) e.putString(k, b.toString()); else e.remove(k); }
+        JSONObject soc = o.optJSONObject("social");
+        if (soc != null) e.putString("social", soc.toString());
         int off = o.optInt("clockOffset", 0);
         e.putInt("clockOffset", off);
         Game.clockOffset = off;

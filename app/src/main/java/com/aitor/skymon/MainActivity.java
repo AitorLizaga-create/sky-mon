@@ -36,23 +36,23 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final int BG = 0xFF101828, CARD = 0xFF1E2A44, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Random rnd = new Random();
-    private float d;
-    private SharedPreferences prefs;
-    private Game game;
+    final Handler handler = new Handler(Looper.getMainLooper());
+    final Random rnd = new Random();
+    float d;
+    SharedPreferences prefs;
+    Game game;
 
-    private View pageHome, pageMap, pageGuide, pageMore;
-    private final TextView[] tabs = new TextView[4];
+    private View pageHome, pageMap, pageGuide, pageMore, pageSocial;
+    private final TextView[] tabs = new TextView[5];
     private int currentTab = -1;
-    private FrameLayout overlay;
+    FrameLayout overlay;
     private SceneView scene;
     private TextView headName, headEvo, banner, statsText;
     private LinearLayout mapList, guideList, moreList;
     private int guideFocus = -1;
     private boolean guideFilter = true;
     private int lastShownId = -2, lastCalling = 0, saveCounter = 0;
-    private boolean overlayBusy = false;
+    boolean overlayBusy = false;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
         pageMap = buildMap();
         pageGuide = buildGuide();
         pageMore = buildMore();
-        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore);
+        pageSocial = Social.buildPage(this);
+        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(pageSocial);
         overlay = new FrameLayout(this);
         overlay.setVisibility(View.GONE);
         overlay.setClickable(true);
@@ -117,7 +118,7 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); }
+    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); Social.profileSoon(this); }
 
     @Override
     protected void onPause() {
@@ -410,7 +411,7 @@ public class MainActivity extends Activity {
         c.drawText("Combates " + game.battlesTotal + " (" + winPct + "% victorias)  ·  " + Data.STAGES[Math.min(game.stage(), 6)], 28 * d, h - 24 * d, t);
     }
 
-    private void refresh() {
+    void refresh() {
         if (game.hasPet()) {
             headName.setText(Data.name(game.id));
             int rem = game.evolutionRemaining();
@@ -433,7 +434,7 @@ public class MainActivity extends Activity {
         if (game.id != lastShownId) { lastShownId = game.id; markGot(game.id); if (guideFocus < 0) buildGuideList(); }
     }
 
-    private void say(String msg, boolean good) {
+    void say(String msg, boolean good) {
         if (good) Sfx.ok(this); else Sfx.error(this);
         banner.setText((good ? "✅ " : "⚠️ ") + msg);
         banner.animate().cancel();
@@ -498,6 +499,7 @@ public class MainActivity extends Activity {
             String[] txt = {"", "Flojo… +0,2", "Regular +0,4", "¡Bien! +0,6", "¡PERFECTO! +1"};
             say(txt[power] + "  (entrenos " + Game.trainingText(game.training) + ")", power >= 2);
             game.save(this);
+            if (power == 4) { Social.add(this, "perfects", 1); Social.checkAchievements(this); }
         });
     }
 
@@ -535,12 +537,14 @@ public class MainActivity extends Activity {
         }
         markSeen(enemy);
         boolean win = game.battleAgainst(enemy, level, bonus, area);
+        int coins = Social.battleCoins(this, game, enemy, win);
         String r1, r2 = "";
         if (area && win) {
             if (boss) {
                 game.areaUnlocked = Math.max(game.areaUnlocked, Math.min(game.areaCur + 1, Data.areas.size() - 1));
                 game.areaWins = 0;
                 r1 = "¡Zona superada!";
+                if (game.areaCur >= Data.areas.size() - 1) Social.max(this, "lastBoss", 1);
             } else { game.areaWins++; r1 = "+" + game.lastXp + " exp  ·  " + game.areaWins + "/3 hasta el jefe"; }
         } else r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
         if (win) {
@@ -548,6 +552,8 @@ public class MainActivity extends Activity {
             if (got >= 0) r2 = "¡Has conseguido un Digimental!";
             else if (area) r2 = "+1 esfuerzo";
         } else r2 = game.sick != 0 ? "Se ha puesto enfermo" : "";
+        r2 = (r2.isEmpty() ? "" : r2 + "  ·  ") + "+" + coins + " 🪙";
+        Social.onBattle(this, win);
         game.save(this);
         android.graphics.Bitmap bg = area ? Data.areaBg(this, game.areaCur) : Data.battleBg(this, rnd.nextInt(Math.max(1, Data.battleBgCount(this))));
         BattleView bv = new BattleView(this, game.id, enemy, win, bg, (boss ? "¡JEFE! " : "VS ") + Data.name(enemy));
@@ -640,7 +646,7 @@ public class MainActivity extends Activity {
 
     // ================================================================== COMBATE ONLINE (codigo de 6 digitos)
 
-    private String server() { return prefs.getString("server", Online.DEFAULT_SERVER); }
+    String server() { return prefs.getString("server", Online.DEFAULT_SERVER); }
     private boolean onlineWaiting;
 
     /** Panel de espera con el codigo en grande. */
@@ -670,7 +676,10 @@ public class MainActivity extends Activity {
         return f;
     }
 
-    private void onlineHost(String mode) {
+    /** Si alguien espera el codigo de la sala (un reto del grupo), se le pasa aqui. */
+    java.util.function.Consumer<String> roomCodeListener;
+
+    void onlineHost(String mode) {
         TextView foot = onlinePanel("Creando sala…", "······", "Conectando con el servidor");
         onlineWaiting = true;
         try {
@@ -680,6 +689,7 @@ public class MainActivity extends Activity {
                 if (err != null) { closeOverlay(); onlineWaiting = false; say(err, false); return; }
                 String code = ok.optString("code");
                 foot.setText("Esperando a tu amigo…");
+                if (roomCodeListener != null) { roomCodeListener.accept(code); roomCodeListener = null; }
                 onlinePanel("Pásale este código", code.substring(0, 3) + " " + code.substring(3), "Tu amigo elige «Unirme con un código» y lo escribe.\nEsperando…");
                 onlineWaiting = true;
                 pollHost(code);
@@ -731,7 +741,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void onlineJoin() {
+    void onlineJoin() {
         android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         in.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
@@ -739,8 +749,12 @@ public class MainActivity extends Activity {
         in.setTextSize(28);
         in.setGravity(Gravity.CENTER);
         new AlertDialog.Builder(this).setTitle("Código de la sala").setView(in)
-                .setPositiveButton("Unirme", (dl, w) -> {
-                    String code = in.getText().toString().trim();
+                .setPositiveButton("Unirme", (dl, w) -> onlineJoinCode(in.getText().toString().trim()))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Entrar en una sala con su codigo (desde el dialogo o aceptando un reto del grupo). */
+    void onlineJoinCode(String code) {
                     if (code.length() != 6) { say("El código tiene 6 números", false); return; }
                     onlinePanel("Uniéndome…", code.substring(0, 3) + " " + code.substring(3), "Conectando con la sala");
                     onlineWaiting = true;
@@ -753,8 +767,6 @@ public class MainActivity extends Activity {
                             else pollGuest(code, host);
                         });
                     } catch (Exception ignored) { }
-                })
-                .setNegativeButton("Cancelar", null).show();
     }
 
     private void pollGuest(String code, JSONObject host) {
@@ -826,6 +838,8 @@ public class MainActivity extends Activity {
         game.battleResult(enemy, level, 0, false, win);
         String r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
         String r2 = win ? (game.rollDigimental(10) >= 0 ? "¡Has conseguido un Digimental!" : "¡Victoria online!") : (game.sick != 0 ? "Se ha puesto enfermo" : "Combate online");
+        r2 += "  ·  +" + Social.battleCoins(this, game, enemy, win) + " 🪙";
+        Social.onBattle(this, win);
         game.save(this);
         android.graphics.Bitmap bg = Data.battleBg(this, (int) (seed % Math.max(1, Data.battleBgCount(this))));
         BattleView bv = new BattleView(this, game.id, enemy, win, bg, "🌐 VS " + Data.name(enemy), seed, guest);
@@ -840,7 +854,7 @@ public class MainActivity extends Activity {
         FxView fx = new FxView(this, FxView.EVOLVE, from, to, 0, title);
         openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
         Sfx.fanfare(this);
-        fx.setListener(() -> { game.applyEvolution(); game.lastWasArmor = false; game.save(this); closeOverlay(); refresh(); });
+        fx.setListener(() -> { game.applyEvolution(); game.lastWasArmor = false; game.save(this); closeOverlay(); refresh(); Social.onEvolved(this, from, to, title); });
     }
 
     private void showEggPicker() {
@@ -860,6 +874,8 @@ public class MainActivity extends Activity {
             iv.setBackground(round(CARD, 16));
             iv.setOnClickListener(v -> {
                 Sfx.ok(this);
+                Social.retirePet(this, game);
+                Social.add(this, "eggs", 1);
                 game.newEgg(egg);
                 game.save(this);
                 closeOverlay();
@@ -878,7 +894,7 @@ public class MainActivity extends Activity {
         openOverlay(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
     }
 
-    private void openOverlay(View v, FrameLayout.LayoutParams lp, boolean dim) {
+    void openOverlay(View v, FrameLayout.LayoutParams lp, boolean dim) {
         overlayBusy = true;
         overlay.removeAllViews();
         overlay.setBackgroundColor(dim ? 0xAA000000 : 0x00000000);
@@ -889,7 +905,7 @@ public class MainActivity extends Activity {
         overlay.setOnClickListener(dim ? (x -> closeOverlay()) : null);
     }
 
-    private void closeOverlay() {
+    void closeOverlay() {
         overlay.removeAllViews();
         overlay.setVisibility(View.GONE);
         overlayBusy = false;
@@ -1213,7 +1229,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
         l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)
                 .setTitle("¿Seguro?").setMessage("Perderás a " + Data.name(game.id) + " (si no lo guardas en el Backup).")
-                .setPositiveButton("Sí", (dl, w) -> { game.id = -1; game.save(this); select(0); })
+                .setPositiveButton("Sí", (dl, w) -> { Social.retirePet(this, game); game.id = -1; game.save(this); select(0); })
                 .setNegativeButton("No", null).show()));
     }
 
@@ -1242,24 +1258,24 @@ public class MainActivity extends Activity {
         for (String x : prefs.getString(key, "").split(",")) if (!x.isEmpty()) try { s.add(Integer.parseInt(x)); } catch (Exception ignored) { }
         return s;
     }
-    private Set<Integer> gotSet() { return setFrom("got"); }
-    private Set<Integer> seenSet() { return setFrom("seen"); }
+    Set<Integer> gotSet() { return setFrom("got"); }
+    Set<Integer> seenSet() { return setFrom("seen"); }
     private void addTo(String key, int id) {
         if (id < 0) return;
         Set<Integer> s = setFrom(key);
         if (s.add(id)) { StringBuilder b = new StringBuilder(); for (int x : s) b.append(x).append(','); prefs.edit().putString(key, b.toString()).apply(); }
     }
     private void markGot(int id) { addTo("got", id); }
-    private void markSeen(int id) { addTo("seen", id); }
+    void markSeen(int id) { addTo("seen", id); }
 
     // ================================================================== NAVEGACION
 
     private View buildNav() {
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(CARD);
-        String[] icons = {"home", "map", "book", "gear"};
-        String[] names = {"Inicio", "Mapa", "Guía", "Más"};
-        for (int i = 0; i < 4; i++) {
+        String[] icons = {"home", "map", "book", "gear", "social"};
+        String[] names = {"Inicio", "Mapa", "Guía", "Más", "Social"};
+        for (int i = 0; i < 5; i++) {
             final int idx = i;
             final String ic = icons[i];
             TextView tv = new TextView(this) {
@@ -1291,14 +1307,15 @@ public class MainActivity extends Activity {
         return nav;
     }
 
-    private void select(int i) {
-        View[] pages = {pageHome, pageMap, pageGuide, pageMore};
+    void select(int i) {
+        View[] pages = {pageHome, pageMap, pageGuide, pageMore, pageSocial};
         boolean changed = i != currentTab;
         currentTab = i;
         if (i == 1) buildMapList();
         if (i == 2) buildGuideList();
         if (i == 3) buildMoreList();
-        for (int k = 0; k < 4; k++) {
+        if (i == 4 && changed) Social.refreshPage(this);
+        for (int k = 0; k < 5; k++) {
             if (k == i) {
                 pages[k].setVisibility(View.VISIBLE);
                 if (changed) { pages[k].setAlpha(0f); pages[k].setTranslationY(24 * d); pages[k].animate().alpha(1f).translationY(0).setDuration(240).start(); }
@@ -1310,14 +1327,14 @@ public class MainActivity extends Activity {
 
     // ================================================================== piezas de interfaz
 
-    private LinearLayout column() {
+    LinearLayout column() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding((int) (16 * d), (int) (16 * d), (int) (16 * d), (int) (16 * d));
         return l;
     }
 
-    private TextView title(String s) {
+    TextView title(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
         tv.setTextColor(Color.WHITE);
@@ -1327,7 +1344,7 @@ public class MainActivity extends Activity {
         return tv;
     }
 
-    private TextView section(String s) {
+    TextView section(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
         tv.setTextColor(ACCENT);
@@ -1337,7 +1354,7 @@ public class MainActivity extends Activity {
         return tv;
     }
 
-    private TextView note(String s) {
+    TextView note(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
         tv.setTextColor(TEXT2);
@@ -1346,20 +1363,20 @@ public class MainActivity extends Activity {
         return tv;
     }
 
-    private GradientDrawable round(int color, float r) {
+    GradientDrawable round(int color, float r) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(r * d);
         return g;
     }
 
-    private LinearLayout.LayoutParams wrap() {
+    LinearLayout.LayoutParams wrap() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, (int) (5 * d), 0, (int) (5 * d));
         return lp;
     }
 
-    private TextView button(String s, int color, View.OnClickListener l) {
+    TextView button(String s, int color, View.OnClickListener l) {
         TextView tv = new TextView(this);
         tv.setText(s);
         tv.setTextColor(Color.WHITE);

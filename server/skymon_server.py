@@ -184,6 +184,7 @@ def db_exec(sql, *args, fetch=None):
             cur = db().cursor()
             cur.execute(sql, *args)
             if fetch == "one": return cur.fetchone()
+            if fetch == "all": return cur.fetchall()
             return None
         except Exception:
             db_local.c = None                 # conexion caida: se reintenta una vez
@@ -287,6 +288,12 @@ class H(BaseHTTPRequestHandler):
                 evs = s.pop("inbox", []) if s else []
                 if s: push_save()
             return self.send(200, {"events": evs})
+        if self.path.startswith("/api/social/"):
+            try:
+                return self.social("GET", {})
+            except Exception as e:
+                print("Error social:", repr(e), flush=True)
+                return self.send(503, {"error": "La base de datos no responde"})
         if self.path == "/api/account/data":
             try:
                 return self.account({})
@@ -309,6 +316,12 @@ class H(BaseHTTPRequestHandler):
         b = self.body()
         if self.path.startswith("/api/push/"):
             return self.push_post(b)
+        if self.path.startswith("/api/social/"):
+            try:
+                return self.social("POST", b)
+            except Exception as e:
+                print("Error social:", repr(e), flush=True)
+                return self.send(503, {"error": "La base de datos no responde"})
         if self.path.startswith("/api/account/"):
             try:
                 return self.account(b)
@@ -408,6 +421,127 @@ class H(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "La contraseña nueva tiene que tener al menos 6 caracteres"})
             salt = secrets.token_bytes(16)
             db_exec("UPDATE dbo.SkyMonUsers SET PassHash = ?, Salt = ? WHERE Name = ?", hash_pass(new, salt), salt, name)
+            return self.send(200, {"ok": True})
+        return self.send(404, {"error": "no"})
+
+    # ------------------------------------------------------------ social: perfil, ranking, amigos, grupos, chat y mundillo
+    def social(self, method, b):
+        if pyodbc is None or not os.path.exists(os.path.join(DATA, "db.conf")):
+            return self.send(503, {"error": "Las cuentas aún no están configuradas en el servidor"})
+        me = check_token((self.headers.get("Authorization") or "").replace("Bearer ", "").strip())
+        if not me:
+            return self.send(401, {"error": "Vuelve a iniciar sesión"})
+        u = urllib.parse.urlparse(self.path)
+        path, q = u.path, urllib.parse.parse_qs(u.query)
+        iso = lambda d: d.isoformat() if d else None
+
+        def prof(row):
+            return {"name": row[0], "level": row[1], "title": row[2], "points": row[3], "wins": row[4], "digi": row[5], "digiLevel": row[6]}
+
+        def member(gid):
+            return db_exec("SELECT 1 FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, me, fetch="one") is not None
+
+        if path == "/api/social/profile" and method == "POST":
+            ach = json.dumps(b.get("achievements") or [])[:4000]
+            vals = (int(b.get("level", 0)), str(b.get("title") or "")[:40], ach, int(b.get("points", 0)), int(b.get("wins", 0)),
+                    int(b.get("coins", 0)), b.get("digi"), b.get("digiLevel"))
+            if db_exec("SELECT 1 FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one"):
+                db_exec("UPDATE dbo.SkyMonProfile SET AccountLevel=?, Title=?, Achievements=?, ArcadePoints=?, ArcadeWins=?, Coins=?, DigiId=?, DigiLevel=?, Updated=SYSUTCDATETIME() WHERE Name=?", *vals, me)
+            else:
+                db_exec("INSERT INTO dbo.SkyMonProfile (Name, AccountLevel, Title, Achievements, ArcadePoints, ArcadeWins, Coins, DigiId, DigiLevel, Updated) VALUES (?,?,?,?,?,?,?,?,?,SYSUTCDATETIME())", me, *vals)
+            return self.send(200, {"ok": True})
+        if path == "/api/social/top":
+            rows = db_exec("SELECT TOP 50 Name, AccountLevel, Title, ArcadePoints, ArcadeWins, DigiId, DigiLevel FROM dbo.SkyMonProfile ORDER BY ArcadePoints DESC, AccountLevel DESC", fetch="all")
+            pos = db_exec("SELECT COUNT(*) + 1 FROM dbo.SkyMonProfile WHERE ArcadePoints > (SELECT ISNULL(MAX(ArcadePoints), 0) FROM dbo.SkyMonProfile WHERE Name = ?)", me, fetch="one")
+            return self.send(200, {"top": [prof(r) for r in rows], "me": pos[0] if pos else None})
+        if path == "/api/social/user":
+            name = q.get("name", [""])[0]
+            r = db_exec("SELECT Name, AccountLevel, Title, ArcadePoints, ArcadeWins, DigiId, DigiLevel, Achievements FROM dbo.SkyMonProfile WHERE Name = ?", name, fetch="one")
+            if not r: return self.send(404, {"error": "Ese jugador no existe o aún no ha jugado"})
+            p = prof(r); p["achievements"] = json.loads(r[7] or "[]")
+            return self.send(200, p)
+        # ---- amigos
+        if path == "/api/social/friends":
+            rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, p.DigiId, p.DigiLevel
+                              FROM dbo.SkyMonFriends f LEFT JOIN dbo.SkyMonProfile p ON p.Name = CASE WHEN f.A = ? THEN f.B ELSE f.A END
+                              WHERE f.A = ? OR f.B = ?""", me, me, me, fetch="all")
+            out = {"friends": [], "incoming": [], "outgoing": []}
+            for a, bb, acc, lvl, title, pts, digi, dl in rows:
+                other = bb if a.lower() == me.lower() else a
+                item = {"name": other, "level": lvl or 0, "title": title, "points": pts or 0, "digi": digi, "digiLevel": dl}
+                out["friends" if acc else ("outgoing" if a.lower() == me.lower() else "incoming")].append(item)
+            return self.send(200, out)
+        if path == "/api/social/friend/add" and method == "POST":
+            name = str(b.get("name", "")).strip()
+            row = db_exec("SELECT Name FROM dbo.SkyMonUsers WHERE Name = ?", name, fetch="one")
+            if not row: return self.send(404, {"error": "No hay nadie con ese nombre"})
+            name = row[0]
+            if name.lower() == me.lower(): return self.send(400, {"error": "No puedes añadirte a ti mismo"})
+            rev = db_exec("SELECT Accepted FROM dbo.SkyMonFriends WHERE A = ? AND B = ?", name, me, fetch="one")
+            if rev:                                                   # el ya te lo habia pedido: amigos directamente
+                db_exec("UPDATE dbo.SkyMonFriends SET Accepted = 1 WHERE A = ? AND B = ?", name, me)
+                return self.send(200, {"ok": True, "accepted": True})
+            if db_exec("SELECT 1 FROM dbo.SkyMonFriends WHERE A = ? AND B = ?", me, name, fetch="one"):
+                return self.send(409, {"error": "Ya se lo has pedido"})
+            db_exec("INSERT INTO dbo.SkyMonFriends (A, B, Accepted, Created) VALUES (?, ?, 0, SYSUTCDATETIME())", me, name)
+            return self.send(200, {"ok": True, "accepted": False})
+        if path == "/api/social/friend/answer" and method == "POST":
+            name = str(b.get("name", ""))
+            if b.get("accept"):
+                db_exec("UPDATE dbo.SkyMonFriends SET Accepted = 1 WHERE A = ? AND B = ?", name, me)
+            else:
+                db_exec("DELETE FROM dbo.SkyMonFriends WHERE (A = ? AND B = ?) OR (A = ? AND B = ?)", name, me, me, name)
+            return self.send(200, {"ok": True})
+        # ---- grupos
+        if path == "/api/social/groups":
+            rows = db_exec("""SELECT g.Id, g.Name, g.Owner, (SELECT COUNT(*) FROM dbo.SkyMonGroupMembers m2 WHERE m2.GroupId = g.Id)
+                              FROM dbo.SkyMonGroups g JOIN dbo.SkyMonGroupMembers m ON m.GroupId = g.Id WHERE m.Name = ?""", me, fetch="all")
+            return self.send(200, {"groups": [{"id": r[0], "name": r[1], "owner": r[2], "members": r[3]} for r in rows]})
+        if path == "/api/social/group/create" and method == "POST":
+            name = str(b.get("name", "")).strip()[:24]
+            if len(name) < 3: return self.send(400, {"error": "El nombre del grupo necesita al menos 3 letras"})
+            coins = db_exec("SELECT Coins FROM dbo.SkyMonProfile WHERE Name = ?", me, fetch="one")
+            if not coins or coins[0] < 200: return self.send(402, {"error": "Necesitas 200 monedas"})
+            if db_exec("SELECT 1 FROM dbo.SkyMonGroups WHERE Name = ?", name, fetch="one"): return self.send(409, {"error": "Ya hay un grupo con ese nombre"})
+            db_exec("INSERT INTO dbo.SkyMonGroups (Name, Owner, Created) VALUES (?, ?, SYSUTCDATETIME())", name, me)
+            gid = db_exec("SELECT Id FROM dbo.SkyMonGroups WHERE Name = ?", name, fetch="one")[0]
+            db_exec("INSERT INTO dbo.SkyMonGroupMembers (GroupId, Name) VALUES (?, ?)", gid, me)
+            db_exec("UPDATE dbo.SkyMonProfile SET Coins = Coins - 200 WHERE Name = ?", me)
+            return self.send(200, {"ok": True, "id": gid})
+        if path == "/api/social/group/add" and method == "POST":
+            gid, name = int(b.get("group", 0)), str(b.get("name", ""))
+            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            fr = db_exec("SELECT 1 FROM dbo.SkyMonFriends WHERE Accepted = 1 AND ((A = ? AND B = ?) OR (A = ? AND B = ?))", me, name, name, me, fetch="one")
+            if not fr: return self.send(400, {"error": "Solo puedes meter a tus amigos"})
+            if not db_exec("SELECT 1 FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, name, fetch="one"):
+                db_exec("INSERT INTO dbo.SkyMonGroupMembers (GroupId, Name) VALUES (?, ?)", gid, name)
+                db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Body, Created) VALUES (?, ?, 0, ?, SYSUTCDATETIME())", gid, me, "ha añadido a " + name + " al grupo")
+            return self.send(200, {"ok": True})
+        if path == "/api/social/group/leave" and method == "POST":
+            gid = int(b.get("group", 0))
+            db_exec("DELETE FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, me)
+            left = db_exec("SELECT COUNT(*) FROM dbo.SkyMonGroupMembers WHERE GroupId = ?", gid, fetch="one")[0]
+            if not left:
+                db_exec("DELETE FROM dbo.SkyMonMessages WHERE GroupId = ?", gid)
+                db_exec("DELETE FROM dbo.SkyMonGroups WHERE Id = ?", gid)
+            return self.send(200, {"ok": True})
+        if path == "/api/social/group":
+            gid, since = int(q.get("id", ["0"])[0]), int(q.get("since", ["0"])[0])
+            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            g = db_exec("SELECT Name, Owner FROM dbo.SkyMonGroups WHERE Id = ?", gid, fetch="one")
+            mem = db_exec("""SELECT m.Name, p.AccountLevel, p.Title, p.ArcadePoints, p.ArcadeWins, p.DigiId, p.DigiLevel
+                             FROM dbo.SkyMonGroupMembers m LEFT JOIN dbo.SkyMonProfile p ON p.Name = m.Name WHERE m.GroupId = ?""", gid, fetch="all")
+            msgs = db_exec("""SELECT TOP 80 Id, Sender, Kind, Target, Body, Created FROM dbo.SkyMonMessages
+                              WHERE GroupId = ? AND Id > ? ORDER BY Id DESC""", gid, since, fetch="all")
+            return self.send(200, {"name": g[0], "owner": g[1], "members": [prof(r) for r in mem],
+                                   "messages": [{"id": r[0], "from": r[1], "kind": r[2], "to": r[3], "body": r[4], "at": iso(r[5])} for r in reversed(msgs)]})
+        if path == "/api/social/group/send" and method == "POST":
+            gid, kind = int(b.get("group", 0)), int(b.get("kind", 0))
+            body = str(b.get("body", "")).strip()[:300]
+            if not member(gid): return self.send(403, {"error": "No estás en ese grupo"})
+            if kind not in (0, 1, 2) or not body: return self.send(400, {"error": "Mensaje vacío"})
+            db_exec("INSERT INTO dbo.SkyMonMessages (GroupId, Sender, Kind, Target, Body, Created) VALUES (?, ?, ?, ?, ?, SYSUTCDATETIME())",
+                    gid, me, kind, (str(b.get("to")) if b.get("to") else None), body)
             return self.send(200, {"ok": True})
         return self.send(404, {"error": "no"})
 

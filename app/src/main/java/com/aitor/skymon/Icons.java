@@ -167,6 +167,19 @@ final class Icons {
                 c.drawPath(pl, ln);
                 break;
             }
+            case "social": {
+                // dos personas
+                for (int k = 0; k < 2; k++) {
+                    float ox = x + (k == 0 ? -s * 0.17f : s * 0.17f), oy = y + (k == 0 ? 0 : -s * 0.04f);
+                    p.reset();
+                    p.addCircle(ox, oy - s * 0.18f, s * 0.13f, Path.Direction.CW);
+                    shape(c, p, s, oy - s * 0.31f, oy - s * 0.05f, k == 0 ? 0xFF8FD3FF : 0xFFFFB38F, k == 0 ? 0xFF2D7FD0 : 0xFFD0602D);
+                    p.reset();
+                    p.addRoundRect(new RectF(ox - s * 0.2f, oy, ox + s * 0.2f, oy + s * 0.32f), s * 0.16f, s * 0.16f, Path.Direction.CW);
+                    shape(c, p, s, oy, oy + s * 0.32f, k == 0 ? 0xFF8FD3FF : 0xFFFFB38F, k == 0 ? 0xFF2D7FD0 : 0xFFD0602D);
+                }
+                break;
+            }
             case "bell": {
                 p.moveTo(x - s * 0.3f, y + s * 0.2f);
                 p.cubicTo(x - s * 0.24f, y + s * 0.05f, x - s * 0.3f, y - s * 0.34f, x, y - s * 0.34f);

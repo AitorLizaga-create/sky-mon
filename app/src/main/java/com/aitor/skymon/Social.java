@@ -1,0 +1,888 @@
+package com.aitor.skymon;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Parte social de Sky-Mon: nivel de cuenta, titulos, logros, modo Arcade con rangos, monedas,
+ * ranking mundial, amigos y grupos (chat, retos y el "mundillo" donde se juntan los Digimon del grupo).
+ */
+final class Social {
+    static final int BG = 0xFF101828, CARD = 0xFF1E2A44, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9, GOLD = 0xFFFFE066;
+    private static final Random rnd = new Random();
+
+    // =============================================================== datos locales (van en la copia de la cuenta)
+    static JSONObject st(Context c) {
+        try { return new JSONObject(Game.prefs(c).getString("social", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    static void save(Context c, JSONObject o) {
+        Game.prefs(c).edit().putString("social", o.toString()).putLong("localAt", System.currentTimeMillis()).apply();
+        Cloud.soon(c);
+    }
+
+    static int get(Context c, String k) { return st(c).optInt(k, 0); }
+
+    static void add(Context c, String k, int n) {
+        JSONObject o = st(c);
+        try { o.put(k, o.optInt(k, 0) + n); } catch (Exception ignored) { }
+        save(c, o);
+    }
+
+    static void max(Context c, String k, int v) {
+        JSONObject o = st(c);
+        if (o.optInt(k, 0) >= v) return;
+        try { o.put(k, v); } catch (Exception ignored) { }
+        save(c, o);
+    }
+
+    // =============================================================== nivel de cuenta
+    /** Suma de los niveles de todos tus Digimon: los que ya tuviste, el actual y los del Backup. */
+    static int accountLevel(Context c, Game g) {
+        int n = get(c, "lvlPast") + (g.hasPet() ? g.level : 0);
+        for (String k : new String[]{"bk0", "bk1"}) {
+            String raw = Game.prefs(c).getString(k, null);
+            if (raw != null) try { n += new JSONObject(raw).optInt("level", 0); } catch (Exception ignored) { }
+        }
+        return n;
+    }
+
+    /** Llamar antes de cambiar de Digimon (huevo nuevo / empezar de nuevo): su nivel queda sumado para siempre. */
+    static void retirePet(Context c, Game g) { if (g.hasPet()) add(c, "lvlPast", g.level); }
+
+    // =============================================================== monedas y rangos
+    static int coins(Context c) { return get(c, "coins"); }
+
+    /** Monedas de un combate: 5 si pierdes; si ganas de 10 a 20 segun lo fuerte que era el rival. */
+    static int battleCoins(Context c, Game g, int enemy, boolean win) {
+        int n;
+        if (!win) n = 5;
+        else {
+            Data.Digi e = Data.digi(enemy);
+            int diff = (e != null ? e.stage : 0) - g.stage();
+            n = Math.max(10, Math.min(20, 12 + diff * 4 + rnd.nextInt(4)));
+        }
+        add(c, "coins", n);
+        return n;
+    }
+
+    static final int[] RANK_AT = {0, 100, 250, 500, 800, 1200, 1700, 2300, 3000, 4000, 5200, 6500, 8000};
+    static final String[] RANK = {"Tálaco 1", "Tálaco 2", "Tálaco 3", "Bronce 1", "Bronce 2", "Bronce 3", "Plata 1", "Plata 2", "Plata 3",
+            "Oro 1", "Oro 2", "Oro 3", "Digi Top"};
+    static final int[] RANK_COLOR = {0xFF9C8B7A, 0xFF9C8B7A, 0xFF9C8B7A, 0xFFCD7F32, 0xFFCD7F32, 0xFFCD7F32, 0xFFC9D3DE, 0xFFC9D3DE, 0xFFC9D3DE,
+            0xFFFFC93C, 0xFFFFC93C, 0xFFFFC93C, 0xFF7FE3B0};
+
+    static int rankIndex(int points) { int r = 0; for (int i = 0; i < RANK_AT.length; i++) if (points >= RANK_AT[i]) r = i; return r; }
+    static String rankName(int points) { return RANK[rankIndex(points)]; }
+
+    // =============================================================== logros y titulos
+    // id, nombre, como se consigue, titulo que desbloquea
+    static final String[][] ACH = {
+            {"egg", "Primer huevo", "Haz nacer tu primer Digimon", "Novato digital"},
+            {"evo", "¡Digievolución!", "Digievoluciona por primera vez", "Domador"},
+            {"adult", "Adulto", "Llega a Adulto", "Entrenador"},
+            {"perfect", "Perfecto", "Llega a Perfecto", "Entrenador de élite"},
+            {"ultimate", "Definitivo", "Llega a Definitivo", "Leyenda en ciernes"},
+            {"super", "Super Definitivo", "Llega a Super Definitivo", "Señor digital"},
+            {"warp", "Warp", "Haz una Warp Digievolución", "Saltador del tiempo"},
+            {"jogress", "Jogress", "Haz un Jogress con un amigo", "Corazones unidos"},
+            {"armor", "Armor", "Haz una Armor Digievolución", "Portador del Digimental"},
+            {"win10", "Peleón", "Gana 10 combates", "Peleón"},
+            {"win100", "Imparable", "Gana 100 combates", "Imparable"},
+            {"perfect10", "Perfeccionista", "Saca 10 entrenamientos PERFECTOS", "Perfeccionista"},
+            {"arc10", "Escalador", "Llega al rival 10 del Arcade", "Escalador"},
+            {"arc30", "Campeón Arcade", "Completa los 30 rivales del Arcade", "Campeón Arcade"},
+            {"gold", "Oro", "Llega a rango Oro", "Gladiador dorado"},
+            {"top", "Digi Top", "Llega a Digi Top", "Digi Top"},
+            {"lib25", "Coleccionista", "Consigue 25 Digimon en la Library", "Coleccionista"},
+            {"lib100", "Enciclopedia", "Consigue 100 Digimon en la Library", "Enciclopedia digital"},
+            {"zone5", "Explorador", "Supera 5 zonas del mapa", "Explorador"},
+            {"zoneAll", "Conquistador", "Supera todas las zonas", "Conquistador"},
+            {"friends5", "Sociable", "Ten 5 amigos", "Sociable"},
+            {"group", "Líder", "Crea un grupo", "Líder de grupo"},
+            {"lvl50", "Veterano", "Nivel de cuenta 50", "Veterano"},
+            {"lvl200", "Maestro", "Nivel de cuenta 200", "Maestro Digimon"},
+    };
+
+    static boolean unlocked(Context c, Game g, String id, JSONObject s, int libGot) {
+        int maxStage = s.optInt("maxStage", 0), pts = s.optInt("arcPoints", 0);
+        switch (id) {
+            case "egg": return s.optInt("eggs", 0) > 0 || g.hasPet();
+            case "evo": return s.optInt("evos", 0) > 0;
+            case "adult": return maxStage >= 3;
+            case "perfect": return maxStage >= 4;
+            case "ultimate": return maxStage >= 5;
+            case "super": return maxStage >= 6;
+            case "warp": return s.optInt("warps", 0) > 0;
+            case "jogress": return s.optInt("jogress", 0) > 0;
+            case "armor": return s.optInt("armors", 0) > 0;
+            case "win10": return s.optInt("wins", 0) >= 10;
+            case "win100": return s.optInt("wins", 0) >= 100;
+            case "perfect10": return s.optInt("perfects", 0) >= 10;
+            case "arc10": return s.optInt("arcBest", 0) >= 10;
+            case "arc30": return s.optInt("arcClears", 0) > 0;
+            case "gold": return pts >= RANK_AT[9];
+            case "top": return pts >= RANK_AT[12];
+            case "lib25": return libGot >= 25;
+            case "lib100": return libGot >= 100;
+            case "zone5": return g.areaUnlocked >= 5;
+            case "zoneAll": return g.areaUnlocked >= Data.areas.size() - 1 && s.optInt("lastBoss", 0) > 0;
+            case "friends5": return s.optInt("friends", 0) >= 5;
+            case "group": return s.optInt("groups", 0) > 0;
+            case "lvl50": return accountLevel(c, g) >= 50;
+            case "lvl200": return accountLevel(c, g) >= 200;
+        }
+        return false;
+    }
+
+    static int libGot(Context c) {
+        int n = 0;
+        for (String x : Game.prefs(c).getString("got", "").split(",")) if (!x.isEmpty()) n++;
+        return n;
+    }
+
+    static List<String> unlockedIds(Context c, Game g) {
+        JSONObject s = st(c);
+        int lib = libGot(c);
+        List<String> out = new ArrayList<>();
+        for (String[] a : ACH) if (unlocked(c, g, a[0], s, lib)) out.add(a[0]);
+        return out;
+    }
+
+    /** Mira si hay logros nuevos y los anuncia. */
+    static void checkAchievements(MainActivity a) {
+        JSONObject s = st(a);
+        JSONArray seen = s.optJSONArray("achSeen");
+        List<String> old = new ArrayList<>();
+        if (seen != null) for (int i = 0; i < seen.length(); i++) old.add(seen.optString(i));
+        List<String> now = unlockedIds(a, a.game);
+        for (String id : now)
+            if (!old.contains(id))
+                for (String[] x : ACH) if (x[0].equals(id)) a.say("🏆 Logro: " + x[1] + " (título «" + x[3] + "»)", true);
+        if (now.size() != old.size()) {
+            try { s.put("achSeen", new JSONArray(now)); } catch (Exception ignored) { }
+            save(a, s);
+        }
+        profileSoon(a);
+    }
+
+    // eventos que cuentan para los logros
+    static void onEvolved(MainActivity a, int from, int to, String title) {
+        JSONObject s = st(a);
+        try {
+            s.put("evos", s.optInt("evos", 0) + 1);
+            if (title.contains("Warp")) s.put("warps", s.optInt("warps", 0) + 1);
+            if (title.contains("Jogress")) s.put("jogress", s.optInt("jogress", 0) + 1);
+            if (title.contains("Armor")) s.put("armors", s.optInt("armors", 0) + 1);
+            Data.Digi d = Data.digi(to);
+            if (d != null) s.put("maxStage", Math.max(s.optInt("maxStage", 0), d.stage));
+        } catch (Exception ignored) { }
+        save(a, s);
+        checkAchievements(a);
+    }
+
+    static void onBattle(MainActivity a, boolean win) { if (win) add(a, "wins", 1); checkAchievements(a); }
+
+    // =============================================================== perfil en el servidor (ranking y mundillo)
+    private static Runnable pendingProfile;
+
+    static void profileSoon(MainActivity a) {
+        if (!Cloud.on(a)) return;
+        if (pendingProfile != null) a.handler.removeCallbacks(pendingProfile);
+        pendingProfile = () -> sendProfile(a);
+        a.handler.postDelayed(pendingProfile, 3000);
+    }
+
+    static void sendProfile(MainActivity a) {
+        try {
+            JSONObject s = st(a);
+            JSONObject b = new JSONObject()
+                    .put("level", accountLevel(a, a.game)).put("title", s.optString("title", ""))
+                    .put("achievements", new JSONArray(unlockedIds(a, a.game)))
+                    .put("points", s.optInt("arcPoints", 0)).put("wins", s.optInt("arcWins", 0)).put("coins", s.optInt("coins", 0))
+                    .put("digi", a.game.hasPet() && a.game.dead == 0 ? a.game.id : JSONObject.NULL).put("digiLevel", a.game.level);
+            call(a, "POST", "/api/social/profile", b, (ok, err) -> { });
+        } catch (Exception ignored) { }
+    }
+
+    static void call(MainActivity a, String method, String path, JSONObject body, Online.Done done) {
+        Online.call(a.server(), method, path, body, Cloud.token(a), done);
+    }
+
+    // =============================================================== la pestana Social
+    static LinearLayout page;
+
+    static View buildPage(MainActivity a) {
+        ScrollView sv = new ScrollView(a);
+        page = a.column();
+        sv.addView(page);
+        return sv;
+    }
+
+    static void refreshPage(MainActivity a) {
+        LinearLayout l = page;
+        l.removeAllViews();
+        float d = a.d;
+        JSONObject s = st(a);
+        int pts = s.optInt("arcPoints", 0), ri = rankIndex(pts);
+        l.addView(a.title("Social"));
+        // ---- tarjeta de perfil
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+        GradientDrawable bg = a.round(0xFF16233D, 20);
+        bg.setStroke((int) (2 * d), RANK_COLOR[ri]);
+        card.setBackground(bg);
+        TextView nm = new TextView(a);
+        nm.setText(Cloud.name(a));
+        nm.setTextColor(Color.WHITE); nm.setTextSize(24); nm.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(nm);
+        String title = s.optString("title", "");
+        TextView tt = new TextView(a);
+        tt.setText(title.isEmpty() ? "Sin título (elige uno abajo)" : "«" + title + "»");
+        tt.setTextColor(title.isEmpty() ? TEXT2 : GOLD); tt.setTextSize(14); tt.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        card.addView(tt);
+        TextView info = new TextView(a);
+        int next = ri + 1 < RANK_AT.length ? RANK_AT[ri + 1] : -1;
+        info.setText("⭐ Nivel de cuenta " + accountLevel(a, a.game)
+                + "\n🏅 " + RANK[ri] + "  ·  " + pts + " puntos" + (next > 0 ? " (siguiente a " + next + ")" : "")
+                + "\n⚔ Combates Arcade ganados " + s.optInt("arcWins", 0) + "  ·  mejor racha " + s.optInt("arcBest", 0) + "/30"
+                + "\n🪙 " + s.optInt("coins", 0) + " monedas  ·  🏆 " + unlockedIds(a, a.game).size() + "/" + ACH.length + " logros");
+        info.setTextColor(0xFFE4ECFF); info.setTextSize(14); info.setLineSpacing(4 * d, 1f);
+        info.setPadding(0, (int) (8 * d), 0, 0);
+        card.addView(info);
+        card.setLayoutParams(a.wrap());
+        l.addView(card);
+        l.addView(a.button("🕹 Modo Arcade", 0xFFB5751B, v -> showArcade(a)));
+        LinearLayout row = new LinearLayout(a);
+        row.addView(a.button("🏷 Título", 0xFF3B4A6B, v -> chooseTitle(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏆 Logros", 0xFF3B4A6B, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🌍 Top", 0xFF3B4A6B, v -> showTop(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        l.addView(row);
+        // ---- amigos y grupos (se cargan del servidor)
+        l.addView(a.section("Amigos"));
+        LinearLayout friends = new LinearLayout(a);
+        friends.setOrientation(LinearLayout.VERTICAL);
+        l.addView(friends);
+        l.addView(a.button("➕ Añadir amigo por nombre", 0xFF2E8A5B, v -> addFriend(a)));
+        l.addView(a.section("Grupos"));
+        LinearLayout groups = new LinearLayout(a);
+        groups.setOrientation(LinearLayout.VERTICAL);
+        l.addView(groups);
+        l.addView(a.button("👥 Crear grupo (200 🪙)", 0xFF2E5B8A, v -> createGroup(a)));
+        l.addView(a.note("Monedas: cada combate da de 10 a 20 si ganas (más contra rivales más fuertes) y 5 si pierdes."));
+        loadFriends(a, friends);
+        loadGroups(a, groups);
+        sendProfile(a);
+    }
+
+    static View personRow(MainActivity a, JSONObject p, String extra) {
+        float d = a.d;
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+        r.setBackground(a.round(CARD, 14));
+        ImageView iv = new ImageView(a);
+        int digi = p.isNull("digi") ? -1 : p.optInt("digi", -1);
+        Bitmap b = digi >= 0 ? Data.sprite(a, digi) : null;
+        if (b != null) iv.setImageDrawable(Data.crisp(a, b));
+        r.addView(iv, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
+        TextView t = new TextView(a);
+        String title = p.optString("title", "");
+        t.setText(p.optString("name") + (title.isEmpty() || "null".equals(title) ? "" : "  «" + title + "»")
+                + "\n⭐ " + p.optInt("level", 0) + "  ·  🏅 " + rankName(p.optInt("points", 0)) + (extra != null ? "  " + extra : ""));
+        t.setTextColor(Color.WHITE); t.setTextSize(14);
+        t.setPadding((int) (12 * d), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.setLayoutParams(a.wrap());
+        return r;
+    }
+
+    static void loadFriends(MainActivity a, LinearLayout box) {
+        box.addView(a.note("Cargando…"));
+        call(a, "GET", "/api/social/friends", null, (ok, err) -> {
+            box.removeAllViews();
+            if (err != null) { box.addView(a.note(err)); return; }
+            JSONArray in = ok.optJSONArray("incoming"), fr = ok.optJSONArray("friends"), out = ok.optJSONArray("outgoing");
+            for (int i = 0; in != null && i < in.length(); i++) {
+                JSONObject p = in.optJSONObject(i);
+                View row = personRow(a, p, "· quiere ser tu amigo");
+                row.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle(p.optString("name") + " quiere ser tu amigo")
+                        .setPositiveButton("Aceptar", (dl, w) -> answer(a, p.optString("name"), true))
+                        .setNegativeButton("Rechazar", (dl, w) -> answer(a, p.optString("name"), false)).show());
+                ((GradientDrawable) row.getBackground()).setStroke((int) (2 * a.d), GOLD);
+                box.addView(row);
+            }
+            int n = fr != null ? fr.length() : 0;
+            for (int i = 0; i < n; i++) {
+                JSONObject p = fr.optJSONObject(i);
+                View row = personRow(a, p, null);
+                row.setOnClickListener(v -> showUser(a, p.optString("name")));
+                box.addView(row);
+            }
+            for (int i = 0; out != null && i < out.length(); i++) box.addView(a.note("⏳ Esperando a que " + out.optJSONObject(i).optString("name") + " acepte"));
+            if (n == 0 && (in == null || in.length() == 0)) box.addView(a.note("Aún no tienes amigos. Añádelos por su nombre de cuenta."));
+            max(a, "friends", n);
+            checkAchievements(a);
+        });
+    }
+
+    static void answer(MainActivity a, String name, boolean yes) {
+        try {
+            call(a, "POST", "/api/social/friend/answer", new JSONObject().put("name", name).put("accept", yes), (ok, err) -> refreshPage(a));
+        } catch (Exception ignored) { }
+    }
+
+    static void addFriend(MainActivity a) {
+        EditText in = new EditText(a);
+        in.setHint("Nombre de su cuenta");
+        in.setSingleLine();
+        new AlertDialog.Builder(a).setTitle("Añadir amigo").setView(in)
+                .setPositiveButton("Enviar solicitud", (dl, w) -> {
+                    try {
+                        call(a, "POST", "/api/social/friend/add", new JSONObject().put("name", in.getText().toString().trim()), (ok, err) -> {
+                            a.select(4);
+                            toast(a, err != null ? err : ok.optBoolean("accepted") ? "¡Ya sois amigos!" : "Solicitud enviada", err == null);
+                            if (err == null) refreshPage(a);
+                        });
+                    } catch (Exception ignored) { }
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    static void toast(MainActivity a, String msg, boolean good) {
+        if (good) Sfx.ok(a); else Sfx.error(a);
+        android.widget.Toast.makeText(a, msg, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    static void showUser(MainActivity a, String name) {
+        call(a, "GET", "/api/social/user?name=" + android.net.Uri.encode(name), null, (ok, err) -> {
+            if (err != null) { toast(a, err, false); return; }
+            JSONArray ach = ok.optJSONArray("achievements");
+            StringBuilder b = new StringBuilder();
+            String title = ok.optString("title", "");
+            if (!title.isEmpty() && !"null".equals(title)) b.append("«").append(title).append("»\n\n");
+            b.append("⭐ Nivel de cuenta ").append(ok.optInt("level")).append("\n🏅 ").append(rankName(ok.optInt("points")))
+                    .append(" (").append(ok.optInt("points")).append(" puntos)\n⚔ Combates Arcade ganados ").append(ok.optInt("wins"));
+            if (!ok.isNull("digi")) b.append("\n🐾 ").append(Data.name(ok.optInt("digi"))).append(" Nv ").append(ok.optInt("digiLevel"));
+            b.append("\n🏆 ").append(ach != null ? ach.length() : 0).append("/").append(ACH.length).append(" logros");
+            new AlertDialog.Builder(a).setTitle(name).setMessage(b.toString()).setPositiveButton("Cerrar", null).show();
+        });
+    }
+
+    static void chooseTitle(MainActivity a) {
+        List<String> ids = unlockedIds(a, a.game);
+        List<String> titles = new ArrayList<>();
+        titles.add("(sin título)");
+        for (String[] x : ACH) if (ids.contains(x[0])) titles.add(x[3]);
+        new AlertDialog.Builder(a).setTitle("Elige tu título").setItems(titles.toArray(new String[0]), (dl, w) -> {
+            JSONObject s = st(a);
+            try { s.put("title", w == 0 ? "" : titles.get(w)); } catch (Exception ignored) { }
+            save(a, s);
+            sendProfile(a);
+            refreshPage(a);
+        }).show();
+    }
+
+    static void showAchievements(MainActivity a) {
+        JSONObject s = st(a);
+        int lib = libGot(a);
+        StringBuilder b = new StringBuilder();
+        for (String[] x : ACH) {
+            boolean on = unlocked(a, a.game, x[0], s, lib);
+            b.append(on ? "🏆 " : "🔒 ").append(x[1]).append("\n     ").append(x[2]).append(on ? "\n     Título: «" + x[3] + "»" : "").append("\n\n");
+        }
+        new AlertDialog.Builder(a).setTitle("Logros").setMessage(b.toString().trim()).setPositiveButton("Cerrar", null).show();
+    }
+
+    static void showTop(MainActivity a) {
+        call(a, "GET", "/api/social/top", null, (ok, err) -> {
+            if (err != null) { toast(a, err, false); return; }
+            ScrollView sv = new ScrollView(a);
+            LinearLayout l = a.column();
+            l.setBackground(a.round(BG, 26));
+            l.addView(a.title("🌍 Top mundial"));
+            if (!ok.isNull("me")) l.addView(a.note("Tu puesto: " + ok.optInt("me")));
+            JSONArray top = ok.optJSONArray("top");
+            for (int i = 0; top != null && i < top.length(); i++) {
+                JSONObject p = top.optJSONObject(i);
+                String medal = i == 0 ? "🥇" : i == 1 ? "🥈" : i == 2 ? "🥉" : "#" + (i + 1);
+                View row = personRow(a, p, "· " + p.optInt("points") + " pts");
+                ((TextView) ((LinearLayout) row).getChildAt(1)).setText(medal + " " + ((TextView) ((LinearLayout) row).getChildAt(1)).getText());
+                if (p.optString("name").equalsIgnoreCase(Cloud.name(a))) ((GradientDrawable) row.getBackground()).setStroke((int) (2 * a.d), ACCENT);
+                row.setOnClickListener(v -> showUser(a, p.optString("name")));
+                l.addView(row);
+            }
+            l.addView(a.button("Cerrar", 0xFF3B4A6B, v -> a.closeOverlay()));
+            sv.addView(l);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            lp.setMargins((int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d));
+            a.openOverlay(sv, lp, true);
+        });
+    }
+
+    // =============================================================== modo Arcade
+    /** Escalera de 30 rivales al azar, de menos a mas fuertes. Si pierdes, vuelves a empezar con otros 30. */
+    static void newLadder(Context c) {
+        List<Integer> ids = new ArrayList<>();
+        for (Data.Digi g : Data.digis) if (g.stage >= 1) ids.add(g.id);
+        java.util.Collections.shuffle(ids);
+        List<int[]> lad = new ArrayList<>();
+        for (int i = 0; i < 30 && i < ids.size(); i++) lad.add(new int[]{ids.get(i), 0});
+        // nivel de cada rival segun su puesto y orden por poder
+        for (int[] r : lad) r[1] = 1;
+        lad.sort((x, y) -> Game.power(x[0], 1) - Game.power(y[0], 1));
+        for (int i = 0; i < lad.size(); i++) { int cap = Game.levelCap(lad.get(i)[0]); lad.get(i)[1] = Math.max(1, Math.round((cap - 1) * i / 29f) + 1); }
+        JSONObject s = st(c);
+        try {
+            JSONArray a = new JSONArray();
+            for (int[] r : lad) a.put(new JSONArray().put(r[0]).put(r[1]));
+            s.put("arcLadder", a);
+            s.put("arcStep", 0);
+        } catch (Exception ignored) { }
+        save(c, s);
+    }
+
+    static void showArcade(MainActivity a) {
+        Game g = a.game;
+        if (!g.hasPet() || g.dead != 0) { a.say("Primero elige un huevo", false); return; }
+        if (g.stage() == 0) { a.say("Es muy pequeño para el Arcade", false); return; }
+        JSONObject s = st(a);
+        if (s.optJSONArray("arcLadder") == null) { newLadder(a); s = st(a); }
+        JSONArray lad = s.optJSONArray("arcLadder");
+        int step = s.optInt("arcStep", 0);
+        JSONArray cur = lad.optJSONArray(Math.min(step, lad.length() - 1));
+        int enemy = cur.optInt(0), level = cur.optInt(1);
+        ScrollView sv = new ScrollView(a);
+        LinearLayout l = a.column();
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setBackground(a.round(CARD, 26));
+        l.addView(a.title("🕹 Arcade"));
+        TextView prog = a.note("Rival " + (step + 1) + " de 30  ·  " + rankName(s.optInt("arcPoints", 0)) + " (" + s.optInt("arcPoints", 0) + " pts)\nSi pierdes, vuelves a empezar con otros 30 rivales.");
+        prog.setGravity(Gravity.CENTER);
+        l.addView(prog);
+        // barra de progreso de 30 casillas
+        View bar = new View(a) {
+            @Override protected void onDraw(Canvas c) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                float w = getWidth() / 30f;
+                for (int i = 0; i < 30; i++) {
+                    p.setColor(i < step ? ACCENT : i == step ? GOLD : 0xFF2A3550);
+                    c.drawRoundRect(new RectF(i * w + 1, 0, (i + 1) * w - 1, getHeight()), 4, 4, p);
+                }
+            }
+        };
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (14 * a.d));
+        bl.setMargins(0, (int) (6 * a.d), 0, (int) (10 * a.d));
+        l.addView(bar, bl);
+        ImageView iv = new ImageView(a);
+        Bitmap b = Data.sprite(a, enemy);
+        if (b != null) iv.setImageDrawable(Data.crisp(a, b));
+        l.addView(iv, new LinearLayout.LayoutParams((int) (110 * a.d), (int) (110 * a.d)));
+        int chance = Game.winChance(g.id, g.strength, g.level, g.training, g.sick != 0, enemy, 2, level, 0);
+        TextView who = a.note(Data.name(enemy) + "  ·  Nv " + level + "  ·  ⚡" + Game.power(enemy, level)
+                + "\nTu " + Data.name(g.id) + ": ⚡" + g.power() + "  ·  " + chance + "% de ganar");
+        who.setGravity(Gravity.CENTER);
+        who.setTextColor(Color.WHITE);
+        l.addView(who);
+        l.addView(a.button("⚔ ¡Pelear!", 0xFFB5751B, v -> arcadeFight(a, enemy, level, step)));
+        l.addView(a.button("Salir", 0xFF3B4A6B, v -> a.closeOverlay()));
+        l.addView(a.note("Puntos por victoria: 10 + 3 por cada rival que llevas. Completar los 30: +200.\nEl Arcade no cansa ni enferma a tu Digimon, pero sí gana exp y monedas."));
+        sv.addView(l);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        lp.setMargins((int) (14 * a.d), 0, (int) (14 * a.d), 0);
+        a.openOverlay(sv, lp, true);
+    }
+
+    static void arcadeFight(MainActivity a, int enemy, int level, int step) {
+        Game g = a.game;
+        if (g.isAsleep()) { a.closeOverlay(); a.say("Está durmiendo", false); return; }
+        a.markSeen(enemy);
+        int chance = Game.winChance(g.id, g.strength, g.level, g.training, g.sick != 0, enemy, 2, level, 0);
+        boolean win = rnd.nextInt(100) < chance;
+        int ep = Game.power(enemy, level);
+        g.gainXp(win ? ep * 3 / 10 : Math.max(1, ep / 30));
+        int coins = battleCoins(a, g, enemy, win);
+        JSONObject s = st(a);
+        String r1, r2;
+        try {
+            if (win) {
+                int pts = 10 + 3 * step;
+                s.put("arcPoints", s.optInt("arcPoints", 0) + pts);
+                s.put("arcWins", s.optInt("arcWins", 0) + 1);
+                s.put("arcBest", Math.max(s.optInt("arcBest", 0), step + 1));
+                s.put("wins", s.optInt("wins", 0) + 1);
+                if (step + 1 >= 30) {
+                    s.put("arcPoints", s.optInt("arcPoints", 0) + 200);
+                    s.put("arcClears", s.optInt("arcClears", 0) + 1);
+                    r1 = "¡ARCADE COMPLETADO! +" + (pts + 200) + " pts";
+                    s.remove("arcLadder");
+                } else { s.put("arcStep", step + 1); r1 = "+" + pts + " pts  ·  rival " + (step + 2) + "/30"; }
+            } else { r1 = "Vuelves a empezar…"; s.remove("arcLadder"); }
+            r2 = "+" + coins + " 🪙  ·  " + rankName(s.optInt("arcPoints", 0));
+        } catch (Exception e) { r1 = ""; r2 = ""; }
+        save(a, s);
+        g.save(a);
+        Bitmap bg = Data.battleBg(a, rnd.nextInt(Math.max(1, Data.battleBgCount(a))));
+        BattleView bv = new BattleView(a, g.id, enemy, win, bg, "🕹 Arcade " + (step + 1) + "/30");
+        bv.setLevels(g.level, level);
+        bv.setResultText(r1, r2);
+        a.openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        bv.setListener(() -> { a.closeOverlay(); checkAchievements(a); if (win) showArcade(a); else { a.refresh(); refreshPage(a); } });
+    }
+
+    // =============================================================== grupos
+    static void loadGroups(MainActivity a, LinearLayout box) {
+        call(a, "GET", "/api/social/groups", null, (ok, err) -> {
+            box.removeAllViews();
+            if (err != null) { box.addView(a.note(err)); return; }
+            JSONArray gs = ok.optJSONArray("groups");
+            if (gs == null || gs.length() == 0) box.addView(a.note("No estás en ningún grupo. Crea uno y mete a tus amigos."));
+            for (int i = 0; gs != null && i < gs.length(); i++) {
+                JSONObject gr = gs.optJSONObject(i);
+                TextView t = a.button("👥 " + gr.optString("name") + "  ·  " + gr.optInt("members") + " miembros", 0xFF24456B, v -> openGroup(a, gr.optInt("id")));
+                box.addView(t);
+            }
+        });
+    }
+
+    static void createGroup(MainActivity a) {
+        if (coins(a) < 200) { toast(a, "Necesitas 200 monedas (tienes " + coins(a) + "). ¡A pelear!", false); return; }
+        EditText in = new EditText(a);
+        in.setHint("Nombre del grupo");
+        in.setSingleLine();
+        new AlertDialog.Builder(a).setTitle("Crear grupo (200 🪙)").setView(in)
+                .setPositiveButton("Crear", (dl, w) -> {
+                    sendProfile(a);           // que el servidor sepa tus monedas
+                    a.handler.postDelayed(() -> {
+                        try {
+                            call(a, "POST", "/api/social/group/create", new JSONObject().put("name", in.getText().toString().trim()), (ok, err) -> {
+                                if (err != null) { toast(a, err, false); return; }
+                                add(a, "coins", -200);
+                                add(a, "groups", 1);
+                                checkAchievements(a);
+                                toast(a, "¡Grupo creado!", true);
+                                refreshPage(a);
+                                openGroup(a, ok.optInt("id"));
+                            });
+                        } catch (Exception ignored) { }
+                    }, 800);
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    // ---- pantalla del grupo: mundillo, chat y miembros
+    static int openGroupId = -1;
+    static long lastMsg = 0;
+    static Runnable poll;
+
+    static void openGroup(MainActivity a, int gid) {
+        openGroupId = gid;
+        lastMsg = 0;
+        float d = a.d;
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding((int) (10 * d), (int) (10 * d), (int) (10 * d), (int) (10 * d));
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = a.title("Grupo");
+        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView close = a.button("✕", 0xFF3B4A6B, v -> closeGroup(a));
+        head.addView(close, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(head);
+        // mundillo
+        WorldView world = new WorldView(a);
+        GradientDrawable wb = a.round(CARD, 20);
+        world.setBackground(wb);
+        world.setClipToOutline(true);
+        root.addView(world, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (200 * d)));
+        // pestanas chat / miembros
+        LinearLayout tabs = new LinearLayout(a);
+        LinearLayout chat = new LinearLayout(a), members = new LinearLayout(a);
+        chat.setOrientation(LinearLayout.VERTICAL); members.setOrientation(LinearLayout.VERTICAL);
+        ScrollView chatScroll = new ScrollView(a), memScroll = new ScrollView(a);
+        chatScroll.addView(chat); memScroll.addView(members);
+        memScroll.setVisibility(View.GONE);
+        TextView tChat = a.button("💬 Chat", 0xFF24456B, null), tMem = a.button("👥 Miembros", 0xFF3B4A6B, null);
+        tChat.setOnClickListener(v -> { chatScroll.setVisibility(View.VISIBLE); memScroll.setVisibility(View.GONE); tChat.setBackground(a.round(0xFF24456B, 16)); tMem.setBackground(a.round(0xFF3B4A6B, 16)); });
+        tMem.setOnClickListener(v -> { chatScroll.setVisibility(View.GONE); memScroll.setVisibility(View.VISIBLE); tMem.setBackground(a.round(0xFF24456B, 16)); tChat.setBackground(a.round(0xFF3B4A6B, 16)); });
+        tabs.addView(tChat, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        tabs.addView(tMem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(tabs);
+        root.addView(chatScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(memScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout send = new LinearLayout(a);
+        send.setGravity(Gravity.CENTER_VERTICAL);
+        EditText msg = new EditText(a);
+        msg.setHint("Escribe al grupo…");
+        msg.setTextColor(Color.WHITE); msg.setHintTextColor(TEXT2); msg.setSingleLine();
+        msg.setBackground(a.round(0xFF0B1222, 14));
+        msg.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+        send.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView sb = a.button("➤", 0xFF2E8A5B, v -> {
+            String txt = msg.getText().toString().trim();
+            if (txt.isEmpty()) return;
+            msg.setText("");
+            sendMsg(a, gid, 0, null, txt);
+        });
+        send.addView(sb, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(send);
+        world.onEmote = (to, emo) -> sendMsg(a, gid, 2, to, emo);
+        a.openOverlay(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        if (poll != null) a.handler.removeCallbacks(poll);
+        poll = new Runnable() {
+            @Override public void run() {
+                if (openGroupId != gid || !root.isAttachedToWindow()) return;
+                call(a, "GET", "/api/social/group?id=" + gid + "&since=" + lastMsg, null, (ok, err) -> {
+                    if (err != null || openGroupId != gid) return;
+                    name.setText("👥 " + ok.optString("name"));
+                    JSONArray mem = ok.optJSONArray("members");
+                    world.setMembers(mem);
+                    fillMembers(a, gid, members, mem, ok.optString("owner"));
+                    JSONArray ms = ok.optJSONArray("messages");
+                    boolean first = lastMsg == 0;
+                    for (int i = 0; ms != null && i < ms.length(); i++) {
+                        JSONObject m = ms.optJSONObject(i);
+                        lastMsg = Math.max(lastMsg, m.optLong("id"));
+                        chat.addView(msgView(a, m));
+                        if (m.optInt("kind") == 2 && !first) world.emote(m.optString("from"), m.optString("to"), m.optString("body"));
+                    }
+                    if (ms != null && ms.length() > 0) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+                });
+                a.handler.postDelayed(this, 3000);
+            }
+        };
+        a.handler.post(poll);
+    }
+
+    static void closeGroup(MainActivity a) {
+        openGroupId = -1;
+        if (poll != null) a.handler.removeCallbacks(poll);
+        a.closeOverlay();
+        refreshPage(a);
+    }
+
+    static void sendMsg(MainActivity a, int gid, int kind, String to, String body) {
+        try {
+            JSONObject b = new JSONObject().put("group", gid).put("kind", kind).put("body", body);
+            if (to != null) b.put("to", to);
+            call(a, "POST", "/api/social/group/send", b, (ok, err) -> { if (err != null) toast(a, err, false); });
+        } catch (Exception ignored) { }
+    }
+
+    static View msgView(MainActivity a, JSONObject m) {
+        float d = a.d;
+        String from = m.optString("from"), to = m.optString("to", ""), body = m.optString("body");
+        boolean mine = from.equalsIgnoreCase(Cloud.name(a));
+        int kind = m.optInt("kind");
+        TextView t = new TextView(a);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(14);
+        t.setPadding((int) (12 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
+        if (kind == 0) { t.setText((mine ? "" : from + ": ") + body); t.setBackground(a.round(mine ? 0xFF1F5A44 : CARD, 14)); }
+        else if (kind == 2) { t.setText(from + " " + body + " " + to); t.setTextColor(TEXT2); t.setTextSize(12); }
+        else {
+            boolean forMe = to.equalsIgnoreCase(Cloud.name(a));
+            t.setText("⚔ " + from + " reta a " + to + (forMe ? "\nToca para aceptar el combate" : ""));
+            GradientDrawable bg = a.round(0xFF4A2A1A, 14);
+            bg.setStroke((int) (2 * d), 0xFFFFA726);
+            t.setBackground(bg);
+            if (forMe) t.setOnClickListener(v -> { closeGroup(a); a.select(0); a.onlineJoinCode(body); });
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = mine && kind == 0 ? Gravity.END : Gravity.START;
+        lp.setMargins(0, (int) (3 * d), 0, (int) (3 * d));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    static void fillMembers(MainActivity a, int gid, LinearLayout box, JSONArray mem, String owner) {
+        box.removeAllViews();
+        for (int i = 0; mem != null && i < mem.length(); i++) {
+            JSONObject p = mem.optJSONObject(i);
+            String n = p.optString("name");
+            boolean me = n.equalsIgnoreCase(Cloud.name(a));
+            View row = personRow(a, p, n.equals(owner) ? "· 👑" : null);
+            if (!me) row.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle(n)
+                    .setItems(new String[]{"⚔ Retar a un combate", "👤 Ver perfil"}, (dl, w) -> {
+                        if (w == 1) { showUser(a, n); return; }
+                        challenge(a, gid, n);
+                    }).show());
+            box.addView(row);
+        }
+        box.addView(a.button("➕ Meter a un amigo", 0xFF2E8A5B, v -> addMember(a, gid)));
+        box.addView(a.button("Salir del grupo", 0xFF8A2B2B, v -> new AlertDialog.Builder(a).setTitle("¿Salir del grupo?")
+                .setPositiveButton("Salir", (dl, w) -> {
+                    try { call(a, "POST", "/api/social/group/leave", new JSONObject().put("group", gid), (ok, err) -> closeGroup(a)); } catch (Exception ignored) { }
+                }).setNegativeButton("Cancelar", null).show()));
+    }
+
+    static void addMember(MainActivity a, int gid) {
+        call(a, "GET", "/api/social/friends", null, (ok, err) -> {
+            JSONArray fr = ok != null ? ok.optJSONArray("friends") : null;
+            if (fr == null || fr.length() == 0) { toast(a, "Primero añade amigos en Social", false); return; }
+            String[] names = new String[fr.length()];
+            for (int i = 0; i < names.length; i++) names[i] = fr.optJSONObject(i).optString("name");
+            new AlertDialog.Builder(a).setTitle("¿A quién metes?").setItems(names, (dl, w) -> {
+                try { call(a, "POST", "/api/social/group/add", new JSONObject().put("group", gid).put("name", names[w]), (o2, e2) -> toast(a, e2 != null ? e2 : names[w] + " ya está en el grupo", e2 == null)); }
+                catch (Exception ignored) { }
+            }).show();
+        });
+    }
+
+    /** Reto: crea una sala online y manda su codigo al grupo; el retado la acepta desde el chat. */
+    static void challenge(MainActivity a, int gid, String who) {
+        Game g = a.game;
+        if (!g.hasPet() || g.dead != 0 || g.isAsleep() || !g.canBattle() || g.sick != 0) { toast(a, "Tu Digimon no puede pelear ahora", false); return; }
+        closeGroup(a);
+        a.select(0);
+        a.roomCodeListener = code -> sendMsg(a, gid, 1, who, code);
+        a.onlineHost("battle");
+    }
+
+    // =============================================================== el mundillo: los Digimon del grupo juntos
+    interface Emote { void send(String to, String emoji); }
+
+    static class WorldView extends View {
+        final MainActivity a;
+        final Paint px = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG), p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final List<Mon> mons = new ArrayList<>();
+        final Map<String, Mon> byName = new HashMap<>();
+        final long start = SystemClock.uptimeMillis();
+        Emote onEmote;
+        long nextIdle = SystemClock.uptimeMillis() + 4000;
+
+        static class Mon { String name; int digi, level; float x, dir = 1, pauseUntil; String bubble; long bubbleUntil; RectF rect = new RectF(); }
+
+        WorldView(MainActivity a) {
+            super(a);
+            this.a = a;
+            px.setFilterBitmap(false);
+            t.setTextAlign(Paint.Align.CENTER);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+
+        void setMembers(JSONArray mem) {
+            for (int i = 0; mem != null && i < mem.length(); i++) {
+                JSONObject p = mem.optJSONObject(i);
+                if (p.isNull("digi")) continue;
+                String n = p.optString("name");
+                Mon m = byName.get(n);
+                if (m == null) {
+                    m = new Mon(); m.name = n; m.x = 0.15f + rnd.nextFloat() * 0.7f; m.dir = rnd.nextBoolean() ? 1 : -1;
+                    byName.put(n, m); mons.add(m);
+                }
+                m.digi = p.optInt("digi"); m.level = p.optInt("digiLevel", 1);
+            }
+        }
+
+        void emote(String from, String to, String emoji) {
+            Mon m = byName.get(from);
+            if (m == null) return;
+            Mon target = byName.get(to);
+            if (target != null) m.dir = target.x > m.x ? 1 : -1;
+            m.bubble = emoji; m.bubbleUntil = SystemClock.uptimeMillis() + 3500; m.pauseUntil = m.bubbleUntil;
+            if (target != null && emoji.equals("❤")) { target.bubble = "♪"; target.bubbleUntil = SystemClock.uptimeMillis() + 2500; }
+            invalidate();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getAction() != MotionEvent.ACTION_DOWN) return true;
+            for (Mon m : mons) {
+                if (!m.rect.contains(e.getX(), e.getY())) continue;
+                if (m.name.equalsIgnoreCase(Cloud.name(a))) { emote(m.name, null, "😊"); return true; }
+                new AlertDialog.Builder(a).setTitle("Tu Digimon le dice a " + m.name + "…")
+                        .setItems(new String[]{"❤  Cariño", "✖  Enfado", "?  Curiosidad"}, (dl, w) -> {
+                            String emo = w == 0 ? "❤" : w == 1 ? "✖" : "?";
+                            emote(Cloud.name(a), m.name, emo);
+                            if (onEmote != null) onEmote.send(m.name, emo);
+                        }).show();
+                return true;
+            }
+            return true;
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            long now = SystemClock.uptimeMillis();
+            Bitmap bg = Data.homeBg(getContext(), 3);
+            if (bg != null) {
+                float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
+                float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
+                c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+            }
+            // charlas solas: de vez en cuando dos Digimon se dicen algo
+            if (now > nextIdle && mons.size() >= 2) {
+                Mon m1 = mons.get(rnd.nextInt(mons.size())), m2 = mons.get(rnd.nextInt(mons.size()));
+                if (m1 != m2) emote(m1.name, m2.name, new String[]{"❤", "?", "♪", "!"}[rnd.nextInt(4)]);
+                nextIdle = now + 5000 + rnd.nextInt(6000);
+            }
+            float ground = h * 0.9f;
+            if (mons.isEmpty()) {
+                t.setColor(Color.WHITE); t.setTextSize(14 * a.d);
+                c.drawText("Aquí se juntan los Digimon del grupo", w / 2f, h / 2f, t);
+            }
+            for (int i = 0; i < mons.size(); i++) {
+                Mon m = mons.get(i);
+                boolean walking = now > m.pauseUntil;
+                if (walking) {
+                    m.x += m.dir * 0.0012f;
+                    if (m.x < 0.1f) { m.x = 0.1f; m.dir = 1; }
+                    if (m.x > 0.9f) { m.x = 0.9f; m.dir = -1; }
+                    if (rnd.nextInt(300) == 0) m.pauseUntil = now + 1000 + rnd.nextInt(2500);
+                }
+                Bitmap b = Data.frame(getContext(), m.digi, walking ? "walk" : "idle", now - start + i * 137);
+                if (b == null) continue;
+                Data.Digi dd = Data.digi(m.digi);
+                float target = h * (0.28f + 0.03f * (dd != null ? Math.min(dd.stage, 6) : 0));
+                float sc = Math.max(1, Math.round(target / b.getHeight())), bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+                float cx = w * m.x, bottom = ground - i % 3 * h * 0.04f;
+                c.save();
+                if (m.dir > 0) c.scale(-1, 1, cx, 0);
+                c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
+                c.restore();
+                m.rect.set(cx - bw / 2, bottom - bh, cx + bw / 2, bottom);
+                t.setColor(Color.WHITE); t.setTextSize(10 * a.d);
+                t.setShadowLayer(3, 0, 1, Color.BLACK);
+                c.drawText(m.name, cx, bottom + 11 * a.d, t);
+                t.clearShadowLayer();
+                if (m.bubble != null && now < m.bubbleUntil) {
+                    float r = 14 * a.d, by = bottom - bh - r - (float) Math.abs(Math.sin(now / 200.0)) * 4;
+                    p.setColor(Color.WHITE);
+                    c.drawCircle(cx, by, r, p);
+                    int col = m.bubble.equals("❤") || m.bubble.equals("♪") ? 0xFFFF4D7A : m.bubble.equals("✖") ? 0xFFE53935 : 0xFF3949AB;
+                    t.setColor(col); t.setTextSize(r * 1.2f);
+                    c.drawText(m.bubble, cx, by + r * 0.42f, t);
+                }
+            }
+            postInvalidateOnAnimation();
+        }
+    }
+}
