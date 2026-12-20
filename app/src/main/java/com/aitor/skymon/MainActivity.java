@@ -925,7 +925,21 @@ public class MainActivity extends Activity {
             }
             guideList.addView(section("Evoluciona a"));
             if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
-            for (Data.Evo e : g.evo) { Data.Digi n = Data.digi(e.to); if (n != null) guideList.addView(digiRow(n, e.text, false)); }
+            // con los datos de ahora, a cual digievolucionaria tu Digimon (resaltado en azul)
+            int next = (id == me && game.dead == 0) ? game.evolutionCandidate() : -1;
+            if (id == me && !g.evo.isEmpty())
+                guideList.addView(note(next >= 0 ? "En azul: a lo que digievolucionaría ahora mismo con sus errores, entrenos y combates actuales." : "Ahora mismo no cumple ninguna condición: seguirá igual si no cambia nada."));
+            for (Data.Evo e : g.evo) {
+                Data.Digi n = Data.digi(e.to);
+                if (n == null) continue;
+                View row = digiRow(n, (e.to == next ? "▶ AHORA: " : "") + e.text, false);
+                if (e.to == next) {
+                    GradientDrawable hl = round(0xFF123A7A, 14);
+                    hl.setStroke((int) (3 * d), 0xFF3D9BFF);
+                    row.setBackground(hl);
+                }
+                guideList.addView(row);
+            }
         } else {
             for (int st = 0; st <= 6; st++) {
                 boolean head = false;
