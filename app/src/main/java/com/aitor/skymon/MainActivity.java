@@ -61,7 +61,10 @@ public class MainActivity extends Activity {
             lastCalling = game.calling;
             if (!overlayBusy) {
                 if (!game.hasPet() || game.dead != 0) showEggPicker();
-                else if (game.pendingEvolution >= 0) showEvolution("¡Digievolución!");
+                else if (game.pendingEvolution >= 0) {
+                    Data.Digi a = Data.digi(game.id), b = Data.digi(game.pendingEvolution);
+                    showEvolution(a != null && b != null && b.stage > a.stage + 1 ? "¡Warp Digievolución!" : "¡Digievolución!");
+                }
             }
             refresh();
             if (++saveCounter % 10 == 0) game.save(MainActivity.this);
