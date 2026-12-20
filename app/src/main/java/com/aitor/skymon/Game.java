@@ -179,8 +179,8 @@ final class Game {
                 if (weight > MIN_WEIGHT[Math.min(stage(), 6)]) weight--;
                 ev = Math.max(ev, EV_POOP);
             }
-            evoTimer++;
         }
+        evoTimer++;                                  // la evolucion avanza tambien durmiendo
         if (calling != 0 && ++callTimer >= CALL_TIMEOUT) {
             careMistakes++;
             int why = calling;
