@@ -314,7 +314,7 @@ final class Social {
         r.setBackground(a.round(CARD, 14));
         ImageView iv = new ImageView(a);
         int digi = p.isNull("digi") ? -1 : p.optInt("digi", -1);
-        Bitmap b = digi >= 0 ? Data.sprite(a, digi) : null;
+        Bitmap b = digi >= 0 ? Data.icon(a, digi) : null;
         if (b != null) iv.setImageDrawable(Data.crisp(a, b));
         loadAvatar(a, p.optString("name"), iv);
         r.addView(iv, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
@@ -510,7 +510,7 @@ final class Social {
         grid.setColumnCount(5);
         int cell = (int) ((a.getResources().getDisplayMetrics().widthPixels - 80 * d) / 5);
         for (int id : ids) {
-            Bitmap sp = Data.sprite(a, id);
+            Bitmap sp = Data.icon(a, id);
             if (sp == null) continue;
             ImageView iv = new ImageView(a);
             iv.setImageDrawable(Data.crisp(a, sp));
@@ -713,7 +713,7 @@ final class Social {
         round(av);
         Bitmap mine = myAvatar(a);
         if (mine != null) av.setImageBitmap(mine);
-        else if (g.hasPet()) { Bitmap sp = Data.sprite(a, g.id); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
+        else if (g.hasPet()) { Bitmap sp = Data.icon(a, g.id); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL); ring.setColor(0xFF0B1222); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
         av.setBackground(ring);
@@ -906,7 +906,7 @@ final class Social {
         bl.setMargins(0, (int) (6 * a.d), 0, (int) (10 * a.d));
         l.addView(bar, bl);
         ImageView iv = new ImageView(a);
-        Bitmap b = Data.sprite(a, enemy);
+        Bitmap b = Data.icon(a, enemy);
         if (b != null) iv.setImageDrawable(Data.crisp(a, b));
         l.addView(iv, new LinearLayout.LayoutParams((int) (110 * a.d), (int) (110 * a.d)));
         int chance = Game.winChance(g.id, g.strength, g.level, g.training, g.sick != 0, enemy, 2, level, 0);
@@ -1356,7 +1356,7 @@ final class Social {
                 float cx = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), bottom = ground - i % 3 * h * 0.04f;
                 float drawBottom = bottom + (b.getHeight() - 1 - vis[1]) * sc;      // los pies tocan el suelo
                 c.save();
-                if (m.dir > 0) c.scale(-1, 1, cx, 0);
+                if ((m.dir > 0) != Data.facesRight(m.digi)) c.scale(-1, 1, cx, 0);
                 Data.draw(c, b, new RectF(cx - bw / 2, drawBottom - bh, cx + bw / 2, drawBottom), px);
                 c.restore();
                 float top = drawBottom - bh + vis[0] * sc;

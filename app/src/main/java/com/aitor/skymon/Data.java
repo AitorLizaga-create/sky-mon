@@ -2,6 +2,7 @@ package com.aitor.skymon;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -164,7 +165,7 @@ final class Data {
             JSONArray a = e != null ? e.optJSONArray(anim) : null;
             if (a == null) return new int[0];
             int[] r = new int[a.length()];
-            for (int i = 0; i < r.length; i++) r[i] = Math.max(80, a.getInt(i));
+            for (int i = 0; i < r.length; i++) r[i] = Math.max(50, a.getInt(i));
             return r;
         } catch (Exception ex) { return new int[0]; }
     }
@@ -199,6 +200,83 @@ final class Data {
     }
 
     static Bitmap sprite(Context c, int id) { return bitmap(c, "sprites/" + id + "/idle_0.png"); }
+
+    // ---- sprites de dos origenes (vpet: miran a la izquierda, caben en un lienzo fijo; "Digimon Up": miran a la derecha
+    //      y su lienzo incluye el ataque). Para tratarlos igual se colocan por su CUERPO (lo visible del primer fotograma quieto).
+    static boolean facesRight(int id) {
+        JSONObject e = spriteIndex != null ? spriteIndex.optJSONObject(String.valueOf(id)) : null;
+        return e != null && "up".equals(e.optString("src"));
+    }
+
+    private static final java.util.HashMap<Integer, Bitmap> icons = new java.util.HashMap<>();
+
+    /** Retrato para listas y avatares: solo el cuerpo (sin el hueco del ataque) y mirando a la izquierda como los del vpet. */
+    static synchronized Bitmap icon(Context c, int id) {
+        Bitmap r = icons.get(id);
+        if (r != null) return r;
+        Bitmap b = sprite(c, id);
+        if (b == null) return null;
+        if (!facesRight(id)) { icons.put(id, b); return b; }
+        int[] bb = body(c, id);
+        int pad = 2, x0 = Math.max(0, bb[0] - pad), y0 = Math.max(0, bb[1] - pad);
+        int w = Math.min(b.getWidth(), bb[2] + pad + 1) - x0, h = Math.min(b.getHeight(), bb[3] + pad + 1) - y0;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setScale(-1, 1);
+        r = Bitmap.createBitmap(b, x0, y0, w, h, m, false);
+        icons.put(id, r);
+        return r;
+    }
+
+    static boolean hasAnim(int id, String anim) { return durations(id, anim).length > 0; }
+
+    private static final java.util.HashMap<Integer, int[]> bodies = new java.util.HashMap<>();
+
+    /** Caja del cuerpo {x0, y0, x1, y1} en pixeles del sprite (sin sombra semitransparente ni efectos). */
+    static synchronized int[] body(Context c, int id) {
+        int[] r = bodies.get(id);
+        if (r != null) return r;
+        Bitmap b = sprite(c, id);
+        if (b == null) return new int[]{0, 0, 1, 1};
+        int w = b.getWidth(), h = b.getHeight(), x0 = w, y0 = h, x1 = -1, y1 = -1;
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            for (int x = 0; x < w; x++) if ((row[x] >>> 24) >= 160) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+        }
+        r = x1 < 0 ? new int[]{0, 0, w - 1, h - 1} : new int[]{x0, y0, x1, y1};
+        bodies.put(id, r);
+        return r;
+    }
+
+    /** Tamano relativo segun la etapa (los bebes pequenos, los super definitivos grandes). */
+    static float stageSize(int id) {
+        Digi g = digi(id);
+        float[] t = {0.40f, 0.52f, 0.66f, 0.80f, 0.90f, 1.0f, 1.08f};
+        return t[g != null ? Math.max(0, Math.min(6, g.stage)) : 2];
+    }
+
+    static final class Placed { final RectF dst = new RectF(), body = new RectF(); float sc; }
+
+    /** Donde dibujar el fotograma b para que el cuerpo mida bodyH, este centrado en cx y con los pies en ground. */
+    static Placed place(Context c, int id, Bitmap b, float cx, float ground, float bodyH) {
+        Placed p = new Placed();
+        int[] bb = body(c, id);
+        p.sc = bodyH / Math.max(1, bb[3] - bb[1] + 1);
+        float left = cx - (bb[0] + bb[2] + 1) / 2f * p.sc, top = ground - (bb[3] + 1) * p.sc;
+        p.dst.set(left, top, left + (b != null ? b.getWidth() : bb[2] + 1) * p.sc, top + (b != null ? b.getHeight() : bb[3] + 1) * p.sc);
+        p.body.set(left + bb[0] * p.sc, top + bb[1] * p.sc, left + (bb[2] + 1) * p.sc, top + (bb[3] + 1) * p.sc);
+        return p;
+    }
+
+    /** Fotograma de una animacion que se juega una sola vez y se queda en el ultimo (p. ej. "faint"). */
+    static Bitmap frameOnce(Context c, int id, String anim, long ms) {
+        int[] du = durations(id, anim);
+        if (du.length == 0) return frame(c, id, "idle", ms);
+        int k = 0;
+        long t = Math.max(0, ms);
+        while (k < du.length - 1 && t >= du[k]) { t -= du[k]; k++; }
+        return bitmap(c, "sprites/" + id + "/" + anim + "_" + k + ".png");
+    }
     static Bitmap item(Context c, String name) { return bitmap(c, "items/" + name + ".png"); }
     static Bitmap homeBg(Context c, int n) { int k = Math.max(1, homeBgCount(c)); return bitmap(c, String.format("bg/home_%02d.png", ((n % k) + k) % k)); }
     private static int homeCount = -1;

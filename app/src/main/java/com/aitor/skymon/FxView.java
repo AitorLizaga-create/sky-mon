@@ -49,8 +49,10 @@ public class FxView extends View {
 
     private void drawCentered(Canvas c, Bitmap b, float cx, float cy, float targetH, boolean white) {
         if (b == null) return;
-        float sc = Math.max(1, Math.round(targetH / b.getHeight()));
+        int[] vis = Data.visibleRows(b);                       // se mide por lo visible: vale para sprites de cualquier tamano
+        float sc = targetH * 0.85f / Math.max(1, vis[1] - vis[0] + 1);
         float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+        cy += (b.getHeight() / 2f - (vis[0] + vis[1]) / 2f) * sc;
         px.setColorFilter(white ? new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_ATOP) : null);
         Data.draw(c, b, new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), px);
         px.setColorFilter(null);

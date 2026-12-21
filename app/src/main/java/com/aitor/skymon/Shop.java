@@ -246,13 +246,13 @@ final class Shop {
             final ScaleGestureDetector pinch = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScale(ScaleGestureDetector det) { pos[2] = Math.max(0.3f, Math.min(4f, pos[2] * det.getScaleFactor())); invalidate(); return true; }
             });
-            RectF box() {
+            Data.Placed placed() {
                 float w = getWidth(), h = getHeight() * 0.8f;
-                if (spr == null) return new RectF(0, 0, w, h);
-                float sc = Math.max(1, (float) Math.floor(Math.min(w * 0.7f / spr.getWidth(), h * 0.85f / spr.getHeight())));
-                float bw = spr.getWidth() * sc, bh = spr.getHeight() * sc;
-                return new RectF((w - bw) / 2, (h - bh) / 2 + h * 0.08f, (w + bw) / 2, (h + bh) / 2 + h * 0.08f);
+                int[] bb = Data.body(a, g.id);
+                float bodyH = Math.min(h * 0.62f, w * 0.6f * (bb[3] - bb[1] + 1) / Math.max(1, bb[2] - bb[0] + 1));
+                return Data.place(a, g.id, spr, w / 2, h * 0.5f + bodyH / 2 + h * 0.08f, bodyH);
             }
+            RectF box() { return spr == null ? new RectF(0, 0, getWidth(), getHeight() * 0.8f) : placed().body; }
             @Override public boolean onTouchEvent(MotionEvent e) {
                 pinch.onTouchEvent(e);
                 RectF r = box();
@@ -272,9 +272,9 @@ final class Shop {
                 c.drawRoundRect(new RectF(r.left - 10, r.top - 10, r.right + 10, r.bottom + 10), 24, 24, p);
                 if (spr != null) {
                     Paint px = new Paint(); px.setFilterBitmap(false);
-                    c.drawBitmap(spr, new Rect(0, 0, spr.getWidth(), spr.getHeight()), r, px);
+                    Data.draw(c, spr, placed().dst, px);
                 }
-                float sp = spr != null ? r.width() / spr.getWidth() : 4;
+                float sp = r.height() / 48f;
                 drawWorn(c, it, pos, r, sp, p, false);
                 t.setColor(0xFF9FB3D9); t.setTextSize(13 * a.d); t.setTextAlign(Paint.Align.CENTER);
                 c.drawText("Arrastra para moverlo · pellizca para cambiar el tamaño", getWidth() / 2f, getHeight() * 0.92f, t);

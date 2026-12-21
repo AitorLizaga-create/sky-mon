@@ -128,9 +128,11 @@ public class TrainView extends View {
         // el Digimon arriba a la izquierda
         Bitmap b = Data.frame(getContext(), digiId, phase == 2 ? "attack" : "idle", SystemClock.uptimeMillis());
         if (b != null) {
-            float sc = Math.max(1, Math.round(70 * d / b.getHeight()));
-            Data.draw(c, b,
-                    new RectF(20 * d, 54 * d, 20 * d + b.getWidth() * sc, 54 * d + b.getHeight() * sc), px);
+            Data.Placed pl = Data.place(getContext(), digiId, b, 60 * d, 124 * d, 64 * d);
+            c.save();
+            if (Data.facesRight(digiId)) c.scale(-1, 1, 60 * d, 0);      // mira hacia las columnas igual que el resto
+            Data.draw(c, b, pl.dst, px);
+            c.restore();
         }
         float x0 = 20 * d, x1 = w - 20 * d, base = h - 24 * d, maxH = h - 170 * d;
         float cw = (x1 - x0) / L.length;

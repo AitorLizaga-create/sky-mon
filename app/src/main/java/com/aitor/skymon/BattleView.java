@@ -273,22 +273,22 @@ public class BattleView extends View {
 
     private void drawDigi(Canvas c, int id, String anim, float cx, float ground, int h, int stage, boolean mirror, int tint, long now,
                           float sx, float sy, long fallStart, long real) {
-        Bitmap b = Data.frame(getContext(), id, anim, now);
+        // KO: si tiene animacion de caerse (sprites nuevos) se usa esa; si no, se tumba girando
+        boolean faint = fallStart > 0 && Data.hasAnim(id, "faint");
+        Bitmap b = faint ? Data.frameOnce(getContext(), id, "faint", real - fallStart - 150) : Data.frame(getContext(), id, anim, now);
         if (b == null) return;
-        float target = h * (0.2f + 0.035f * stage);
-        float sc = Math.max(1, Math.round(target / b.getHeight()));
-        float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+        Data.Placed pl = Data.place(getContext(), id, b, cx, ground, h * 0.29f * Data.stageSize(id));
         if (tint != 0) px.setColorFilter(new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP));
         c.save();
-        if (fallStart > 0) {                       // KO: se cae de lado y se hunde un poco
+        if (fallStart > 0 && !faint) {             // KO: se cae de lado y se hunde un poco
             float k = Fx.easeIn((real - fallStart - 300) / 450f);
             c.rotate((mirror ? -1 : 1) * 80 * k, cx, ground);
             c.translate(0, 10 * d * k);
             px.setAlpha((int) (255 * (1 - 0.35f * k)));
         }
         c.scale(sx, sy, cx, ground);                             // aplastado desde los pies
-        if (mirror) c.scale(-1, 1, cx, 0);
-        Data.draw(c, b, new RectF(cx - bw / 2, ground - bh, cx + bw / 2, ground), px);
+        if (mirror != Data.facesRight(id)) c.scale(-1, 1, cx, 0);     // mirror = debe mirar a la derecha
+        Data.draw(c, b, pl.dst, px);
         c.restore();
         px.setColorFilter(null);
         px.setAlpha(255);

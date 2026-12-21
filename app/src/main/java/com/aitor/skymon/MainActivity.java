@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         avatarName.setText(Cloud.on(this) ? Cloud.name(this) : "");
         android.graphics.Bitmap b = Social.myAvatar(this);
         if (b != null) avatarView.setImageBitmap(b);
-        else if (game.hasPet()) { android.graphics.Bitmap sp = Data.sprite(this, game.id); if (sp != null) avatarView.setImageDrawable(Data.crisp(this, sp)); }
+        else if (game.hasPet()) { android.graphics.Bitmap sp = Data.icon(this, game.id); if (sp != null) avatarView.setImageDrawable(Data.crisp(this, sp)); }
     }
 
     void pickAvatar() {
@@ -1016,7 +1016,7 @@ public class MainActivity extends Activity {
             tx.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
             card.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             ImageView boss = new ImageView(this);
-            android.graphics.Bitmap bb = Data.sprite(this, a.boss);
+            android.graphics.Bitmap bb = Data.icon(this, a.boss);
             if (bb != null) boss.setImageDrawable(Data.crisp(this, bb));
             if (!open) boss.setAlpha(0.3f);
             card.addView(boss, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
@@ -1145,7 +1145,7 @@ public class MainActivity extends Activity {
         r.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
         r.setBackground(round(big ? 0xFF24456B : CARD, 14));
         ImageView iv = new ImageView(this);
-        android.graphics.Bitmap b = Data.sprite(this, g.id);
+        android.graphics.Bitmap b = Data.icon(this, g.id);
         boolean known = gotSet().contains(g.id) || seenSet().contains(g.id);
         if (b != null) iv.setImageDrawable(Data.crisp(this, b));
         if (!known) iv.setColorFilter(0xFF000000);       // silueta si aun no lo has visto
@@ -1246,7 +1246,7 @@ public class MainActivity extends Activity {
             FrameLayout cell = new FrameLayout(this);
             cell.setBackground(round(got.contains(g.id) ? 0xFF24456B : CARD, 10));
             ImageView iv = new ImageView(this);
-            android.graphics.Bitmap b = Data.sprite(this, g.id);
+            android.graphics.Bitmap b = Data.icon(this, g.id);
             if (b != null) iv.setImageDrawable(Data.crisp(this, b));
             if (!got.contains(g.id) && !seen.contains(g.id)) iv.setColorFilter(0xFF000000);
             else if (!got.contains(g.id)) iv.setAlpha(0.55f);

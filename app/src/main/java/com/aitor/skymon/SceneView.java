@@ -233,9 +233,8 @@ public class SceneView extends View {
         Bitmap b = game.hasPet() ? Data.frame(ctx, game.id, anim, now - start) : null;
         float cx = w * walkX, bottom = ground + h * 0.02f;
         if (b != null) {
-            float target = h * (0.24f + 0.03f * Math.min(game.stage(), 6));     // mas fuerte = mas grande
-            float sc = Math.max(1, Math.round(target / b.getHeight()));
-            float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+            Data.Placed pl = Data.place(ctx, game.id, b, cx, bottom, h * 0.30f * Data.stageSize(game.id));   // mas fuerte = mas grande
+            float sc = pl.sc, bw = pl.body.width() * 1.2f, bh = pl.body.height() * 1.1f;
             p.setColor(0x33000000);
             c.drawOval(new RectF(cx - bw * 0.33f, bottom - bh * 0.05f, cx + bw * 0.33f, bottom + bh * 0.05f), p);
             px.setColorFilter(dead ? new ColorMatrixColorFilter(new float[]{.33f, .33f, .33f, 0, 0, .33f, .33f, .33f, 0, 0, .33f, .33f, .33f, 0, 0, 0, 0, 0, .8f, 0}) : null);
@@ -244,11 +243,11 @@ public class SceneView extends View {
             float[] j = dead ? new float[]{0, 1, 1} : juice(now, h);
             c.translate(0, -j[0]);
             c.scale(j[1], j[2], cx, bottom);
-            if (faceRight) c.scale(-1, 1, cx, 0);
-            Data.draw(c, b, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
-            if (!dead) Shop.drawAccessories(ctx, c, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), sc, px);
+            if (faceRight != Data.facesRight(game.id)) c.scale(-1, 1, cx, 0);
+            Data.draw(c, b, pl.dst, px);
+            if (!dead) Shop.drawAccessories(ctx, c, pl.body, pl.body.height() / 48f, px);
             c.restore();
-            petRect.set(cx - bw * 0.4f, bottom - bh * 0.9f, cx + bw * 0.4f, bottom);
+            petRect.set(pl.body.left - 10, pl.body.top, pl.body.right + 10, bottom);
             px.setColorFilter(null);
             float head = bottom - bh;
             // objeto que se come (cae y se va mordiendo)

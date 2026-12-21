@@ -231,12 +231,10 @@ final class Games {
         void drawDigi(Canvas c, int id, String anim, float cx, float bottom, float height, boolean flip, long now) {
             Bitmap b = Data.frame(getContext(), id, anim, now - start);
             if (b == null) return;
-            int[] vis = Data.visibleRows(b);
-            float sc = height / Math.max(1, vis[1] - vis[0] + 1);
-            float bw = b.getWidth() * sc, bh = b.getHeight() * sc, db = bottom + (b.getHeight() - 1 - vis[1]) * sc;
+            Data.Placed pl = Data.place(getContext(), id, b, cx, bottom, height);
             c.save();
-            if (flip) c.scale(-1, 1, cx, 0);
-            Data.draw(c, b, new RectF(cx - bw / 2, db - bh, cx + bw / 2, db), px);
+            if (flip != Data.facesRight(id)) c.scale(-1, 1, cx, 0);     // flip = que mire a la derecha
+            Data.draw(c, b, pl.dst, px);
             c.restore();
         }
 
