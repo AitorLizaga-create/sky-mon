@@ -18,9 +18,10 @@ final class Game {
     // hora de dormir y de despertar segun la etapa (los Bebe I no duermen)
     static final int[] SLEEP_HOUR = {0, 21, 21, 22, 23, 1, 1}, WAKE_HOUR = {0, 8, 8, 8, 8, 8, 8};
     static final int[] EVO_TIME = {600, 6 * 3600, 24 * 3600, 36 * 3600, 48 * 3600, 72 * 3600, 96 * 3600};
-    static final int[] HUNGER_TIME = {180, 3600, 4800, 5400, 6000, 7200, 7200};
-    static final int[] STR_TIME = {180, 4800, 6000, 7200, 7200, 8400, 8400};
-    static final int[] POOP_TIME = {180, 3600, 7200, 9000, 10800, 10800, 10800};
+    // un 20 % mas rapido que el vpet: pide comida/fuerza y hace caca algo mas a menudo
+    static final int[] HUNGER_TIME = {180, 2880, 3840, 4320, 4800, 5760, 5760};
+    static final int[] STR_TIME = {180, 3840, 4800, 5760, 5760, 6720, 6720};
+    static final int[] POOP_TIME = {180, 2880, 5760, 7200, 8640, 8640, 8640};
     static final int[] MIN_WEIGHT = {5, 10, 20, 30, 40, 50, 60};
 
     // eventos (el mayor gana si pasan varios a la vez)

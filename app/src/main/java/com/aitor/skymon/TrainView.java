@@ -52,10 +52,20 @@ public class TrainView extends View {
 
     private int[] layout() { return LAYOUT[stage < 2 ? 0 : (stage > 5 ? 4 : stage - 1)]; }
 
+    /** Numero de X encendidas: salta al azar (3, 4, 2, 1, 7...) en vez de contar seguido. */
     private int currentDots() {
-        long k = ((SystemClock.uptimeMillis() - phaseStart) / 130) % 16;
-        return (int) (k <= 8 ? k : 16 - k);
+        long slot = (SystemClock.uptimeMillis() - phaseStart) / 170;
+        int prev = -1, v = 0;
+        for (long s = Math.max(0, slot - 1); s <= slot; s++) {
+            long x = (s + 1) * 0x9E3779B97F4A7C15L ^ seed;
+            x ^= (x >>> 31); x *= 0xBF58476D1CE4E5B9L; x ^= (x >>> 29);
+            v = (int) ((x >>> 33) % 8) + 1;
+            if (v == prev) v = v % 8 + 1;                  // nunca repite el mismo numero dos veces seguidas
+            prev = v;
+        }
+        return v;
     }
+    private final long seed = new java.util.Random().nextLong();
 
     private float markerPos() {
         long pass = 450 + dots * 130L;
@@ -96,14 +106,18 @@ public class TrainView extends View {
             for (int i = 0; i < 8; i++) {
                 double a = -Math.PI / 2 + i * Math.PI / 4;
                 float x = cx + (float) Math.cos(a) * r, y = cy + (float) Math.sin(a) * r;
+                // X en pixel art: 5x5 casillas
+                float cell = 6 * d;
                 p.setColor(i < n ? DOT_COLORS[i] : 0xFF2A3550);
-                c.drawCircle(x, y, 16 * d, p);
-                if (i < n) { p.setColor(0x80FFFFFF); c.drawCircle(x - 5 * d, y - 5 * d, 5 * d, p); }
+                for (int k = 0; k < 5; k++) {
+                    c.drawRect(x + (k - 2.5f) * cell, y + (k - 2.5f) * cell, x + (k - 1.5f) * cell, y + (k - 1.5f) * cell, p);
+                    c.drawRect(x + (1.5f - k) * cell, y + (k - 2.5f) * cell, x + (2.5f - k) * cell, y + (k - 1.5f) * cell, p);
+                }
             }
             t.setTextSize(44 * d);
             c.drawText(String.valueOf(n), cx, cy + 16 * d, t);
             t.setTextSize(13 * d); t.setColor(0xFF9FB3D9);
-            c.drawText("más puntos = flecha más lenta", w / 2f, h - 18 * d, t);
+            c.drawText("más X = flecha más lenta", w / 2f, h - 18 * d, t);
             postInvalidateOnAnimation();
             return;
         }

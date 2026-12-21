@@ -335,7 +335,9 @@ function doTrain() {
   const st = game.stage(), L = LAYOUT[st < 2 ? 0 : st > 5 ? 4 : st - 1];
   const cv = el('canvas'); cv.style.cssText = 'width:100%;max-width:460px;height:380px;border-radius:24px';
   let phase = 0, dots = 0, chosen = -1, t0 = performance.now();
-  const curDots = now => { const k = ((now - t0) / 130 | 0) % 16; return k <= 8 ? k : 16 - k; };
+  // numero de X al azar (3, 4, 2, 1, 7...), sin repetir el mismo dos veces seguidas
+  let lastSlot = -1, curN = 1;
+  const curDots = now => { const sl = (now - t0) / 170 | 0; if (sl !== lastSlot) { lastSlot = sl; let v; do v = 1 + Math.floor(Math.random() * 8); while (v === curN); curN = v; } return curN; };
   const marker = now => { const pass = 450 + dots * 130, tt = (now - t0) % (2 * pass); return Math.min(.999, tt < pass ? tt / pass : (2 * pass - tt) / pass); };
   cv.onpointerdown = () => {
     const now = performance.now();
@@ -364,11 +366,12 @@ function doTrain() {
       c.fillText('Velocidad: toca para fijarla', w / 2, 40 * d);
       for (let i = 0; i < 8; i++) {
         const a = -Math.PI / 2 + i * Math.PI / 4, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        c.fillStyle = i < n ? DOTC[i] : '#2A3550'; c.beginPath(); c.arc(x, y, 16 * d, 0, 7); c.fill();
-        if (i < n) { c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 5 * d, y - 5 * d, 5 * d, 0, 7); c.fill(); }
+        c.fillStyle = i < n ? DOTC[i] : '#2A3550';
+        const cell = 6 * d;                                   // X en pixel art de 5x5
+        for (let k = 0; k < 5; k++) { c.fillRect(x + (k - 2.5) * cell, y + (k - 2.5) * cell, cell, cell); c.fillRect(x + (1.5 - k) * cell, y + (k - 2.5) * cell, cell, cell); }
       }
       c.fillStyle = '#fff'; c.font = 'bold ' + 44 * d + 'px system-ui'; c.fillText(n, cx, cy + 16 * d);
-      c.font = 13 * d + 'px system-ui'; c.fillStyle = '#9FB3D9'; c.fillText('más puntos = flecha más lenta', w / 2, h - 18 * d);
+      c.font = 13 * d + 'px system-ui'; c.fillStyle = '#9FB3D9'; c.fillText('más X = flecha más lenta', w / 2, h - 18 * d);
       return;
     }
     const res = ['', 'Flojo…', 'Regular', '¡Bien! +fuerza', '¡PERFECTO! ++fuerza'];
