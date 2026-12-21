@@ -227,7 +227,7 @@ public class SceneView extends View {
         Data.Digi dg = game.hasPet() ? Data.digi(game.id) : null;
         float bodyW = bgH * 0.20f * tier(dg != null ? dg.stage : 2);
         float cover = Math.max((float) w / bgW, (float) h / bgH) * 1.04f;
-        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.30f / bodyW * zoomUser));
+        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.26f / bodyW * zoomUser));
         zoomCur = zoomCur < 0 ? zTarget : zoomCur + (zTarget - zoomCur) * Math.min(1f, dt * 5f);
         float digiWX = bgW * walkX, groundWY = bgH * 0.88f;
         float camTX = Math.max(0, Math.min(bgW * zoomCur - w, digiWX * zoomCur - w / 2f));
