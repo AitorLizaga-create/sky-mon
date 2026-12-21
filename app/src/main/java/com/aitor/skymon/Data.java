@@ -168,10 +168,11 @@ final class Data {
 
     static Bitmap sprite(Context c, int id) { return bitmap(c, "sprites/" + id + "/idle_0.png"); }
     static Bitmap item(Context c, String name) { return bitmap(c, "items/" + name + ".png"); }
-    static Bitmap homeBg(Context c, int n) { return bitmap(c, String.format("bg/home_%02d.png", n)); }
+    static Bitmap homeBg(Context c, int n) { int k = Math.max(1, homeBgCount(c)); return bitmap(c, String.format("bg/home_%02d.png", ((n % k) + k) % k)); }
+    private static int homeCount = -1;
     static Bitmap battleBg(Context c, int n) { return bitmap(c, String.format("bg/battle_%02d.png", n)); }
     static Bitmap areaBg(Context c, int n) { return bitmap(c, String.format("bg/area_%02d.png", n)); }
-    static int homeBgCount(Context c) { return count(c, "home_"); }
+    static int homeBgCount(Context c) { if (homeCount < 0) homeCount = count(c, "home_"); return homeCount; }
     static int battleBgCount(Context c) { return count(c, "battle_"); }
 
     private static int count(Context c, String prefix) {

@@ -194,8 +194,11 @@ public class SceneView extends View {
         // fondo (al deslizar, el viejo sale por un lado y el nuevo entra por el otro)
         float slide = slideStart > 0 ? Math.min(1f, (now - slideStart) / 260f) : 1f;
         float off = (1 - slide) * (1 - slide);
-        if (slide < 1f && prevBg >= 0) drawBg(c, Data.homeBg(ctx, prevBg), w, h, -slideDir * w * (1 - off));
-        drawBg(c, Data.homeBg(ctx, game.homeBg), w, h, slide < 1f ? slideDir * w * off : 0);
+        // la "camara" sigue un poco al Digimon: el fondo se desplaza al lado contrario (suavizado)
+        float targetPan = Math.max(-1f, Math.min(1f, (walkX - 0.435f) / 0.185f));
+        pan += (targetPan - pan) * Math.min(1f, dt * 2.5f);
+        if (slide < 1f && prevBg >= 0) drawBg(c, prevBg, w, h, -slideDir * w * (1 - off), now);
+        drawBg(c, game.homeBg, w, h, slide < 1f ? slideDir * w * off : 0, now);
         boolean dark = game.lightsOn == 0;
         float ground = h * 0.86f;
 
@@ -298,11 +301,17 @@ public class SceneView extends View {
         postInvalidateOnAnimation();
     }
 
-    private void drawBg(Canvas c, Bitmap bg, int w, int h, float dx) {
+    private float pan = 0;
+
+    /** Fondo n animado, un 16 % mas ancho que la pantalla para poder desplazarlo con el Digimon. */
+    private void drawBg(Canvas c, int n, int w, int h, float dx, long now) {
+        Bitmap bg = Data.homeBg(getContext(), n);
         if (bg == null) return;
-        float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
+        int k = Math.max(1, Data.homeBgCount(getContext()));
+        float sc = Math.max(w * 1.16f / bg.getWidth(), (float) h / bg.getHeight());
         float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-        c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2 + dx, (h - bh) / 2, (w + bw) / 2 + dx, (h + bh) / 2), px);
+        float left = (w - bw) / 2 + dx - pan * (bw - w) / 2, top = (h - bh) / 2;
+        BgFx.draw(c, ((n % k) + k) % k, bg, left, top, sc, now);
     }
 
     private void bubble(Canvas c, float x, float y, String s, int color, long now) {

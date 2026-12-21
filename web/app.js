@@ -177,7 +177,7 @@ function drawScene(now) {
   const [c, w, h] = fitCanvas(sceneCv);
   const dt = Math.min(100, now - (scene.last || now)); scene.last = now;
   c.fillStyle = '#1E2A44'; c.fillRect(0, 0, w, h);
-  cover(c, img('bg/home_' + pad2(game.homeBg) + '.png'), w, h);
+  cover(c, img('bg/home_' + pad2(((game.homeBg % 5) + 5) % 5) + '.png'), w, h);
   const ground = h * 0.86, poop = img('items/poop.png'), ps = Math.max(1, Math.round(h * 0.12 / 16));
   for (let i = 0; i < Math.min(game.poops, 6) && poop; i++) {
     const x = w - (i + 1) * (16 * ps + 6) - 8, wob = Math.sin(now / 300 + i) * 2;
@@ -872,8 +872,8 @@ function buildMore() {
   p.appendChild(lib);
   p.appendChild(el('h2', '', 'Fondo de casa'));
   const row = el('div'); row.style.cssText = 'display:flex;gap:8px';
-  row.appendChild(btn('◀', '', () => { game.homeBg = (game.homeBg + 26) % 27; save(); }));
-  row.appendChild(btn('▶', '', () => { game.homeBg = (game.homeBg + 1) % 27; save(); }));
+  row.appendChild(btn('◀', '', () => { game.homeBg = (game.homeBg + 4) % 5; save(); }));
+  row.appendChild(btn('▶', '', () => { game.homeBg = (game.homeBg + 1) % 5; save(); }));
   p.appendChild(row);
   p.appendChild(el('h2', '', 'Cuenta'));
   if (acct) {

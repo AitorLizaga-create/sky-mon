@@ -1,6 +1,6 @@
 """Genera los recursos de Sky-Mon (sprites, fondos, objetos y datos) a partir del proyecto del vpet ESP32.
 Uso: python3 make_assets.py <carpeta DigimonVPet_C6> <carpeta sd dvp> <salida assets>"""
-import os, re, sys, json, struct
+import os, shutil, glob, re, sys, json, struct
 from PIL import Image
 FW, SD, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 G = os.path.join(FW, 'src', 'Game')
@@ -40,6 +40,10 @@ json.dump(index, open(os.path.join(OUT, 'sprites', 'index.json'), 'w'))
 os.makedirs(os.path.join(OUT, 'bg'), exist_ok=True)
 for f in sorted(os.listdir(os.path.join(SD, 'bg'))):
     if f.endswith('.bin'): dspr(os.path.join(SD, 'bg', f))[0][0].convert('RGB').save(os.path.join(OUT, 'bg', f[:-4] + '.png'))
+# fondos de casa nuevos (pixel art limpio, a su resolucion nativa): sustituyen a los home_ del vpet
+for f in glob.glob(os.path.join(OUT, 'bg', 'home_*.png')): os.remove(f)
+for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bg_home', 'home_*.png'))):
+    shutil.copy(f, os.path.join(OUT, 'bg', os.path.basename(f)))
 
 # ---- objetos (comida, medicina, caca, huevos, digimentales)
 src = open(os.path.join(G, 'ItemSprites.h')).read()
