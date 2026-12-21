@@ -99,7 +99,10 @@ public class BattleView extends View {
     private float popX;
     private int koSide = 0;                                   // 1 cae el mio, 2 cae el rival
 
-    private long attackOnceMs = -1;                           // la animacion de ataque empieza al principio de cada turno
+    private long attackOnceMs = -1;
+
+    /** Duracion total de una animacion: el ataque entero se encaja en su turno (1 s), dure lo que dure. */
+    private static long totalMs(int id, String anim) { long t = 0; for (int x : Data.durations(id, anim)) t += x; return Math.max(1, t); }                           // la animacion de ataque empieza al principio de cada turno
 
     private long tick(long real) {
         if (lastReal == 0) lastReal = real;
@@ -280,7 +283,7 @@ public class BattleView extends View {
         // KO: si tiene animacion de caerse (sprites nuevos) se usa esa; si no, se tumba girando
         boolean faint = fallStart > 0 && Data.hasAnim(id, "faint");
         Bitmap b = faint ? Data.frameOnce(getContext(), id, "faint", real - fallStart - 150)
-                : "attack".equals(anim) && Data.facesRight(id) && attackOnceMs >= 0 ? Data.frameOnce(getContext(), id, "attack", attackOnceMs)
+                : "attack".equals(anim) && Data.facesRight(id) && attackOnceMs >= 0 ? Data.frameOnce(getContext(), id, "attack", attackOnceMs * totalMs(id, "attack") / 1000)
                 : Data.frame(getContext(), id, anim, now);
         if (b == null) return;
         Data.Placed pl = Data.place(getContext(), id, b, cx, ground, h * 0.29f * Data.stageSize(id));

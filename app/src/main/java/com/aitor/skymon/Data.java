@@ -222,7 +222,7 @@ final class Data {
     //      y su lienzo incluye el ataque). Para tratarlos igual se colocan por su CUERPO (lo visible del primer fotograma quieto).
     static boolean facesRight(int id) {
         JSONObject e = spriteIndex != null ? spriteIndex.optJSONObject(String.valueOf(id)) : null;
-        return e != null && "up".equals(e.optString("src"));
+        return e != null && ("up".equals(e.optString("src")) || "r".equals(e.optString("face")));
     }
 
     private static final java.util.HashMap<Integer, Bitmap> icons = new java.util.HashMap<>();

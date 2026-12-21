@@ -34,7 +34,7 @@ function frame(id, anim, ms) {
 const sprite = id => img('sprites/' + id + '/idle_0.png');
 // sprites de dos origenes (vpet: miran a la izquierda; "Digimon Up": a la derecha y con hueco para el ataque):
 // se colocan por su CUERPO, lo visible del primer fotograma quieto
-const facesRight = id => !!(D.idx[id] && D.idx[id].src === 'up');
+const facesRight = id => !!(D.idx[id] && (D.idx[id].src === 'up' || D.idx[id].face === 'r'));
 const bodyCache = {};
 function bodyBox(id) {
   if (bodyCache[id]) return bodyCache[id];
