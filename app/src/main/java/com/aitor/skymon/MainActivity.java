@@ -1174,6 +1174,7 @@ public class MainActivity extends Activity {
         LinearLayout l = moreList;
         l.removeAllViews();
         l.addView(title("Más"));
+        l.addView(button("🛒 Tienda · 🪙 " + Social.coins(this), 0xFFD03A78, v -> { Sfx.tab(this); select(6); }));
         // Digimentales y armor
         l.addView(section("Digimentales"));
         GridLayout dg = new GridLayout(this);
@@ -1387,7 +1388,7 @@ public class MainActivity extends Activity {
             TextView tv = new TextView(this) {
                 @Override protected void onDraw(Canvas c) {
                     float w = getWidth(), h = getHeight(), s = h * 0.42f;
-                    if (currentTab == idx) {
+                    if (navOf(currentTab) == idx) {
                         Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
                         g.setColor(0x337FE3B0);
                         c.drawRoundRect(new RectF(w * 0.14f, h * 0.08f, w * 0.86f, h * 0.92f), 16 * d, 16 * d, g);
@@ -1416,10 +1417,14 @@ public class MainActivity extends Activity {
                 select(idx);
             });
             tabs[i] = tv;
+            if (i == 6) continue;                // la Tienda ya no va abajo: se abre desde "Más"
             nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         }
         return nav;
     }
+
+    /** Boton de abajo que se ilumina: la Tienda cuelga de "Más". */
+    static int navOf(int page) { return page == 6 ? 3 : page; }
 
     void select(int i) {
         View[] pages = {pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames};
@@ -1437,7 +1442,7 @@ public class MainActivity extends Activity {
                 pages[k].setVisibility(View.VISIBLE);
                 if (changed) { pages[k].setAlpha(0f); pages[k].setTranslationY(24 * d); pages[k].animate().alpha(1f).translationY(0).setDuration(240).start(); }
             } else pages[k].setVisibility(View.GONE);
-            tabs[k].setTextColor(k == i ? ACCENT : TEXT2);
+            tabs[k].setTextColor(k == navOf(i) ? ACCENT : TEXT2);
             tabs[k].invalidate();
         }
     }

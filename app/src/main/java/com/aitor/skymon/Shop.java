@@ -164,6 +164,7 @@ final class Shop {
     static void refreshPage(MainActivity a) {
         LinearLayout l = page;
         l.removeAllViews();
+        l.addView(a.button("← Volver a Más", 0xFF3B4A6B, v -> { Sfx.tab(a); a.select(3); }));
         l.addView(a.title("Tienda"));
         TextView coins = new TextView(a);
         coins.setText("🪙 " + Social.coins(a) + " monedas");
