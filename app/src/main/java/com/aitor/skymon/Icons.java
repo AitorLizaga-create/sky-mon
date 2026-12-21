@@ -269,7 +269,7 @@ final class Icons {
                 }
                 p.addCircle(x, y, s * 0.3f, Path.Direction.CW);
                 shape(c, p, s, y - s * 0.4f, y + s * 0.4f, 0xFFC9D3EA, 0xFF6F7A96);
-                fill.setShader(null); fill.setColor(0xFF1E2A44);
+                fill.setShader(null); fill.setColor(Theme.CARD);
                 c.drawCircle(x, y, s * 0.11f, fill);
                 break;
             }

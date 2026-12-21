@@ -148,6 +148,23 @@ final class Shop {
     /** Muebles colocados: lista de [id, x, y, escala] (x = fraccion del ancho, y = fraccion del alto donde apoya). */
     static JSONArray decor(Context c) { JSONArray a = data(c).optJSONArray("decor"); return a != null ? a : new JSONArray(); }
 
+    /** Los adornos ya no se ponen en el Digimon: los que llevaba pasan al suelo de la casa (una vez). */
+    static void migrateWorn(Context c) {
+        JSONObject s = Social.st(c), w = s.optJSONObject("worn");
+        if (w == null || w.length() == 0) return;
+        JSONArray dec = s.optJSONArray("decor");
+        if (dec == null) dec = new JSONArray();
+        java.util.Iterator<String> k = w.keys();
+        int i = 0;
+        while (k.hasNext()) {
+            String id = k.next();
+            if (placedIndex(dec, id) >= 0) continue;
+            try { dec.put(new JSONArray().put(id).put(0.3 + 0.1 * (i++ % 5)).put(0.93).put(1)); } catch (Exception ignored) { }
+        }
+        try { s.put("decor", dec); s.remove("worn"); } catch (Exception ignored) { }
+        Social.save(c, s);
+    }
+
     static void buy(MainActivity a, Item it, Runnable after) {
         int coins = Social.coins(a);
         if (coins < it.price) { Social.toast(a, "Te faltan " + (it.price - coins) + " monedas", false); return; }
@@ -181,15 +198,15 @@ final class Shop {
     static void refreshPage(MainActivity a) {
         LinearLayout l = page;
         l.removeAllViews();
-        l.addView(a.button("← Volver a Más", 0xFF3B4A6B, v -> { Sfx.tab(a); a.select(3); }));
+        l.addView(a.button("← Volver a Más", Theme.BTN, v -> { Sfx.tab(a); a.select(3); }));
         l.addView(a.title("Tienda"));
         TextView coins = new TextView(a);
         coins.setText("🪙 " + Social.coins(a) + " monedas");
         coins.setTextColor(0xFFFFE066); coins.setTextSize(20); coins.setTypeface(Typeface.DEFAULT_BOLD);
         coins.setPadding((int) (4 * a.d), 0, 0, (int) (6 * a.d));
         l.addView(coins);
-        l.addView(a.section("Accesorios para tu Digimon"));
-        l.addView(a.note("Cómpralos y colócalos donde quieras encima de tu Digimon (arrastra y pellizca)."));
+        l.addView(a.section("Adornos"));
+        l.addView(a.note("Gorros, gafas y demás: déjalos por el suelo de la casa donde quieras (arrastra y pellizca)."));
         l.addView(grid(a, ACC));
         l.addView(a.section("Muebles y decoración"));
         l.addView(a.note("Se ponen en la casa de tu Digimon. Puedes moverlos cuando quieras."));
@@ -206,12 +223,12 @@ final class Shop {
         for (Item it : ITEMS) {
             if (it.type != type) continue;
             boolean has = owned(a, it.id);
-            boolean on = type == ACC ? worn.has(it.id) : placedIndex(dec, it.id) >= 0;
+            boolean on = placedIndex(dec, it.id) >= 0;
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER_HORIZONTAL);
             box.setPadding((int) (6 * d), (int) (8 * d), (int) (6 * d), (int) (8 * d));
-            GradientDrawable bg = a.round(0xFF0B1222, 14);
+            GradientDrawable bg = a.round(Theme.DARK, 14);
             bg.setStroke((int) (2 * d), on ? 0xFF7FE3B0 : has ? 0xFF3D9BFF : 0xFF26324D);
             box.setBackground(bg);
             View art = new View(a) {
@@ -228,14 +245,14 @@ final class Shop {
             n.setTextColor(Color.WHITE); n.setTextSize(12); n.setTypeface(Typeface.DEFAULT_BOLD); n.setGravity(Gravity.CENTER);
             box.addView(n);
             TextView pr = new TextView(a);
-            pr.setText(on ? (type == ACC ? "✓ Puesto" : "✓ Colocado") : has ? (type == ACC ? "Ponértelo" : "Colocar") : it.price + " 🪙");
+            pr.setText(on ? "✓ Colocado" : has ? "Colocar" : it.price + " 🪙");
             pr.setTextColor(on ? 0xFF7FE3B0 : has ? 0xFF3D9BFF : 0xFFFFE066); pr.setTextSize(12); pr.setGravity(Gravity.CENTER);
             box.addView(pr);
             Runnable again = () -> { a.refresh(); refreshPage(a); };
             box.setOnClickListener(v -> {
                 Sfx.tap(a);
                 if (!has) { buy(a, it, again); return; }
-                if (type == ACC) editAccessory(a, it, again); else placeDecor(a, it, placedIndex(decor(a), it.id), again);
+                placeDecor(a, it, placedIndex(decor(a), it.id), again);       // adornos y muebles van por la casa
             });
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = cell - (int) (8 * d);
@@ -283,9 +300,9 @@ final class Shop {
                 return true;
             }
             @Override protected void onDraw(Canvas c) {
-                c.drawColor(0xFF101828);
+                c.drawColor(Theme.BG);
                 RectF r = box();
-                p.setColor(0xFF1E2A44);
+                p.setColor(Theme.CARD);
                 c.drawRoundRect(new RectF(r.left - 10, r.top - 10, r.right + 10, r.bottom + 10), 24, 24, p);
                 if (spr != null) {
                     Paint px = new Paint(); px.setFilterBitmap(false);
@@ -298,7 +315,7 @@ final class Shop {
         };
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF101828);
+        root.setBackgroundColor(Theme.BG);
         root.setPadding((int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d));
         TextView title = a.title(it.name + " para " + Data.name(g.id));
         root.addView(title);
@@ -455,11 +472,11 @@ final class Shop {
         };
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF101828);
+        root.setBackgroundColor(Theme.BG);
         root.setPadding((int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d));
         root.addView(a.title("Colocar: " + it.name));
         FrameLayout frame = new FrameLayout(a);
-        frame.setBackground(a.round(0xFF1E2A44, 22));
+        frame.setBackground(a.round(Theme.CARD, 22));
         frame.setClipToOutline(true);
         frame.addView(ed);
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (300 * a.d)));

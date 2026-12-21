@@ -181,7 +181,7 @@ public class BattleView extends View {
             float sc = Math.max((float) (w + 40 * d) / bg.getWidth(), (float) (h + 40 * d) / bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
             Data.draw(c, bg, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
-        } else c.drawColor(0xFF101828);
+        } else c.drawColor(Theme.BG);
 
         float ground = h * 0.86f;
         boolean upMe = Data.facesRight(me) && Data.hasAnim(me, "attack"), upEn = Data.facesRight(enemy) && Data.hasAnim(enemy, "attack");

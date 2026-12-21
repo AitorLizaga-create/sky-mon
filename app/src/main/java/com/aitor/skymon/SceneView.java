@@ -285,7 +285,6 @@ public class SceneView extends View {
             c.scale(j[1], j[2], cx, bottom);
             if (faceRight != Data.facesRight(game.id)) c.scale(-1, 1, cx, 0);
             Data.draw(c, b, pl.dst, px);
-            if (!dead) Shop.drawAccessories(ctx, c, game.id, b, pl, px);     // pegados a la cabeza, a la resolucion del sprite
             c.restore();
             petRect.set(pl.body.left - 10, pl.body.top, pl.body.right + 10, bottom);
             px.setColorFilter(null);

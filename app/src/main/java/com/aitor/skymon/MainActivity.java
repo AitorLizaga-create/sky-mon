@@ -3,6 +3,7 @@ package com.aitor.skymon;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -35,7 +36,14 @@ import java.util.Random;
 import java.util.Set;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF101828, CARD = 0xFF1E2A44, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9;
+    // colores del tema elegido (Mas > Ajustes > Tema); se cargan al abrir
+    static int BG = 0xFF101828, CARD = Theme.CARD, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9;
+
+    static void applyTheme(Context c) {
+        Theme.load(c);
+        BG = Theme.BG; CARD = Theme.CARD; ACCENT = Theme.ACCENT; TEXT2 = Theme.TEXT2;
+        Social.BG = Theme.BG; Social.CARD = Theme.CARD; Social.ACCENT = Theme.ACCENT; Social.TEXT2 = Theme.TEXT2;
+    }
     final Handler handler = new Handler(Looper.getMainLooper());
     final Random rnd = new Random();
     float d;
@@ -111,6 +119,8 @@ public class MainActivity extends Activity {
         Notifier.channels(this);
         Sfx.preload(this);
         game = Game.load(this);
+        applyTheme(this);
+        Shop.migrateWorn(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(CARD);
 
@@ -215,7 +225,7 @@ public class MainActivity extends Activity {
         for (android.widget.EditText e : new android.widget.EditText[]{n, pw}) {
             e.setSingleLine(); e.setTextColor(Color.WHITE); e.setHintTextColor(TEXT2); e.setTextSize(18);
             e.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
-            e.setBackground(round(0xFF0B1222, 14));
+            e.setBackground(round(Theme.DARK, 14));
             e.setLayoutParams(wrap());
             l.addView(e);
         }
@@ -439,12 +449,17 @@ public class MainActivity extends Activity {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         float w = v.getWidth(), h = v.getHeight();
-        p.setColor(CARD);
-        c.drawRoundRect(new RectF(12 * d, 6 * d, w - 12 * d, h - 6 * d), 22 * d, 22 * d, p);
+        GradientDrawable panel = round(CARD, 22);
+        panel.setBounds((int) (12 * d), (int) (6 * d), (int) (w - 12 * d), (int) (h - 6 * d));
+        panel.draw(c);
         if (!game.hasPet()) return;
+        // en Normal los errores de cuidado no se ven (como en el vpet): esa fila pasa a ser el % de victorias
+        boolean ez = easy(this);
+        int pct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
         int[][] rows = {{game.hunger, 4, 0xFFFF9F1C, 0xFF4A3B2A}, {game.strength, 4, 0xFFFF3B5C, 0xFF4A2A2E},
-                {Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A}, {Math.min(game.training / 10, 20), 20, 0xFF42A5F5, 0xFF243A55}};
-        String[] names = {"Hambre", "Fuerza", "Errores " + game.careMistakes, "Entr. " + Game.trainingText(game.training)};
+                ez ? new int[]{Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A} : new int[]{(pct + 5) / 10, 10, 0xFF66BB6A, 0xFF263B2A},
+                {Math.min(game.training / 10, 20), 20, 0xFF42A5F5, 0xFF243A55}};
+        String[] names = {"Hambre", "Fuerza", ez ? "Errores " + game.careMistakes : "Victorias " + pct + "%", "Entr. " + Game.trainingText(game.training)};
         for (int r = 0; r < 4; r++) {
             float y = (34 + r * 38) * d;
             t.setColor(Color.WHITE); t.setTextSize(15 * d); t.setTextAlign(Paint.Align.LEFT);
@@ -454,12 +469,8 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < 4; i++) drawHeart(c, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : 0xFF2C3650, p);
                 continue;
             }
-            float x0 = 120 * d, x1 = w - 30 * d, gap = max > 10 ? 2 * d : 5 * d, seg = (x1 - x0 - gap * (max - 1)) / max;
-            for (int i = 0; i < max; i++) {
-                float x = x0 + i * (seg + gap);
-                p.setColor(i < rows[r][0] ? rows[r][2] : rows[r][3]);
-                c.drawRoundRect(new RectF(x, y - 10 * d, x + seg, y + 10 * d), 6 * d, 6 * d, p);
-            }
+            // barra pixel art por bloques (con luz arriba)
+            Theme.pixelBar(c, new RectF(120 * d, y - 11 * d, w - 30 * d, y + 11 * d), rows[r][0] / (float) max, rows[r][2], d);
         }
         int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
         t.setTextSize(13 * d); t.setColor(TEXT2);
@@ -482,6 +493,11 @@ public class MainActivity extends Activity {
             else {
                 int m = rem / 60, dd = m / 1440, hh = (m % 1440) / 60, mm = m % 60;
                 evo = "⏳ Digievoluciona en " + (dd > 0 ? dd + " d " : "") + (hh > 0 || dd > 0 ? hh + " h " : "") + mm + " min";
+            }
+            // modo Facil: tambien dice en que se convertiria ahora mismo
+            if (easy(this) && rem >= 0 && game.dead == 0) {
+                int nx = game.evolutionCandidate();
+                evo += nx >= 0 ? "  →  " + Data.name(nx) : "  →  (ninguna aún)";
             }
             if (game.frozen != 0) evo = "❄ Congelado: el tiempo no corre";
             else if (game.calling == 1) evo = "❗ Tiene hambre";
@@ -642,7 +658,7 @@ public class MainActivity extends Activity {
             l.addView(note(Data.name(game.id) + "  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + (tn.isEmpty() ? "" : "  ·  " + tn)
                     + "\n⚡ Poder " + game.power() + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap()
                     + "\n" + game.age + " días  ·  " + game.weight + " g"
-                    + "\n🏋 Entrenos " + Game.trainingText(game.training) + "  ·  errores de cuidado " + game.careMistakes
+                    + "\n🏋 Entrenos " + Game.trainingText(game.training) + (easy(this) ? "  ·  errores de cuidado " + game.careMistakes : "")
                     + "\nEn esta etapa: " + game.battlesStage + " combates, " + (game.battlesStage > 0 ? game.winsStage * 100 / game.battlesStage : 0) + "% victorias"
                     + "\nCombates totales " + game.battlesTotal + "  ·  victorias " + game.winsTotal));
             l.addView(note("Entrenos: PERFECTO +1 · Bien +0,6 · Regular +0,4 · Flojo +0,2 · combate en zona +0,5. Vuelven a 0 al digievolucionar."));
@@ -663,7 +679,7 @@ public class MainActivity extends Activity {
                 say("Hora del juego: " + hhmm(Game.clockSec()), true);
             }, now / 3600, (now / 60) % 60, true).show();
         }));
-        if (Game.clockOffset != 0) l.addView(button("Usar la hora del móvil", 0xFF3B4A6B, v -> {
+        if (Game.clockOffset != 0) l.addView(button("Usar la hora del móvil", Theme.BTN, v -> {
             Game.clockOffset = 0;
             prefs.edit().remove("clockOffset").apply();
             closeOverlay(); showStatus();
@@ -693,7 +709,7 @@ public class MainActivity extends Activity {
             if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
             final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
             String label = st != null ? "Sacar " + (i + 1) + ": " + Data.name(st.id) + "  Nv " + st.level : "Guardar en hueco " + (i + 1) + " (vacío)";
-            l.addView(button(label, st != null ? 0xFF2E5B8A : 0xFF3B4A6B, v -> {
+            l.addView(button(label, st != null ? 0xFF2E5B8A : Theme.BTN, v -> {
                 String q = st != null ? "¿Sacar a " + Data.name(st.id) + "?" + (game.hasPet() && game.dead == 0 ? " " + Data.name(game.id) + " se guardará en su lugar." : "")
                         : "¿Guardar a " + Data.name(game.id) + "? Empezarás con un huevo nuevo.";
                 new AlertDialog.Builder(this).setTitle("Backup").setMessage(q)
@@ -702,7 +718,7 @@ public class MainActivity extends Activity {
             }));
         }
         l.addView(note("En el backup el tiempo no corre: tu Digimon queda tal cual hasta que lo saques."));
-        l.addView(button("Cerrar", 0xFF3B4A6B, v -> closeOverlay()));
+        l.addView(button("Cerrar", Theme.BTN, v -> closeOverlay()));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
@@ -1079,7 +1095,7 @@ public class MainActivity extends Activity {
             int id = guideFocus >= 0 ? guideFocus : me;
             Data.Digi g = Data.digi(id);
             if (g == null) { guideList.addView(note("Elige un huevo o quita el filtro para ver todos.")); return; }
-            if (guideFocus >= 0 && guideFocus != me && me >= 0) guideList.addView(button("← Volver a mi Digimon", 0xFF3B4A6B, v -> { guideFocus = -1; buildGuideList(); }));
+            if (guideFocus >= 0 && guideFocus != me && me >= 0) guideList.addView(button("← Volver a mi Digimon", Theme.BTN, v -> { guideFocus = -1; buildGuideList(); }));
             guideList.addView(digiRow(g, Data.STAGES[Math.min(g.stage, 6)] + (g.attr.isEmpty() ? "" : " · " + g.attr) + (id == me ? "  (el tuyo)" : ""), true));
             String desc = Data.desc(this, id);
             boolean known = gotSet().contains(id) || seenSet().contains(id) || id == me;
@@ -1091,7 +1107,7 @@ public class MainActivity extends Activity {
                 dv.setLineSpacing(3 * d, 1f);
                 dv.setTypeface(Typeface.MONOSPACE);
                 dv.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
-                GradientDrawable bg = round(0xFF0B1222, 14);
+                GradientDrawable bg = round(Theme.DARK, 14);
                 bg.setStroke((int) (2 * d), 0xFF26324D);
                 dv.setBackground(bg);
                 dv.setLayoutParams(wrap());
@@ -1117,8 +1133,8 @@ public class MainActivity extends Activity {
             guideList.addView(section("Evoluciona a"));
             if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
             // con los datos de ahora, a cual digievolucionaria tu Digimon (resaltado en azul)
-            int next = (id == me && game.dead == 0) ? game.evolutionCandidate() : -1;
-            if (id == me && !g.evo.isEmpty())
+            int next = (id == me && game.dead == 0 && easy(this)) ? game.evolutionCandidate() : -1;
+            if (id == me && !g.evo.isEmpty() && easy(this))
                 guideList.addView(note(next >= 0 ? "En azul: a lo que digievolucionaría ahora mismo con sus errores, entrenos y combates actuales." : "Ahora mismo no cumple ninguna condición: seguirá igual si no cambia nada."));
             for (Data.Evo e : g.evo) {
                 Data.Digi n = Data.digi(e.to);
@@ -1174,6 +1190,136 @@ public class MainActivity extends Activity {
         moreList = column();
         sv.addView(moreList);
         return sv;
+    }
+
+    static boolean easy(Context c) { return "facil".equals(Game.prefs(c).getString("difficulty", "normal")); }
+
+    interface OnPick { void picked(int which); }
+
+    /** Desplegable con el estilo del tema. */
+    private View dropdown(String[] items, int sel, OnPick cb) {
+        android.widget.Spinner sp = new android.widget.Spinner(this, android.widget.Spinner.MODE_DROPDOWN);
+        android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+            @Override public View getView(int pos, View cv, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, cv, parent);
+                t.setTextColor(Theme.TEXT); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
+                return t;
+            }
+            @Override public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                TextView t = (TextView) super.getDropDownView(pos, cv, parent);
+                t.setTextColor(Theme.TEXT); t.setBackgroundColor(Theme.CARD);
+                t.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+                return t;
+            }
+        };
+        sp.setAdapter(ad);
+        sp.setSelection(Math.max(0, sel), false);
+        sp.setBackground(round(CARD, 14));
+        sp.setPopupBackgroundDrawable(round(CARD, 14));
+        sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            boolean first = true;
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                if (first) { first = false; return; }
+                Sfx.tab(MainActivity.this); cb.picked(pos);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        return sp;
+    }
+
+    /** Muestras de los temas (fondo con su borde y una letra) + "Personalizado". */
+    private View themePicker() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        String cur = prefs.getString("theme", "Noche");
+        java.util.List<String[]> all = new java.util.ArrayList<>(java.util.Arrays.asList(Theme.PRESETS));
+        int[] cust = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0), prefs.getInt("th_text", Color.WHITE)};
+        all.add(new String[]{"Personalizado", String.format("#%06X", cust[0] & 0xFFFFFF), String.format("#%06X", cust[1] & 0xFFFFFF), String.format("#%06X", cust[2] & 0xFFFFFF)});
+        for (String[] t : all) {
+            int bg = Color.parseColor(t[1]), br = Color.parseColor(t[2]), tx = Color.parseColor(t[3]);
+            TextView sw = new TextView(this);
+            sw.setText(t[0].equals("Personalizado") ? "✎\nPerso-\nnalizado" : "Aa\n" + t[0]);
+            sw.setGravity(Gravity.CENTER);
+            sw.setTextColor(tx); sw.setTextSize(12); sw.setTypeface(Typeface.DEFAULT_BOLD);
+            Theme.Box bx = new Theme.Box(Theme.mix(bg, br, 0.08f), d, false);
+            bx.setStroke(1, t[0].equals(cur) ? Theme.light(br, 0.4f) : br);
+            sw.setBackground(bx);
+            if (t[0].equals(cur)) sw.setElevation(6 * d);
+            sw.setOnClickListener(v -> {
+                Sfx.tab(this);
+                if (t[0].equals("Personalizado")) { customTheme(); return; }
+                prefs.edit().putString("theme", t[0]).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (74 * d), (int) (74 * d));
+            lp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (8 * d));
+            row.addView(sw, lp);
+        }
+        hs.addView(row);
+        return hs;
+    }
+
+    /** Tema personalizado: tono y luz para el fondo, los bordes y las letras, con vista previa en vivo. */
+    private void customTheme() {
+        int[] col = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0), prefs.getInt("th_text", Color.WHITE)};
+        String[] names = {"Fondo", "Bordes", "Letras"};
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), 0);
+        TextView prev = new TextView(this);
+        prev.setGravity(Gravity.CENTER);
+        prev.setTextSize(16); prev.setTypeface(Typeface.DEFAULT_BOLD);
+        prev.setText("Así se verá Sky-Mon");
+        Runnable paint = () -> {
+            Theme.Box bx = new Theme.Box(Theme.mix(col[0], col[1], 0.1f), d, false);
+            bx.setStroke(1, col[1]);
+            prev.setBackground(bx);
+            prev.setTextColor(col[2]);
+        };
+        paint.run();
+        box.addView(prev, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (64 * d)));
+        for (int k = 0; k < 3; k++) {
+            final int kk = k;
+            float[] hl = Theme.toHsl(col[k]);
+            TextView lab = new TextView(this);
+            lab.setText(names[k]); lab.setTypeface(Typeface.DEFAULT_BOLD); lab.setPadding(0, (int) (12 * d), 0, 0);
+            box.addView(lab);
+            android.widget.SeekBar hue = new android.widget.SeekBar(this), lum = new android.widget.SeekBar(this);
+            hue.setMax(360); hue.setProgress((int) hl[0]);
+            lum.setMax(100); lum.setProgress((int) (hl[1] * 100));
+            // la barra de tono pinta el arcoiris
+            GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000});
+            rainbow.setCornerRadius(6 * d);
+            hue.setProgressDrawable(rainbow);
+            android.widget.SeekBar.OnSeekBarChangeListener ch = new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) {
+                    col[kk] = Theme.hsl(hue.getProgress() % 360, lum.getProgress() / 100f);
+                    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                            new int[]{0xFF000000, Theme.hsl(hue.getProgress() % 360, 0.5f), 0xFFFFFFFF});
+                    g.setCornerRadius(6 * d);
+                    lum.setProgressDrawable(g);
+                    paint.run();
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
+            };
+            hue.setOnSeekBarChangeListener(ch); lum.setOnSeekBarChangeListener(ch);
+            GradientDrawable g0 = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF000000, Theme.hsl(hl[0], 0.5f), 0xFFFFFFFF});
+            g0.setCornerRadius(6 * d);
+            lum.setProgressDrawable(g0);
+            box.addView(note("Tono")); box.addView(hue);
+            box.addView(note("Luz")); box.addView(lum);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this).setTitle("Tema personalizado").setView(sv)
+                .setPositiveButton("Usar", (dl, w) -> {
+                    prefs.edit().putString("theme", "Personalizado").putInt("th_bg", col[0]).putInt("th_border", col[1]).putInt("th_text", col[2]).apply();
+                    recreate();
+                }).setNegativeButton("Cancelar", null).show();
     }
 
     /** Seccion plegable de "Más": la cabecera abre/cierra y se recuerda abierta o cerrada. */
@@ -1278,12 +1424,26 @@ public class MainActivity extends Activity {
             if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
             final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
             String label = st != null ? (s + 1) + ": " + Data.name(st.id) + "  Nv " + st.level + "  ·  recuperar" : (s + 1) + ": vacío  ·  guardar el actual";
-            l.addView(button(label, st != null ? 0xFF2E5B8A : 0xFF3B4A6B, v -> backup(slot, st)));
+            l.addView(button(label, st != null ? 0xFF2E5B8A : Theme.BTN, v -> backup(slot, st)));
         }
         l.addView(note("Guardar: tu Digimon queda a salvo y empiezas con un huevo. Recuperar: vuelve, y el que tenías se guarda en su lugar."));
         // fondo de casa
         // ajustes
         l = fold(root, "⚙️ Ajustes", "aj", false);
+        // dificultad: en Facil se ven los errores de cuidado y a que va a digievolucionar
+        l.addView(section("🎚 Dificultad"));
+        l.addView(dropdown(new String[]{"Normal", "Fácil (ves errores y a qué evoluciona)"}, easy(this) ? 1 : 0, w -> {
+            prefs.edit().putString("difficulty", w == 1 ? "facil" : "normal").apply();
+            refresh(); buildGuideList();
+        }), wrap());
+        l.addView(section("🎨 Tema"));
+        l.addView(note("Cambia el fondo, los bordes y las letras de toda la app."));
+        l.addView(themePicker());
+        l.addView(section("🖼 Marco"));
+        l.addView(dropdown(Theme.FRAMES, java.util.Arrays.asList(Theme.FRAMES).indexOf(Theme.frame), w -> {
+            prefs.edit().putString("frame", Theme.FRAMES[w]).apply();
+            recreate();
+        }), wrap());
         l.addView(note("Fondo de casa: desliza el dedo de lado a lado sobre la pantalla de tu Digimon."));
         Switch snd = new Switch(this);
         snd.setText("Sonidos 8 bits");
@@ -1296,7 +1456,7 @@ public class MainActivity extends Activity {
         l.addView(toggle("📳 Vibración", "vibration", true, on -> { if (on) Fx.medium(this); }), wrap());
         l.addView(toggle("Reducir temblor de pantalla", "reduceShake", false, null), wrap());
         l.addView(toggle("Reducir destellos (cambia el flash blanco por un tinte)", "reduceFlash", false, null), wrap());
-        l.addView(button("Servidor online: " + server().replace("https://", ""), 0xFF3B4A6B, v -> {
+        l.addView(button("Servidor online: " + server().replace("https://", ""), Theme.BTN, v -> {
             android.widget.EditText in = new android.widget.EditText(this);
             in.setText(server());
             new AlertDialog.Builder(this).setTitle("Dirección del servidor de salas").setView(in)
@@ -1304,7 +1464,7 @@ public class MainActivity extends Activity {
                     .setNeutralButton("Por defecto", (dl, w) -> { prefs.edit().remove("server").apply(); buildMoreList(); })
                     .setNegativeButton("Cancelar", null).show();
         }));
-        l.addView(button("Probar conexión con el servidor", 0xFF3B4A6B, v ->
+        l.addView(button("Probar conexión con el servidor", Theme.BTN, v ->
                 Online.call(server(), "GET", "/api/ping", null, (ok, err) -> { select(0); say(err == null ? "Servidor online OK" : err, err == null); })));
         String vn = "";
         try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
@@ -1333,7 +1493,7 @@ public class MainActivity extends Activity {
         if (!pm.isIgnoringBatteryOptimizations(getPackageName()))
             l.addView(button("🔋 Quitar el ahorro de batería a Sky-Mon", 0xFFB5751B, v ->
                     startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))));
-        l.addView(button("Notificaciones de Sky-Mon", 0xFF3B4A6B, v ->
+        l.addView(button("Notificaciones de Sky-Mon", Theme.BTN, v ->
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))));
         l.addView(button("Empezar de nuevo con un huevo", 0xFF8A2B2B, v -> new AlertDialog.Builder(this)
                 .setTitle("¿Seguro?").setMessage("Perderás a " + Data.name(game.id) + " (si no lo guardas en el Backup).")
@@ -1551,7 +1711,7 @@ public class MainActivity extends Activity {
     TextView title(String s) {
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextColor(Color.WHITE);
+        tv.setTextColor(Theme.TEXT);
         tv.setTextSize(24);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setPadding((int) (4 * d), (int) (6 * d), 0, (int) (12 * d));
@@ -1577,9 +1737,9 @@ public class MainActivity extends Activity {
         return tv;
     }
 
+    /** Fondo de cualquier caja: pixel art del tema (los paneles del color de tarjeta llevan el marco elegido). */
     GradientDrawable round(int color, float r) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
+        GradientDrawable g = Theme.box(color, d);
         g.setCornerRadius(r * d);
         return g;
     }
@@ -1593,12 +1753,14 @@ public class MainActivity extends Activity {
     TextView button(String s, int color, View.OnClickListener l) {
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextColor(Color.WHITE);
+        tv.setTextColor(Theme.TEXT);
         tv.setTextSize(15);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setLetterSpacing(0.03f);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding((int) (10 * d), (int) (14 * d), (int) (10 * d), (int) (14 * d));
-        tv.setBackground(round(color, 16));
+        tv.setBackground(Theme.button(color, d));
+        tv.setShadowLayer(0.01f, 0, 1.5f * d, 0x66000000);
         tv.setOnClickListener(v -> {
             v.setScaleX(0.94f); v.setScaleY(0.94f);
             v.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(new OvershootInterpolator(3f)).start();

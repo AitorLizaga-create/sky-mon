@@ -29,7 +29,7 @@ public class PixelButton extends View {
         P.put("alert", new int[]{0x0, 0x180, 0x3c0, 0x7e0, 0x660, 0xe70, 0xe70, 0x1e78, 0x1e78, 0x3e7c, 0x3ffc, 0x7e7e, 0x7e7e, 0xffff, 0x0, 0x0});
     }
 
-    private static final int BG = 0xFF0B1222, EDGE = 0xFF26324D, BLUE = 0xFF3D9BFF, BLUE_BG = 0xFF0F2A55;
+    private static final int BLUE = 0xFF3D9BFF, BLUE_BG = 0xFF0F2A55;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), px = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] icon;
     private final String label;
@@ -84,13 +84,11 @@ public class PixelButton extends View {
             glow.setColor(blink ? 0x88FF3B3B : (((int) (0x99 * blue)) << 24) | (BLUE & 0xFFFFFF));
             c.drawRoundRect(r, 14 * d, 14 * d, glow);
         }
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(mix(BG, BLUE_BG, blue));
-        c.drawRoundRect(r, 14 * d, 14 * d, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.5f * d);
-        p.setColor(blink ? 0xFFFF5A5A : mix(EDGE, BLUE, blue));
-        c.drawRoundRect(r, 14 * d, 14 * d, p);
+        // caja pixel art del tema (borde del color del tema; al pulsar se ilumina)
+        Theme.Box bx = new Theme.Box(mix(Theme.DARK, BLUE_BG, blue), d, false);
+        bx.setStroke(1, blink ? 0xFFFF5A5A : mix(Theme.BORDER, BLUE, blue));
+        bx.setBounds((int) r.left, (int) r.top, (int) r.right, (int) r.bottom);
+        bx.draw(c);
         // icono 16x16 pixel a pixel
         float cell = Math.min((w - 20 * d) / 16f, (h - 26 * d) / 16f);
         cell = Math.max(1, (float) Math.floor(cell));

@@ -36,7 +36,8 @@ import java.util.Random;
  * ranking mundial, amigos y grupos (chat, retos y el "mundillo" donde se juntan los Digimon del grupo).
  */
 final class Social {
-    static final int BG = 0xFF101828, CARD = 0xFF1E2A44, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9, GOLD = 0xFFFFE066;
+    static int BG = Theme.BG, CARD = Theme.CARD, ACCENT = 0xFF7FE3B0, TEXT2 = 0xFF9FB3D9;
+    static final int GOLD = 0xFFFFE066;
     private static final Random rnd = new Random();
 
     // =============================================================== datos locales (van en la copia de la cuenta)
@@ -266,7 +267,7 @@ final class Social {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
-        GradientDrawable bg = a.round(0xFF16233D, 20);
+        GradientDrawable bg = a.round(Theme.CARD, 20);
         bg.setStroke((int) (2 * d), RANK_COLOR[ri]);
         card.setBackground(bg);
         TextView nm = new TextView(a);
@@ -291,9 +292,9 @@ final class Social {
         l.addView(card);
         l.addView(a.button("👤 Mi perfil y foto", 0xFF2E5B8A, v -> showProfile(a)));
         LinearLayout row = new LinearLayout(a);
-        row.addView(a.button("🏷 Título", 0xFF3B4A6B, v -> chooseTitle(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(a.button("🏆 Logros", 0xFF3B4A6B, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(a.button("🌍 Top", 0xFF3B4A6B, v -> showTop(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏷 Título", Theme.BTN, v -> chooseTitle(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏆 Logros", Theme.BTN, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🌍 Top", Theme.BTN, v -> showTop(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         l.addView(row);
         // ---- amigos y grupos (se cargan del servidor)
         l.addView(a.section("Amigos"));
@@ -443,7 +444,7 @@ final class Social {
                 row.setOnClickListener(v -> showUser(a, p.optString("name")));
                 l.addView(row);
             }
-            l.addView(a.button("Cerrar", 0xFF3B4A6B, v -> a.closeOverlay()));
+            l.addView(a.button("Cerrar", Theme.BTN, v -> a.closeOverlay()));
             sv.addView(l);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             lp.setMargins((int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d), (int) (12 * a.d));
@@ -471,7 +472,7 @@ final class Social {
     static void round(ImageView iv) {
         GradientDrawable o = new GradientDrawable();
         o.setShape(GradientDrawable.OVAL);
-        o.setColor(0xFF0B1222);
+        o.setColor(Theme.DARK);
         iv.setBackground(o);
         iv.setClipToOutline(true);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -520,7 +521,7 @@ final class Social {
                 // el sprite ampliado sin suavizar, centrado sobre fondo oscuro
                 Bitmap out = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
                 Canvas c = new Canvas(out);
-                c.drawColor(0xFF16233D);
+                c.drawColor(Theme.CARD);
                 int[] vis = Data.visibleRows(sp);
                 float visH = vis[1] - vis[0] + 1, sc = Math.min(130f / visH, 140f / sp.getWidth());
                 Paint px = new Paint(); px.setFilterBitmap(false);
@@ -556,7 +557,7 @@ final class Social {
         custom.setLayoutParams(clp);
         custom.setOnClickListener(v -> { Sfx.tap(a); a.closeOverlay(); a.pickAvatar(); });
         l.addView(custom);
-        l.addView(a.button("Cancelar", 0xFF3B4A6B, v -> { a.closeOverlay(); showProfile(a); }));
+        l.addView(a.button("Cancelar", Theme.BTN, v -> { a.closeOverlay(); showProfile(a); }));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         lp.setMargins((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
@@ -655,7 +656,7 @@ final class Social {
         root.addView(a.note("Arrastra para mover la foto y pellizca para acercarla. Lo que quede dentro del círculo será tu foto."));
         root.addView(crop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         LinearLayout row = new LinearLayout(a);
-        row.addView(a.button("Cancelar", 0xFF3B4A6B, v -> { a.closeOverlay(); showProfile(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("Cancelar", Theme.BTN, v -> { a.closeOverlay(); showProfile(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(a.button("✓ Usar esta foto", 0xFF2E8A5B, v -> {
             try {
                 Bitmap out = crop.result();
@@ -706,7 +707,7 @@ final class Social {
         ScrollView sv = new ScrollView(a);
         LinearLayout l = a.column();
         l.setGravity(Gravity.CENTER_HORIZONTAL);
-        GradientDrawable bg = a.round(0xFF16233D, 26);
+        GradientDrawable bg = a.round(Theme.CARD, 26);
         bg.setStroke((int) (2 * d), RANK_COLOR[ri]);
         l.setBackground(bg);
         ImageView av = new ImageView(a);
@@ -715,7 +716,7 @@ final class Social {
         if (mine != null) av.setImageBitmap(mine);
         else if (g.hasPet()) { Bitmap sp = Data.icon(a, g.id); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
         GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL); ring.setColor(0xFF0B1222); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
+        ring.setShape(GradientDrawable.OVAL); ring.setColor(Theme.DARK); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
         av.setBackground(ring);
         av.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
         av.setOnClickListener(v -> chooseAvatar(a));
@@ -751,10 +752,10 @@ final class Social {
         l.addView(bar(a, "📖 Library", lib + " / " + Data.digis.size(), lib / (float) Math.max(1, Data.digis.size()), 0xFF42A5F5));
         l.addView(bar(a, "🪙 Monedas", coins + (coins < 200 ? " / 200 para un grupo" : ""), Math.min(1f, coins / 200f), 0xFFFFE066));
         LinearLayout row = new LinearLayout(a);
-        row.addView(a.button("🏷 Título", 0xFF3B4A6B, v -> { a.closeOverlay(); chooseTitle(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(a.button("🏆 Logros", 0xFF3B4A6B, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏷 Título", Theme.BTN, v -> { a.closeOverlay(); chooseTitle(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(a.button("🏆 Logros", Theme.BTN, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         l.addView(row);
-        l.addView(a.button("Cerrar", 0xFF3B4A6B, v -> a.closeOverlay()));
+        l.addView(a.button("Cerrar", Theme.BTN, v -> a.closeOverlay()));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
@@ -916,7 +917,7 @@ final class Social {
         who.setTextColor(Color.WHITE);
         l.addView(who);
         l.addView(a.button("⚔ ¡Pelear!", 0xFFB5751B, v -> arcadeFight(a, enemy, level, step)));
-        l.addView(a.button("Salir", 0xFF3B4A6B, v -> a.closeOverlay()));
+        l.addView(a.button("Salir", Theme.BTN, v -> a.closeOverlay()));
         l.addView(a.note("Puntos por victoria: 10 + 3 por cada rival que llevas. Completar los 30: +200.\nEl Arcade no cansa ni enferma a tu Digimon, pero sí gana exp y monedas."));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -1069,7 +1070,7 @@ final class Social {
         if (myGroups != null && myGroups.length() > 1) {
             String[] names = new String[myGroups.length()];
             for (int i = 0; i < names.length; i++) names[i] = myGroups.optJSONObject(i).optString("name");
-            TextView sw = a.button("⇄", 0xFF3B4A6B, v -> new AlertDialog.Builder(a).setTitle("Tus guilds").setItems(names, (dl, w) -> openGroup(a, myGroups.optJSONObject(w).optInt("id"))).show());
+            TextView sw = a.button("⇄", Theme.BTN, v -> new AlertDialog.Builder(a).setTitle("Tus guilds").setItems(names, (dl, w) -> openGroup(a, myGroups.optJSONObject(w).optInt("id"))).show());
             head.addView(sw, new LinearLayout.LayoutParams((int) (56 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         root.addView(head);
@@ -1086,9 +1087,9 @@ final class Social {
         ScrollView chatScroll = new ScrollView(a), memScroll = new ScrollView(a);
         chatScroll.addView(chat); memScroll.addView(members);
         memScroll.setVisibility(View.GONE);
-        TextView tChat = a.button("💬 Chat", 0xFF24456B, null), tMem = a.button("🛡 Miembros", 0xFF3B4A6B, null);
-        tChat.setOnClickListener(v -> { chatScroll.setVisibility(View.VISIBLE); memScroll.setVisibility(View.GONE); tChat.setBackground(a.round(0xFF24456B, 16)); tMem.setBackground(a.round(0xFF3B4A6B, 16)); });
-        tMem.setOnClickListener(v -> { chatScroll.setVisibility(View.GONE); memScroll.setVisibility(View.VISIBLE); tMem.setBackground(a.round(0xFF24456B, 16)); tChat.setBackground(a.round(0xFF3B4A6B, 16)); });
+        TextView tChat = a.button("💬 Chat", 0xFF24456B, null), tMem = a.button("🛡 Miembros", Theme.BTN, null);
+        tChat.setOnClickListener(v -> { chatScroll.setVisibility(View.VISIBLE); memScroll.setVisibility(View.GONE); tChat.setBackground(a.round(0xFF24456B, 16)); tMem.setBackground(a.round(Theme.BTN, 16)); });
+        tMem.setOnClickListener(v -> { chatScroll.setVisibility(View.GONE); memScroll.setVisibility(View.VISIBLE); tMem.setBackground(a.round(0xFF24456B, 16)); tChat.setBackground(a.round(Theme.BTN, 16)); });
         tabs.addView(tChat, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         tabs.addView(tMem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(tabs);
@@ -1099,7 +1100,7 @@ final class Social {
         EditText msg = new EditText(a);
         msg.setHint("Escribe al grupo…");
         msg.setTextColor(Color.WHITE); msg.setHintTextColor(TEXT2); msg.setSingleLine();
-        msg.setBackground(a.round(0xFF0B1222, 14));
+        msg.setBackground(a.round(Theme.DARK, 14));
         msg.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
         send.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView sb = a.button("➤", 0xFF2E8A5B, v -> {

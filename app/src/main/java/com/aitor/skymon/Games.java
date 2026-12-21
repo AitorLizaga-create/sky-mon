@@ -57,7 +57,7 @@ final class Games {
             LinearLayout card = new LinearLayout(a);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
-            GradientDrawable bg = a.round(0xFF16233D, 20);
+            GradientDrawable bg = a.round(Theme.CARD, 20);
             bg.setStroke((int) (2 * d), 0xFF26324D);
             card.setBackground(bg);
             TextView t = new TextView(a);
@@ -144,7 +144,7 @@ final class Games {
         @Override protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             long now = now();
-            c.drawColor(0xFF101828);
+            c.drawColor(Theme.BG);
             drawGame(c, w, h, now);
             // marcador
             t.setColor(Color.WHITE); t.setTextSize(20 * d); t.setTextAlign(Paint.Align.LEFT);
@@ -187,7 +187,7 @@ final class Games {
                 againBtn.set(w * 0.15f, h * 0.6f, w * 0.85f, h * 0.6f + 56 * d);
                 exitBtn.set(w * 0.15f, h * 0.6f + 68 * d, w * 0.85f, h * 0.6f + 124 * d);
                 p.setColor(0xFF2E8A5B); c.drawRoundRect(againBtn, 16 * d, 16 * d, p);
-                p.setColor(0xFF3B4A6B); c.drawRoundRect(exitBtn, 16 * d, 16 * d, p);
+                p.setColor(Theme.BTN); c.drawRoundRect(exitBtn, 16 * d, 16 * d, p);
                 t.setColor(Color.WHITE); t.setTextSize(18 * d);
                 c.drawText("▶ Otra vez", w / 2f, againBtn.centerY() + 6 * d, t);
                 c.drawText("Salir", w / 2f, exitBtn.centerY() + 6 * d, t);
@@ -410,7 +410,7 @@ final class Games {
             for (int i = 0; i < 3; i++) {
                 RectF r = btn[i];
                 r.set(w * (0.06f + i * 0.31f), h * 0.72f, w * (0.06f + i * 0.31f) + w * 0.26f, h * 0.72f + w * 0.26f);
-                p.setColor(dir == i && showing < 0 ? 0xFF3D9BFF : 0xFF0B1222);
+                p.setColor(dir == i && showing < 0 ? 0xFF3D9BFF : Theme.DARK);
                 c.drawRoundRect(r, 18 * d, 18 * d, p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor(0xFF26324D);
                 c.drawRoundRect(r, 18 * d, 18 * d, p); p.setStyle(Paint.Style.FILL);
