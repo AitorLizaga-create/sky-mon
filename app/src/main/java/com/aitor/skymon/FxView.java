@@ -3,6 +3,7 @@ package com.aitor.skymon;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -101,7 +102,105 @@ public class FxView extends View {
         return new float[]{sc, left, top};
     }
 
+    // ---- escenario 3D de digievolucion: 64 fotogramas renderizados del modelo (anillos de codigo y "EVOLUTION" girando,
+    //      helice de ADN, lineas de luz en la pared). Se decodifica solo el fotograma que toca, reutilizando la memoria.
+    private Bitmap frame3d;
+    private int frame3dIdx = -1;
+
+    private Bitmap evo3d(long el) {
+        int k = (int) ((el / 62) % 64);
+        if (k == frame3dIdx && frame3d != null) return frame3d;
+        try (java.io.InputStream in = getContext().getAssets().open(String.format("evo3d/f%02d.jpg", k))) {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            o.inMutable = true;
+            if (frame3d != null) o.inBitmap = frame3d;
+            frame3d = android.graphics.BitmapFactory.decodeStream(in, null, o);
+            frame3dIdx = k;
+        } catch (Exception e) { /* se queda el anterior */ }
+        return frame3d;
+    }
+
     private void drawEvolve(Canvas c, int w, int h, long el) {
+        boolean showNew = el > 3600;
+        boolean calm = Fx.reduceFlash(getContext());
+        Bitmap bg = evo3d(el);
+        float sc = bg != null ? Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight()) : 1;
+        float bh = bg != null ? bg.getHeight() * sc : h, top = (h - bh) / 2;
+        if (bg != null) {
+            float bw = bg.getWidth() * sc;
+            Paint q = new Paint(Paint.FILTER_BITMAP_FLAG);
+            c.drawBitmap(bg, null, new RectF((w - bw) / 2, top, (w + bw) / 2, top + bh), q);
+        }
+        float cx = w / 2f, ground = top + bh * 0.685f, bodyH = bh * 0.25f;
+        // destello en el suelo, a sus pies
+        float pulse = 0.6f + 0.4f * (float) Math.sin(el / 160.0);
+        android.graphics.RadialGradient rg = new android.graphics.RadialGradient(cx, ground, bodyH * 0.9f,
+                new int[]{Color.argb((int) (200 * pulse), 120, 255, 255), Color.argb(0, 40, 160, 255)}, null, android.graphics.Shader.TileMode.CLAMP);
+        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        gp.setShader(rg);
+        c.save(); c.scale(1f, 0.28f, cx, ground);
+        c.drawCircle(cx, ground, bodyH * 0.9f, gp);
+        c.restore();
+        // columna de luz mientras se transforma
+        if (!showNew) {
+            float k = Math.min(1f, el / 3000f);
+            Paint lp = new Paint();
+            lp.setShader(new android.graphics.LinearGradient(cx - bodyH * 0.45f, 0, cx + bodyH * 0.45f, 0,
+                    new int[]{0x0060E0FF, Color.argb((int) (110 * k), 200, 250, 255), 0x0060E0FF}, null, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(cx - bodyH * 0.45f, 0, cx + bodyH * 0.45f, ground, lp);
+            boolean white = !calm && (el / (el > 2200 ? 90 : 220)) % 2 == 1;
+            int who = (el / 450) % 2 == 0 || el < 1200 ? from : to;
+            drawOnStage(c, who, Data.sprite(getContext(), who), cx, ground, bodyH, white);
+        } else {
+            if (el < 3900) { p.setColor(calm ? 0x66FFFFFF : 0xFFFFFFFF); c.drawRect(0, 0, w, h, p); }
+            float pop = Fx.backOut((el - 3600) / 450f);
+            c.save();
+            c.scale(0.6f + 0.4f * pop, 0.6f + 0.4f * pop, cx, ground);
+            drawOnStage(c, to, Data.frame(getContext(), to, "win", el), cx, ground, bodyH * 1.05f, false);
+            c.restore();
+            nameBanner(c, w, h, el);
+        }
+        t.setTextSize(24 * d); t.setColor(0xFFFFE066);
+        t.setShadowLayer(6 * d, 0, 2 * d, 0xAA000000);
+        c.drawText(showNew ? Data.name(from) + "  →  " + Data.name(to) : title, cx, h * (showNew ? 0.93f : 0.12f), t);
+        t.clearShadowLayer();
+    }
+
+    /** Cartel con el nombre: baja desde arriba con rebote. */
+    private void nameBanner(Canvas c, int w, int h, long el) {
+        if (el <= 3900) return;
+        float cx = w / 2f, k = Fx.backOut((el - 3900) / 500f);
+        String name = Data.name(to);
+        t.setTextSize(34 * d);
+        float tw = t.measureText(name) + 48 * d, bh = 66 * d;
+        float y0 = -bh + (h * 0.14f + bh) * k;
+        Theme.Box bx = new Theme.Box(0xEE0B1020, d, false);
+        bx.setStroke(1, 0xFFFFE066);
+        bx.setBounds((int) (cx - tw / 2), (int) y0, (int) (cx + tw / 2), (int) (y0 + bh));
+        bx.draw(c);
+        t.setColor(0xFFFFFFFF);
+        t.setShadowLayer(6 * d, 0, 2 * d, 0xAA000000);
+        c.drawText(name, cx, y0 + bh * 0.66f, t);
+        Data.Digi g = Data.digi(to);
+        t.setTextSize(14 * d); t.setColor(0xFFFFE066);
+        if (g != null) c.drawText("Nivel de " + Data.STAGES[Math.max(0, Math.min(6, g.stage))] + "  ·  " + g.attr, cx, y0 + bh + 20 * d, t);
+        t.clearShadowLayer();
+    }
+
+    /** Escenario multicolor (para la eclosion): colores que se suceden y al final el del atributo del bebe. */
+    private void drawMultiStage(Canvas c, int w, int h, long el, long settleAt, String fin) {
+        float zoom = 1.04f;
+        if (el < settleAt) {
+            long period = Math.max(110, 450 - el / 8);
+            int k = (int) (el / period), n = EVO_BG.length;
+            float f = (el % period) / (float) period;
+            drawStage(c, evoBg(EVO_BG[k % n]), w, h, 255, zoom);
+            drawStage(c, evoBg(EVO_BG[(k + 1) % n]), w, h, (int) (255 * Fx.easeIn(f)), zoom);
+        } else drawStage(c, evoBg(fin), w, h, 255, zoom);
+    }
+
+    private void drawEvolveOld(Canvas c, int w, int h, long el) {
         boolean showNew = el > 3600;
         boolean calm = Fx.reduceFlash(getContext());
         String fin = attrColor(to);
@@ -192,17 +291,23 @@ public class FxView extends View {
         c.restore();
         float cx = w / 2f, cy = h * 0.48f;
         if (kind == HATCH) {
+            // el huevo se tambalea sobre el escenario multicolor y al nacer se queda el color del atributo del bebe
+            drawMultiStage(c, w, h, el, 2600, attrColor(to));
+            Bitmap ref = evoBg("azul");
+            float gy = ref != null ? h - ref.getHeight() * Math.max((float) w / ref.getWidth(), (float) h / ref.getHeight()) * 1.04f * 0.20f : h * 0.8f;
             Bitmap eggB = Data.item(getContext(), String.format("egg_%02d", egg));
             if (el < 2600) {
                 float wob = (float) Math.sin(el / (el > 1600 ? 40.0 : 120.0)) * (el / 2600f) * 14;
-                c.save(); c.rotate(wob, cx, cy + h * 0.1f);
-                drawCentered(c, eggB, cx, cy, h * 0.28f, false);
+                c.save(); c.rotate(wob, cx, gy);
+                drawCentered(c, eggB, cx, gy - h * 0.12f, h * 0.24f, false);
                 c.restore();
             } else {
-                if (el < 2900) { p.setColor(0xFFFFFFFF); c.drawRect(0, 0, w, h, p); }
-                drawCentered(c, Data.frame(getContext(), to, "win", el), cx, cy, h * 0.24f, false);
+                if (el < 2900) { p.setColor(Fx.reduceFlash(getContext()) ? 0x66FFFFFF : 0xFFFFFFFF); c.drawRect(0, 0, w, h, p); }
+                drawOnStage(c, to, Data.frame(getContext(), to, "win", el), cx, gy, h * 0.2f, false);
                 t.setTextSize(26 * d); t.setColor(0xFFFFE066);
-                c.drawText("¡Ha nacido " + Data.name(to) + "!", cx, h * 0.78f, t);
+                t.setShadowLayer(6 * d, 0, 2 * d, 0xAA000000);
+                c.drawText("¡Ha nacido " + Data.name(to) + "!", cx, h * 0.16f, t);
+                t.clearShadowLayer();
             }
         } else {
             drawEvolve(c, w, h, el);
