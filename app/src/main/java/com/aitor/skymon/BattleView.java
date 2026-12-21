@@ -99,6 +99,8 @@ public class BattleView extends View {
     private float popX;
     private int koSide = 0;                                   // 1 cae el mio, 2 cae el rival
 
+    private long attackOnceMs = -1;                           // la animacion de ataque empieza al principio de cada turno
+
     private long tick(long real) {
         if (lastReal == 0) lastReal = real;
         long dt = real - lastReal;
@@ -179,8 +181,10 @@ public class BattleView extends View {
         } else c.drawColor(0xFF101828);
 
         float ground = h * 0.86f;
-        String aMe = phase == 2 ? (win ? "win" : "idle") : (active && mineTurn && sub < 650 ? "attack" : "idle");
-        String aEn = phase == 2 ? (win ? "idle" : "win") : (active && !mineTurn && sub < 650 ? "attack" : "idle");
+        boolean upMe = Data.facesRight(me) && Data.hasAnim(me, "attack"), upEn = Data.facesRight(enemy) && Data.hasAnim(enemy, "attack");
+        String aMe = phase == 2 ? (win ? "win" : "idle") : (active && mineTurn && sub < (upMe ? 1000 : 650) ? "attack" : "idle");
+        String aEn = phase == 2 ? (win ? "idle" : "win") : (active && !mineTurn && sub < (upEn ? 1000 : 650) ? "attack" : "idle");
+        attackOnceMs = active ? sub : -1;
         // un solo destello por golpe (90 ms): muy por debajo del limite de 3 por segundo
         boolean flashOn = flashReal > 0 && real - flashReal < 90;
         int tint = reduceFlash ? 0x88FF3B3B : 0xFFFFFFFF;
@@ -190,8 +194,8 @@ public class BattleView extends View {
         drawDigi(c, me, aMe, w * 0.27f + meT[0], ground, h, meStage, true, flashOn && !flashEnemy ? tint : 0, now, meT[1], meT[2], koSide == 1 ? koReal : -1, real);
         drawDigi(c, enemy, aEn, w * 0.73f + enT[0], ground, h, enStage, false, flashOn && flashEnemy ? tint : 0, now, enT[1], enT[2], koSide == 2 ? koReal : -1, real);
 
-        // ataque que vuela
-        if (active && sub < 650) {
+        // ataque que vuela (solo para los que no traen su propia animacion de ataque)
+        if (active && sub < 650 && !(mineTurn ? upMe : upEn)) {
             int who = mineTurn ? me : enemy, st = mineTurn ? meStage : enStage;
             float fromX = mineTurn ? w * 0.36f : w * 0.64f, toX = mineTurn ? w * 0.73f : w * 0.27f;
             if (hit[step] == 0) toX += mineTurn ? w * 0.3f : -w * 0.3f;
@@ -275,7 +279,9 @@ public class BattleView extends View {
                           float sx, float sy, long fallStart, long real) {
         // KO: si tiene animacion de caerse (sprites nuevos) se usa esa; si no, se tumba girando
         boolean faint = fallStart > 0 && Data.hasAnim(id, "faint");
-        Bitmap b = faint ? Data.frameOnce(getContext(), id, "faint", real - fallStart - 150) : Data.frame(getContext(), id, anim, now);
+        Bitmap b = faint ? Data.frameOnce(getContext(), id, "faint", real - fallStart - 150)
+                : "attack".equals(anim) && Data.facesRight(id) && attackOnceMs >= 0 ? Data.frameOnce(getContext(), id, "attack", attackOnceMs)
+                : Data.frame(getContext(), id, anim, now);
         if (b == null) return;
         Data.Placed pl = Data.place(getContext(), id, b, cx, ground, h * 0.29f * Data.stageSize(id));
         if (tint != 0) px.setColorFilter(new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP));

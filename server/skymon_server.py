@@ -500,7 +500,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"challenges": [{"id": r[0], "from": r[1], "code": r[2], "group": r[3]} for r in rows]})
         # ---- amigos
         if path == "/api/social/friends":
-            rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, COALESCE(p.DigiId, CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END), COALESCE(p.DigiLevel, CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END)
+            rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.id') IS NOT NULL
+                                         THEN CASE WHEN JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END
+                                         ELSE p.DigiId END, COALESCE(CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END, p.DigiLevel)
                               FROM dbo.SkyMonFriends f LEFT JOIN dbo.SkyMonProfile p ON p.Name = CASE WHEN f.A = ? THEN f.B ELSE f.A END
                               LEFT JOIN dbo.SkyMonUsers u ON u.Name = CASE WHEN f.A = ? THEN f.B ELSE f.A END
                               WHERE f.A = ? OR f.B = ?""", me, me, me, me, fetch="all")
@@ -586,9 +588,11 @@ class H(BaseHTTPRequestHandler):
             gid, since = int(q.get("id", ["0"])[0]), int(q.get("since", ["0"])[0])
             if not member(gid): return self.send(403, {"error": "No estás en ese guild"})
             g = db_exec("SELECT Name, Owner FROM dbo.SkyMonGroups WHERE Id = ?", gid, fetch="one")
-            # si alguien aun no ha mandado su perfil (o lo tiene vacio), se usa el Digimon de su partida guardada
+            # el Digimon sale de la partida guardada (se sube a los pocos segundos de cada cambio); si no hay, del perfil
             mem = db_exec("""SELECT m.Name, p.AccountLevel, p.Title, p.ArcadePoints, p.ArcadeWins,
-                                    COALESCE(p.DigiId, CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END), COALESCE(p.DigiLevel, CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END)
+                                    CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.id') IS NOT NULL
+                                         THEN CASE WHEN JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END
+                                         ELSE p.DigiId END, COALESCE(CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END, p.DigiLevel)
                              FROM dbo.SkyMonGroupMembers m LEFT JOIN dbo.SkyMonProfile p ON p.Name = m.Name
                              LEFT JOIN dbo.SkyMonUsers u ON u.Name = m.Name WHERE m.GroupId = ?""", gid, fetch="all")
             msgs = db_exec("""SELECT TOP 80 Id, Sender, Kind, Target, Body, Created FROM dbo.SkyMonMessages

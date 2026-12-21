@@ -1273,10 +1273,16 @@ final class Social {
         }
 
         void setMembers(JSONArray mem) {
+            String me = Cloud.name(getContext());
+            Game mine = getContext() instanceof MainActivity ? ((MainActivity) getContext()).game : null;
             for (int i = 0; mem != null && i < mem.length(); i++) {
                 JSONObject p = mem.optJSONObject(i);
-                if (p.isNull("digi")) continue;
                 String n = p.optString("name");
+                // el tuyo sale al momento de tu partida; los demas, de la base de datos (su partida guardada)
+                if (mine != null && n.equalsIgnoreCase(me)) {
+                    try { if (mine.hasPet() && mine.dead == 0) p.put("digi", mine.id).put("digiLevel", mine.level); else p.put("digi", JSONObject.NULL); } catch (Exception ignored) { }
+                }
+                if (p.isNull("digi")) { Mon gone = byName.remove(n); if (gone != null) mons.remove(gone); continue; }
                 Mon m = byName.get(n);
                 if (m == null) {
                     m = new Mon(); m.name = n; m.x = 0.15f + rnd.nextFloat() * 0.7f; m.dir = rnd.nextBoolean() ? 1 : -1;

@@ -53,9 +53,27 @@ public class SceneView extends View {
     private int petCount;
     private static JSONObject lore;
 
+    // ---- camara: encuadra al Digimon segun su tamano; con dos dedos se acerca o aleja (se recuerda)
+    private float zoomCur = -1, camX = -1, zoomUser;
+    private boolean pinched;
+    private final android.view.ScaleGestureDetector pinch;
+
+    /** Tamano en el mundo segun la etapa: bebes 50 %, infantil 100 %, de adulto en adelante 120 %. */
+    static float tier(int stage) { return stage <= 1 ? 0.5f : stage == 2 ? 1.0f : 1.2f; }
+
     public SceneView(Context c) {
         super(c);
         px.setFilterBitmap(false);
+        zoomUser = Game.prefs(c).getFloat("sceneZoom", 1f);
+        pinch = new android.view.ScaleGestureDetector(c, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                zoomUser = Math.max(0.45f, Math.min(3f, zoomUser * d.getScaleFactor()));
+                pinched = true;
+                invalidate();
+                return true;
+            }
+            @Override public void onScaleEnd(android.view.ScaleGestureDetector d) { Game.prefs(getContext()).edit().putFloat("sceneZoom", zoomUser).apply(); }
+        });
         t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         t.setTextAlign(Paint.Align.CENTER);
     }
@@ -99,8 +117,15 @@ public class SceneView extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (game == null) return false;
         float dens = getResources().getDisplayMetrics().density;
-        switch (e.getAction()) {
+        pinch.onTouchEvent(e);
+        if (e.getPointerCount() > 1 || pinch.isInProgress()) {         // pellizco: solo zoom, ni deslizar ni acariciar
+            pinched = true;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            return true;
+        }
+        switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                pinched = false;
                 downX = e.getX(); downY = e.getY();
                 getParent().requestDisallowInterceptTouchEvent(false);
                 return true;
@@ -109,6 +134,7 @@ public class SceneView extends View {
                     getParent().requestDisallowInterceptTouchEvent(true);      // que el scroll no se lleve el gesto
                 return true;
             case MotionEvent.ACTION_UP:
+                if (pinched) { pinched = false; return true; }
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (Math.abs(dx) > 50 * dens && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                     int n = Math.max(1, Data.homeBgCount(getContext()));
@@ -194,16 +220,28 @@ public class SceneView extends View {
         // fondo (al deslizar, el viejo sale por un lado y el nuevo entra por el otro)
         float slide = slideStart > 0 ? Math.min(1f, (now - slideStart) / 260f) : 1f;
         float off = (1 - slide) * (1 - slide);
-        // la "camara" sigue un poco al Digimon: el fondo se desplaza al lado contrario (suavizado)
-        float targetPan = Math.max(-1f, Math.min(1f, (walkX - 0.435f) / 0.185f));
-        pan += (targetPan - pan) * Math.min(1f, dt * 2.5f);
-        if (slide < 1f && prevBg >= 0) drawBg(c, prevBg, w, h, -slideDir * w * (1 - off), now);
-        drawBg(c, game.homeBg, w, h, slide < 1f ? slideDir * w * off : 0, now);
+        // ---- camara: el mundo es el fondo (1 unidad = 1 pixel del fondo). El Digimon mide segun su etapa y la camara lo
+        //      encuadra (un bebe se ve de cerca, uno grande de mas lejos); el pellizco multiplica ese zoom.
+        Bitmap bgB = Data.homeBg(ctx, game.homeBg);
+        int bgW = bgB != null ? bgB.getWidth() : 384, bgH = bgB != null ? bgB.getHeight() : 216;
+        Data.Digi dg = game.hasPet() ? Data.digi(game.id) : null;
+        float bodyW = bgH * 0.20f * tier(dg != null ? dg.stage : 2);
+        float cover = Math.max((float) w / bgW, (float) h / bgH) * 1.04f;
+        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.30f / bodyW * zoomUser));
+        zoomCur = zoomCur < 0 ? zTarget : zoomCur + (zTarget - zoomCur) * Math.min(1f, dt * 5f);
+        float digiWX = bgW * walkX, groundWY = bgH * 0.88f;
+        float camTX = Math.max(0, Math.min(bgW * zoomCur - w, digiWX * zoomCur - w / 2f));
+        camX = camX < 0 ? camTX : camX + (camTX - camX) * Math.min(1f, dt * 2.5f);
+        camX = Math.max(0, Math.min(bgW * zoomCur - w, camX));
+        float camY = Math.max(0, Math.min(bgH * zoomCur - h, groundWY * zoomCur - h * 0.86f));
+        float left = -camX, top = -camY;
+        if (slide < 1f && prevBg >= 0) drawBg(c, prevBg, left - slideDir * w * (1 - off), top, zoomCur, now);
+        drawBg(c, game.homeBg, left + (slide < 1f ? slideDir * w * off : 0), top, zoomCur, now);
         boolean dark = game.lightsOn == 0;
-        float ground = h * 0.86f;
+        float ground = top + groundWY * zoomCur;
 
-        // muebles comprados en la tienda
-        Shop.drawDecor(ctx, c, w, h, px);
+        // muebles comprados en la tienda: pegados al fondo, se mueven con el
+        Shop.drawDecor(ctx, c, left, top, zoomCur, bgW, bgH, px);
         // cacas (sprite de caca del juego)
         Bitmap poop = Data.item(ctx, "poop");
         float ps = Math.max(1, Math.round(h * 0.12f / 16));
@@ -225,15 +263,15 @@ public class SceneView extends View {
         else if (asleep) anim = "sleep";
         else anim = now > pauseUntil ? "walk" : "idle";
         if (!reacting && !asleep && !dead && now > pauseUntil) {
-            walkX += dir * dt * 0.06f;
-            if (walkX < 0.25f) { walkX = 0.25f; dir = 1; }
-            if (walkX > 0.62f) { walkX = 0.62f; dir = -1; }
+            walkX += dir * dt * bodyW * 0.45f / bgW;     // anda a su ritmo: medio cuerpo por segundo
+            if (walkX < 0.18f) { walkX = 0.18f; dir = 1; }
+            if (walkX > 0.82f) { walkX = 0.82f; dir = -1; }
             if (rnd.nextInt(350) == 0) { pauseUntil = now + 1200 + rnd.nextInt(2500); if (rnd.nextBoolean()) dir = -dir; }
         }
         Bitmap b = game.hasPet() ? Data.frame(ctx, game.id, anim, now - start) : null;
-        float cx = w * walkX, bottom = ground + h * 0.02f;
+        float cx = left + digiWX * zoomCur, bottom = ground;
         if (b != null) {
-            Data.Placed pl = Data.place(ctx, game.id, b, cx, bottom, h * 0.30f * Data.stageSize(game.id));   // mas fuerte = mas grande
+            Data.Placed pl = Data.place(ctx, game.id, b, cx, bottom, bodyW * zoomCur);
             float sc = pl.sc, bw = pl.body.width() * 1.2f, bh = pl.body.height() * 1.1f;
             p.setColor(0x33000000);
             c.drawOval(new RectF(cx - bw * 0.33f, bottom - bh * 0.05f, cx + bw * 0.33f, bottom + bh * 0.05f), p);
@@ -245,7 +283,7 @@ public class SceneView extends View {
             c.scale(j[1], j[2], cx, bottom);
             if (faceRight != Data.facesRight(game.id)) c.scale(-1, 1, cx, 0);
             Data.draw(c, b, pl.dst, px);
-            if (!dead) Shop.drawAccessories(ctx, c, pl.body, pl.body.height() / 48f, px);
+            if (!dead) Shop.drawAccessories(ctx, c, pl.body, pl.sc, px);      // a la resolucion del sprite
             c.restore();
             petRect.set(pl.body.left - 10, pl.body.top, pl.body.right + 10, bottom);
             px.setColorFilter(null);
@@ -300,16 +338,11 @@ public class SceneView extends View {
         postInvalidateOnAnimation();
     }
 
-    private float pan = 0;
-
-    /** Fondo n animado, un 16 % mas ancho que la pantalla para poder desplazarlo con el Digimon. */
-    private void drawBg(Canvas c, int n, int w, int h, float dx, long now) {
+    /** Fondo n animado con la camara (esquina en left/top, cada pixel del fondo mide sc). */
+    private void drawBg(Canvas c, int n, float left, float top, float sc, long now) {
         Bitmap bg = Data.homeBg(getContext(), n);
         if (bg == null) return;
         int k = Math.max(1, Data.homeBgCount(getContext()));
-        float sc = Math.max(w * 1.16f / bg.getWidth(), (float) h / bg.getHeight());
-        float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-        float left = (w - bw) / 2 + dx - pan * (bw - w) / 2, top = (h - bh) / 2;
         BgFx.draw(c, ((n % k) + k) % k, bg, left, top, sc, now);
     }
 

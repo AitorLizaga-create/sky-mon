@@ -606,6 +606,10 @@ public class MainActivity extends Activity {
                 game.areaWins = 0;
                 r1 = "¡Zona superada!";
                 if (game.areaCur >= Data.areas.size() - 1) Social.max(this, "lastBoss", 1);
+                else {                                   // pasa sola a la siguiente zona (desde el Mapa puedes volver atras)
+                    game.areaCur = game.areaCur + 1;
+                    r1 = "¡Zona superada! → " + Data.areas.get(game.areaCur).name;
+                }
             } else { game.areaWins++; r1 = "+" + game.lastXp + " exp  ·  " + game.areaWins + "/3 hasta el jefe"; }
         } else r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
         if (win) {

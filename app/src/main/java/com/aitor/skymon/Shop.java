@@ -102,7 +102,24 @@ final class Shop {
 
     static Item item(String id) { for (Item i : ITEMS) if (i.id.equals(id)) return i; return null; }
 
+    /** Dibujo en alta (assets/shop/<id>.png, a la resolucion de los sprites); si no esta, el pixel art viejo. */
+    static Bitmap bmp(Item it) { return Data.app != null ? Data.bitmap(Data.app, "shop/" + it.id + ".png") : null; }
+    static int artW(Item it) { Bitmap b = bmp(it); return b != null ? b.getWidth() : it.art[0].length(); }
+    static int artH(Item it) { Bitmap b = bmp(it); return b != null ? b.getHeight() : it.art.length; }
+    private static final Paint crisp = new Paint();
+
     static void drawArt(Canvas c, Item it, float x, float y, float px, Paint p, boolean mirror) {
+        Bitmap b = bmp(it);
+        if (b != null) {
+            crisp.setFilterBitmap(false);
+            crisp.setAlpha(p.getAlpha());
+            RectF dst = new RectF(x, y, x + b.getWidth() * px, y + b.getHeight() * px);
+            c.save();
+            if (mirror) c.scale(-1, 1, dst.centerX(), 0);
+            c.drawBitmap(b, null, dst, crisp);
+            c.restore();
+            return;
+        }
         int w = it.art[0].length();
         for (int yy = 0; yy < it.art.length; yy++)
             for (int xx = 0; xx < it.art[yy].length(); xx++) {
@@ -200,7 +217,7 @@ final class Shop {
             View art = new View(a) {
                 final Paint p = new Paint();
                 @Override protected void onDraw(Canvas c) {
-                    int w = it.art[0].length(), h = it.art.length;
+                    int w = artW(it), h = artH(it);
                     float px = Math.min(getWidth() / (float) (w + 2), getHeight() / (float) (h + 2));
                     drawArt(c, it, (getWidth() - w * px) / 2, (getHeight() - h * px) / 2, px, p, false);
                 }
@@ -274,7 +291,7 @@ final class Shop {
                     Paint px = new Paint(); px.setFilterBitmap(false);
                     Data.draw(c, spr, placed().dst, px);
                 }
-                float sp = r.height() / 48f;
+                float sp = spr != null ? placed().sc : r.height() / 48f;      // el accesorio va a la resolucion del sprite
                 drawWorn(c, it, pos, r, sp, p, false);
                 t.setColor(0xFF9FB3D9); t.setTextSize(13 * a.d); t.setTextAlign(Paint.Align.CENTER);
                 c.drawText("Arrastra para moverlo · pellizca para cambiar el tamaño", getWidth() / 2f, getHeight() * 0.92f, t);
@@ -313,7 +330,7 @@ final class Shop {
     /** Dibuja un accesorio: pos = [x, y, escala] relativos al rectangulo del sprite; sp = tamano de pixel del sprite. */
     static void drawWorn(Canvas c, Item it, float[] pos, RectF r, float sp, Paint p, boolean mirror) {
         float px = sp * pos[2];
-        int w = it.art[0].length(), h = it.art.length;
+        int w = artW(it), h = artH(it);
         float cx = r.left + r.width() * pos[0], cy = r.top + r.height() * pos[1];
         drawArt(c, it, cx - w * px / 2, cy - h * px / 2, px, p, mirror);
     }
@@ -332,16 +349,19 @@ final class Shop {
     }
 
     /** Muebles en la casa (detras del Digimon). */
-    static void drawDecor(Context ctx, Canvas c, int w, int h, Paint p) {
+    /**
+     * Muebles en la casa (detras del Digimon), pegados al FONDO: x, y son fracciones del fondo y 1 pixel del mueble
+     * = 1 pixel del fondo (por la escala). left/top/worldPx: donde cae el fondo en pantalla y cuanto mide su pixel.
+     */
+    static void drawDecor(Context ctx, Canvas c, float left, float top, float worldPx, int bgW, int bgH, Paint p) {
         JSONArray dec = decor(ctx);
-        float base = Math.max(2, h / 60f);
         for (int i = 0; i < dec.length(); i++) {
             JSONArray x = dec.optJSONArray(i);
             Item it = x != null ? item(x.optString(0)) : null;
             if (it == null) continue;
-            float px = base * (float) x.optDouble(3, 1);
-            float iw = it.art[0].length() * px, ih = it.art.length * px;
-            float cx = w * (float) x.optDouble(1), bottom = h * (float) x.optDouble(2);
+            float px = worldPx * (float) x.optDouble(3, 1);
+            float iw = artW(it) * px, ih = artH(it) * px;
+            float cx = left + bgW * worldPx * (float) x.optDouble(1), bottom = top + bgH * worldPx * (float) x.optDouble(2);
             drawArt(c, it, cx - iw / 2, bottom - ih, px, p, false);
         }
     }
@@ -356,39 +376,45 @@ final class Shop {
             final ScaleGestureDetector pinch = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScale(ScaleGestureDetector det) { pos[2] = Math.max(0.4f, Math.min(4f, pos[2] * det.getScaleFactor())); invalidate(); return true; }
             });
+            // el fondo se ve entero (cubriendo la pantalla) y las posiciones se guardan en fracciones del fondo
+            float[] cover() {
+                Bitmap bg = Data.homeBg(a, a.game.homeBg);
+                int bw0 = bg != null ? bg.getWidth() : 384, bh0 = bg != null ? bg.getHeight() : 216;
+                float sc = Math.max((float) getWidth() / bw0, (float) getHeight() / bh0);
+                return new float[]{(getWidth() - bw0 * sc) / 2, (getHeight() - bh0 * sc) / 2, sc, bw0, bh0};
+            }
             @Override public boolean onTouchEvent(MotionEvent e) {
                 pinch.onTouchEvent(e);
+                float[] cv = cover();
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { lastX = e.getX(); lastY = e.getY(); }
                 else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1 && !pinch.isInProgress()) {
-                    pos[0] = Math.max(0.05f, Math.min(0.95f, pos[0] + (e.getX() - lastX) / getWidth()));
-                    pos[1] = Math.max(0.2f, Math.min(1f, pos[1] + (e.getY() - lastY) / getHeight()));
+                    pos[0] = Math.max(0.03f, Math.min(0.97f, pos[0] + (e.getX() - lastX) / (cv[3] * cv[2])));
+                    pos[1] = Math.max(0.2f, Math.min(1f, pos[1] + (e.getY() - lastY) / (cv[4] * cv[2])));
                     lastX = e.getX(); lastY = e.getY();
                     invalidate();
                 } else if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) { lastX = e.getX(0); lastY = e.getY(0); }
                 return true;
             }
             @Override protected void onDraw(Canvas c) {
-                int w = getWidth(), h = getHeight();
+                int w = getWidth();
                 Bitmap bg = Data.homeBg(a, a.game.homeBg);
+                float[] cv = cover();
                 if (bg != null) {
                     Paint px = new Paint(); px.setFilterBitmap(false);
-                    float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
-                    float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-                    Data.draw(c, bg, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+                    c.drawBitmap(bg, null, new RectF(cv[0], cv[1], cv[0] + cv[3] * cv[2], cv[1] + cv[4] * cv[2]), px);
                 }
-                // los demas muebles, y el que estas moviendo encima
+                // los demas muebles, y el que estas moviendo encima (con la misma escala que en casa: 1 pixel = 1 pixel del fondo)
                 JSONArray dec = decor(a);
-                float base = Math.max(2, h / 60f);
                 for (int i = 0; i < dec.length(); i++) {
                     if (i == index) continue;
                     JSONArray x = dec.optJSONArray(i);
                     Item o = x != null ? item(x.optString(0)) : null;
                     if (o == null) continue;
-                    float px = base * (float) x.optDouble(3, 1);
-                    drawArt(c, o, w * (float) x.optDouble(1) - o.art[0].length() * px / 2, h * (float) x.optDouble(2) - o.art.length * px, px, p, false);
+                    float px = cv[2] * (float) x.optDouble(3, 1);
+                    drawArt(c, o, cv[0] + cv[3] * cv[2] * (float) x.optDouble(1) - artW(o) * px / 2, cv[1] + cv[4] * cv[2] * (float) x.optDouble(2) - artH(o) * px, px, p, false);
                 }
-                float px = base * pos[2];
-                drawArt(c, it, w * pos[0] - it.art[0].length() * px / 2, h * pos[1] - it.art.length * px, px, p, false);
+                float px = cv[2] * pos[2];
+                drawArt(c, it, cv[0] + cv[3] * cv[2] * pos[0] - artW(it) * px / 2, cv[1] + cv[4] * cv[2] * pos[1] - artH(it) * px, px, p, false);
                 t.setColor(Color.WHITE); t.setTextSize(13 * a.d); t.setTextAlign(Paint.Align.CENTER);
                 t.setShadowLayer(4, 0, 1, Color.BLACK);
                 c.drawText("Arrastra para moverlo · pellizca para el tamaño", w / 2f, 22 * a.d, t);
