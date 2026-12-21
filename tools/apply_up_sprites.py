@@ -17,6 +17,37 @@ def small(im):
     # paleta de 256 colores con transparencia: mismo aspecto, mucho menos peso
     return im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
 
+def sleep_frames(faint, box):
+    """Dormir como en los sprites del vpet: tumbado y respirando (4 fotogramas de 600 ms).
+    Se toma la pose tumbada de la caida (el ultimo fotograma en que aun se le ve entero, antes de desvanecerse)
+    y se "respira" subiendo 1-2 pixeles la parte de arriba del cuerpo."""
+    crops = [im.crop(box) for im in faint]
+    def info(im):
+        m = im.getchannel('A').point(lambda v: 255 if v >= 160 else 0)
+        b = m.getbbox()
+        return (m.histogram()[255], b)
+    inf = [info(im) for im in crops]
+    top = max(n for n, _ in inf)
+    # la pose mas "tumbada" (mas ancha que alta) entre las que aun se ven casi enteras
+    ok = [i for i, (n, b) in enumerate(inf) if b and n >= top * 0.6]
+    base = crops[min(ok, key=lambda i: ((inf[i][1][3] - inf[i][1][1]) / max(1, inf[i][1][2] - inf[i][1][0]), -i))]
+    bb = base.getchannel('A').point(lambda v: 255 if v >= 160 else 0).getbbox() or (0, 0, base.width, base.height)
+    body_h = bb[3] - bb[1]
+    cut = bb[1] + int(body_h * 0.45)                  # de aqui hacia arriba es lo que se hincha al respirar
+    offs = [0, 1, 2, 1] if body_h >= 40 else [0, 1, 1, 0]
+    res = []
+    for o in offs:
+        im = base.copy()
+        if o:
+            upper = base.crop((0, 0, base.width, cut))
+            im.paste((0, 0, 0, 0), (0, 0, base.width, cut))
+            im.alpha_composite(upper, (0, -o))
+            # rellena el hueco que deja al subir repitiendo la fila del corte
+            row = base.crop((0, cut - 1, base.width, cut))
+            for k in range(o): im.alpha_composite(row, (0, cut - 1 - k))
+        res.append(im)
+    return res
+
 index = json.load(open(os.path.join(SPR, 'index.json')))
 for sid, folder in MAP.items():
     frames = {}
@@ -41,8 +72,9 @@ for sid, folder in MAP.items():
             small(im.crop(box)).save(os.path.join(out, f'{anim}_{k}.png'), optimize=True)
         entry[anim] = [FRAME_MS * STEP] * len(ims)
     if 'faint' in frames:
-        small(frames['faint'][-1].crop(box)).save(os.path.join(out, 'sleep_0.png'), optimize=True)
-        entry['sleep'] = [1000]
+        for k, im in enumerate(sleep_frames(frames['faint'], box)):
+            small(im).save(os.path.join(out, f'sleep_{k}.png'), optimize=True)
+        entry['sleep'] = [600, 600, 600, 600]
     entry['src'] = 'up'
     index[sid] = entry
 json.dump(index, open(os.path.join(SPR, 'index.json'), 'w'), separators=(',', ':'))
