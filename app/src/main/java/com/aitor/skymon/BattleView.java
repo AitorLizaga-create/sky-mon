@@ -175,7 +175,7 @@ public class BattleView extends View {
         if (bg != null) {
             float sc = Math.max((float) (w + 40 * d) / bg.getWidth(), (float) (h + 40 * d) / bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-            c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+            Data.draw(c, bg, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
         } else c.drawColor(0xFF101828);
 
         float ground = h * 0.86f;
@@ -288,7 +288,7 @@ public class BattleView extends View {
         }
         c.scale(sx, sy, cx, ground);                             // aplastado desde los pies
         if (mirror) c.scale(-1, 1, cx, 0);
-        c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, ground - bh, cx + bw / 2, ground), px);
+        Data.draw(c, b, new RectF(cx - bw / 2, ground - bh, cx + bw / 2, ground), px);
         c.restore();
         px.setColorFilter(null);
         px.setAlpha(255);

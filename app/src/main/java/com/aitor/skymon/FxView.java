@@ -52,7 +52,7 @@ public class FxView extends View {
         float sc = Math.max(1, Math.round(targetH / b.getHeight()));
         float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
         px.setColorFilter(white ? new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_ATOP) : null);
-        c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), px);
+        Data.draw(c, b, new RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), px);
         px.setColorFilter(null);
     }
 

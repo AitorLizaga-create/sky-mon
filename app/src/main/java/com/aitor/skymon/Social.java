@@ -525,7 +525,7 @@ final class Social {
                 float visH = vis[1] - vis[0] + 1, sc = Math.min(130f / visH, 140f / sp.getWidth());
                 Paint px = new Paint(); px.setFilterBitmap(false);
                 float bw = sp.getWidth() * sc, top = 80 - visH * sc / 2 - vis[0] * sc;
-                c.drawBitmap(sp, new Rect(0, 0, sp.getWidth(), sp.getHeight()), new RectF(80 - bw / 2, top, 80 + bw / 2, top + sp.getHeight() * sc), px);
+                Data.draw(c, sp, new RectF(80 - bw / 2, top, 80 + bw / 2, top + sp.getHeight() * sc), px);
                 a.closeOverlay();
                 setAvatarBitmap(a, out, Bitmap.CompressFormat.PNG);
             });
@@ -622,7 +622,7 @@ final class Social {
                 float iw = img.getWidth() * st[0], ih = img.getHeight() * st[0];
                 c.drawColor(0xFF0B1020);
                 Paint bp = new Paint(Paint.FILTER_BITMAP_FLAG);
-                c.drawBitmap(img, new Rect(0, 0, img.getWidth(), img.getHeight()), new RectF(cx - iw / 2, cy - ih / 2, cx + iw / 2, cy + ih / 2), bp);
+                Data.draw(c, img, new RectF(cx - iw / 2, cy - ih / 2, cx + iw / 2, cy + ih / 2), bp);
                 // oscurece lo de fuera y marca el circulo de la foto de perfil
                 float sd = side(), l = (w - sd) / 2, t = (h - sd) / 2;
                 android.graphics.Path hole = new android.graphics.Path();
@@ -1321,7 +1321,7 @@ final class Social {
             if (bg != null) {
                 float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
                 float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-                c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+                Data.draw(c, bg, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
             }
             // charlas solas: de vez en cuando dos Digimon se dicen algo
             if (now > nextIdle && mons.size() >= 2) {
@@ -1357,7 +1357,7 @@ final class Social {
                 float drawBottom = bottom + (b.getHeight() - 1 - vis[1]) * sc;      // los pies tocan el suelo
                 c.save();
                 if (m.dir > 0) c.scale(-1, 1, cx, 0);
-                c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, drawBottom - bh, cx + bw / 2, drawBottom), px);
+                Data.draw(c, b, new RectF(cx - bw / 2, drawBottom - bh, cx + bw / 2, drawBottom), px);
                 c.restore();
                 float top = drawBottom - bh + vis[0] * sc;
                 m.rect.set(cx - bw / 2, top, cx + bw / 2, bottom);

@@ -374,7 +374,7 @@ final class Shop {
                     Paint px = new Paint(); px.setFilterBitmap(false);
                     float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
                     float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-                    c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+                    Data.draw(c, bg, new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
                 }
                 // los demas muebles, y el que estas moviendo encima
                 JSONArray dec = decor(a);

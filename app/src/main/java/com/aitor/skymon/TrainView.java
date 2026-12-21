@@ -129,7 +129,7 @@ public class TrainView extends View {
         Bitmap b = Data.frame(getContext(), digiId, phase == 2 ? "attack" : "idle", SystemClock.uptimeMillis());
         if (b != null) {
             float sc = Math.max(1, Math.round(70 * d / b.getHeight()));
-            c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()),
+            Data.draw(c, b,
                     new RectF(20 * d, 54 * d, 20 * d + b.getWidth() * sc, 54 * d + b.getHeight() * sc), px);
         }
         float x0 = 20 * d, x1 = w - 20 * d, base = h - 24 * d, maxH = h - 170 * d;

@@ -122,7 +122,39 @@ final class Data {
         Bitmap b = null;
         try { InputStream in = c.getAssets().open(path); b = BitmapFactory.decodeStream(in); in.close(); } catch (Exception ignored) { }
         bmp.put(path, b);
+        if (b != null && path.startsWith("sprites/")) hdPath.put(b, "sprites_hd/" + path.substring(8));
         return b;
+    }
+
+    // ---- sprites en alta: los mismos dibujos con 4x mas pixeles (contornos redibujados), cargados bajo demanda
+    private static final java.util.WeakHashMap<Bitmap, String> hdPath = new java.util.WeakHashMap<>();
+    private static final android.util.LruCache<String, Bitmap> hdCache = new android.util.LruCache<String, Bitmap>(28 * 1024 * 1024) {
+        @Override protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
+    };
+    private static final java.util.Set<String> hdMissing = new java.util.HashSet<>();
+    private static final android.graphics.Paint hdPaint = new android.graphics.Paint();
+    static Context app;
+
+    /** Version en alta de un sprite (o el mismo si no hay). */
+    static synchronized Bitmap hd(Bitmap b) {
+        String p = b != null ? hdPath.get(b) : null;
+        if (p == null || app == null || hdMissing.contains(p)) return b;
+        Bitmap h = hdCache.get(p);
+        if (h != null) return h;
+        try { InputStream in = app.getAssets().open(p); h = BitmapFactory.decodeStream(in); in.close(); } catch (Exception e) { h = null; }
+        if (h == null) { hdMissing.add(p); return b; }
+        hdCache.put(p, h);
+        return h;
+    }
+
+    /** Dibuja un sprite ocupando dst; si hay version en alta usa esa (suavizado ligero, porque ya no cae en pixeles enteros). */
+    static void draw(android.graphics.Canvas c, Bitmap b, android.graphics.RectF dst, android.graphics.Paint p) {
+        if (b == null) return;
+        Bitmap h = hd(b);
+        if (h == b) { c.drawBitmap(b, null, dst, p); return; }
+        hdPaint.set(p);
+        hdPaint.setFilterBitmap(true);
+        c.drawBitmap(h, null, dst, hdPaint);
     }
 
     /** Duraciones (ms) de una animacion; vacio si ese Digimon no la tiene. */

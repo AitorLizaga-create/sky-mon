@@ -211,7 +211,7 @@ public class SceneView extends View {
             if (poop == null) break;
             float x = w - (i + 1) * (16 * ps + 6) - 8;
             float wob = (float) Math.sin(now / 300.0 + i) * 2;
-            c.drawBitmap(poop, new Rect(0, 0, poop.getWidth(), poop.getHeight()), new RectF(x, ground - 16 * ps + wob, x + 16 * ps, ground + wob), px);
+            Data.draw(c, poop, new RectF(x, ground - 16 * ps + wob, x + 16 * ps, ground + wob), px);
         }
 
         // el Digimon
@@ -245,7 +245,7 @@ public class SceneView extends View {
             c.translate(0, -j[0]);
             c.scale(j[1], j[2], cx, bottom);
             if (faceRight) c.scale(-1, 1, cx, 0);
-            c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
+            Data.draw(c, b, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
             if (!dead) Shop.drawAccessories(ctx, c, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), sc, px);
             c.restore();
             petRect.set(cx - bw * 0.4f, bottom - bh * 0.9f, cx + bw * 0.4f, bottom);
@@ -264,7 +264,7 @@ public class SceneView extends View {
                     if (bites < 3) {
                         c.save();
                         c.clipRect(ix, iy - it.getHeight() * isz, ix + it.getWidth() * isz * (1 - bites / 3f), iy);
-                        c.drawBitmap(it, new Rect(0, 0, it.getWidth(), it.getHeight()), new RectF(ix, iy - it.getHeight() * isz, ix + it.getWidth() * isz, iy), px);
+                        Data.draw(c, it, new RectF(ix, iy - it.getHeight() * isz, ix + it.getWidth() * isz, iy), px);
                         c.restore();
                     }
                 }
@@ -295,7 +295,7 @@ public class SceneView extends View {
             float sc = Math.max(2, (float) Math.floor(Math.min(Math.min(w * 0.92f / bubbleBmp.getWidth(), h * 0.45f / bubbleBmp.getHeight()), 2.6f * getResources().getDisplayMetrics().density)));
             float bw2 = bubbleBmp.getWidth() * sc, bh2 = bubbleBmp.getHeight() * sc;
             float bx = Math.max(4, Math.min(w - bw2 - 4, petRect.centerX() - bw2 / 2)), by = Math.max(4, petRect.top - bh2);
-            c.drawBitmap(bubbleBmp, new Rect(0, 0, bubbleBmp.getWidth(), bubbleBmp.getHeight()), new RectF(bx, by, bx + bw2, by + bh2), px);
+            Data.draw(c, bubbleBmp, new RectF(bx, by, bx + bw2, by + bh2), px);
         }
         if (dark) { p.setColor(0xB005081A); c.drawRect(0, 0, w, h, p); if (asleep) zz(c, cx + h * 0.1f, h * 0.45f, now); }
         postInvalidateOnAnimation();

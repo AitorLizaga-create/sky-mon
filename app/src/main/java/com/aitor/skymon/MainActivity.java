@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
         d = getResources().getDisplayMetrics().density;
         prefs = Game.prefs(this);
         Data.load(this);
+        Data.app = getApplicationContext();
         Notifier.channels(this);
         Sfx.preload(this);
         game = Game.load(this);

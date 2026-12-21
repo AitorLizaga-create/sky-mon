@@ -236,7 +236,7 @@ final class Games {
             float bw = b.getWidth() * sc, bh = b.getHeight() * sc, db = bottom + (b.getHeight() - 1 - vis[1]) * sc;
             c.save();
             if (flip) c.scale(-1, 1, cx, 0);
-            c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, db - bh, cx + bw / 2, db), px);
+            Data.draw(c, b, new RectF(cx - bw / 2, db - bh, cx + bw / 2, db), px);
             c.restore();
         }
 
