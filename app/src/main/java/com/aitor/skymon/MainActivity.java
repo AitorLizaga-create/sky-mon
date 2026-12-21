@@ -1192,7 +1192,9 @@ public class MainActivity extends Activity {
         return sv;
     }
 
-    static boolean easy(Context c) { return "facil".equals(Game.prefs(c).getString("difficulty", "normal")); }
+    /** El modo Facil solo existe para la cuenta Sky; el resto juega siempre en Normal. */
+    static boolean easyAllowed(Context c) { return "Sky".equalsIgnoreCase(Cloud.name(c)); }
+    static boolean easy(Context c) { return easyAllowed(c) && "facil".equals(Game.prefs(c).getString("difficulty", "normal")); }
 
     interface OnPick { void picked(int which); }
 
@@ -1431,11 +1433,13 @@ public class MainActivity extends Activity {
         // ajustes
         l = fold(root, "⚙️ Ajustes", "aj", false);
         // dificultad: en Facil se ven los errores de cuidado y a que va a digievolucionar
-        l.addView(section("🎚 Dificultad"));
-        l.addView(dropdown(new String[]{"Normal", "Fácil (ves errores y a qué evoluciona)"}, easy(this) ? 1 : 0, w -> {
-            prefs.edit().putString("difficulty", w == 1 ? "facil" : "normal").apply();
-            refresh(); buildGuideList();
-        }), wrap());
+        if (easyAllowed(this)) {
+            l.addView(section("🎚 Dificultad"));
+            l.addView(dropdown(new String[]{"Normal", "Fácil (ves errores y a qué evoluciona)"}, easy(this) ? 1 : 0, w -> {
+                prefs.edit().putString("difficulty", w == 1 ? "facil" : "normal").apply();
+                refresh(); buildGuideList();
+            }), wrap());
+        }
         l.addView(section("🎨 Tema"));
         l.addView(note("Cambia el fondo, los bordes y las letras de toda la app."));
         l.addView(themePicker());
