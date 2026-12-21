@@ -117,6 +117,12 @@ public class BattleView extends View {
         return true;
     }
 
+    private void finish() {
+        if (finished) return;
+        finished = true;
+        if (listener != null) listener.onFinished();
+    }
+
     /** Primer fotograma de cada impacto: elige el nivel (normal, critico, KO) y dispara todo junto. */
     private void onImpact(int step, boolean mineTurn, int w, long real) {
         impactStep = step;
