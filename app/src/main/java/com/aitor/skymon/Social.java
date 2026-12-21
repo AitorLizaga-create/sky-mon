@@ -1282,13 +1282,13 @@ final class Social {
                 if (mine != null && n.equalsIgnoreCase(me)) {
                     try { if (mine.hasPet() && mine.dead == 0) p.put("digi", mine.id).put("digiLevel", mine.level); else p.put("digi", JSONObject.NULL); } catch (Exception ignored) { }
                 }
-                if (p.isNull("digi")) { Mon gone = byName.remove(n); if (gone != null) mons.remove(gone); continue; }
                 Mon m = byName.get(n);
                 if (m == null) {
                     m = new Mon(); m.name = n; m.x = 0.15f + rnd.nextFloat() * 0.7f; m.dir = rnd.nextBoolean() ? 1 : -1;
                     byName.put(n, m); mons.add(m);
                 }
-                m.digi = p.optInt("digi"); m.level = p.optInt("digiLevel", 1);
+                // sin Digimon conocido (aun no lo ha subido, o no tiene): sale como un huevo con su nombre
+                m.digi = p.isNull("digi") ? -1 : p.optInt("digi", -1); m.level = p.optInt("digiLevel", 1);
             }
         }
 
@@ -1350,6 +1350,24 @@ final class Social {
                     if (m.x < 0.1f) { m.x = 0.1f; m.dir = 1; }
                     if (m.x > 0.9f) { m.x = 0.9f; m.dir = -1; }
                     if (rnd.nextInt(300) == 0) m.pauseUntil = now + 1000 + rnd.nextInt(2500);
+                }
+                if (m.digi < 0) {                                   // huevo que se tambalea
+                    Bitmap egg = Data.item(getContext(), String.format("egg_%02d", Math.abs(m.name.hashCode()) % 14));
+                    float ex = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), eb = ground - i % 3 * h * 0.04f;
+                    if (egg != null) {
+                        float es = h * STAGE_H[0] * zoom / egg.getHeight();
+                        c.save();
+                        c.rotate((float) Math.sin((now - start) / 260.0 + i) * 8, ex, eb);
+                        Data.draw(c, egg, new RectF(ex - egg.getWidth() * es / 2, eb - egg.getHeight() * es, ex + egg.getWidth() * es / 2, eb), px);
+                        c.restore();
+                        m.rect.set(ex - egg.getWidth() * es / 2, eb - egg.getHeight() * es, ex + egg.getWidth() * es / 2, eb);
+                    }
+                    m.pauseUntil = now + 1000;
+                    t.setColor(Color.WHITE); t.setTextSize(10 * a.d);
+                    t.setShadowLayer(3, 0, 1, Color.BLACK);
+                    c.drawText(m.name, ex, eb + 11 * a.d, t);
+                    t.clearShadowLayer();
+                    continue;
                 }
                 Bitmap b = Data.frame(getContext(), m.digi, walking ? "walk" : "idle", now - start + i * 137);
                 if (b == null) continue;
