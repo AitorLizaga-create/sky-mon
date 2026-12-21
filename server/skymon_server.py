@@ -446,7 +446,8 @@ class H(BaseHTTPRequestHandler):
             return db_exec("SELECT 1 FROM dbo.SkyMonGroupMembers WHERE GroupId = ? AND Name = ?", gid, me, fetch="one") is not None
 
         if path == "/api/social/profile" and method == "POST":
-            ach = json.dumps(b.get("achievements") or [])[:4000]
+            # logros + estadisticas extra de la tarjeta de perfil (en la misma columna, como JSON)
+            ach = json.dumps({"ach": b.get("achievements") or [], "stats": b.get("stats") or {}})[:4000]
             vals = (int(b.get("level", 0)), str(b.get("title") or "")[:40], ach, int(b.get("points", 0)), int(b.get("wins", 0)),
                     int(b.get("coins", 0)), b.get("digi"), b.get("digiLevel"))
             # regalos de monedas puestos a mano en la base de datos (columna Gift): se entregan una vez
@@ -470,9 +471,24 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"top": [prof(r) for r in rows], "me": pos[0] if pos else None})
         if path == "/api/social/user":
             name = q.get("name", [""])[0]
-            r = db_exec("SELECT Name, AccountLevel, Title, ArcadePoints, ArcadeWins, DigiId, DigiLevel, Achievements FROM dbo.SkyMonProfile WHERE Name = ?", name, fetch="one")
+            r = db_exec("""SELECT p.Name, p.AccountLevel, p.Title, p.ArcadePoints, p.ArcadeWins,
+                                  CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.id') IS NOT NULL
+                                       THEN CASE WHEN JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END
+                                       ELSE p.DigiId END,
+                                  COALESCE(CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END, p.DigiLevel),
+                                  p.Achievements
+                           FROM dbo.SkyMonProfile p LEFT JOIN dbo.SkyMonUsers u ON u.Name = p.Name WHERE p.Name = ?""", name, fetch="one")
             if not r: return self.send(404, {"error": "Ese jugador no existe o aún no ha jugado"})
-            p = prof(r); p["achievements"] = json.loads(r[7] or "[]")
+            p = prof(r)
+            try:
+                raw = json.loads(r[7] or "[]")
+            except Exception:
+                raw = []
+            if isinstance(raw, dict):
+                p["achievements"] = raw.get("ach") or []; p["stats"] = raw.get("stats") or {}
+            else:
+                p["achievements"] = raw
+            p.pop("coins", None)
             return self.send(200, p)
         # ---- foto de perfil (JPEG pequeno en base64)
         if path == "/api/social/avatar" and method == "POST":

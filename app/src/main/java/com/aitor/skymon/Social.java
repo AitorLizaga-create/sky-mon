@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -230,7 +231,8 @@ final class Social {
                     .put("level", accountLevel(a, a.game)).put("title", s.optString("title", ""))
                     .put("achievements", new JSONArray(unlockedIds(a, a.game)))
                     .put("points", s.optInt("arcPoints", 0)).put("wins", s.optInt("arcWins", 0)).put("coins", s.optInt("coins", 0))
-                    .put("digi", a.game.hasPet() && a.game.dead == 0 ? a.game.id : JSONObject.NULL).put("digiLevel", a.game.level);
+                    .put("digi", a.game.hasPet() && a.game.dead == 0 ? a.game.id : JSONObject.NULL).put("digiLevel", a.game.level)
+                    .put("stats", myStats(a));
             call(a, "POST", "/api/social/profile", b, (ok, err) -> {
                 int gift = ok != null ? ok.optInt("gift", 0) : 0;
                 if (gift != 0) {
@@ -387,17 +389,10 @@ final class Social {
     }
 
     static void showUser(MainActivity a, String name) {
+        if (name.equalsIgnoreCase(Cloud.name(a))) { showProfile(a); return; }
         call(a, "GET", "/api/social/user?name=" + android.net.Uri.encode(name), null, (ok, err) -> {
             if (err != null) { toast(a, err, false); return; }
-            JSONArray ach = ok.optJSONArray("achievements");
-            StringBuilder b = new StringBuilder();
-            String title = ok.optString("title", "");
-            if (!title.isEmpty() && !"null".equals(title)) b.append("«").append(title).append("»\n\n");
-            b.append("⭐ Nivel de cuenta ").append(ok.optInt("level")).append("\n🏅 ").append(rankName(ok.optInt("points")))
-                    .append(" (").append(ok.optInt("points")).append(" puntos)\n⚔ Combates Arcade ganados ").append(ok.optInt("wins"));
-            if (!ok.isNull("digi")) b.append("\n🐾 ").append(Data.name(ok.optInt("digi"))).append(" Nv ").append(ok.optInt("digiLevel"));
-            b.append("\n🏆 ").append(ach != null ? ach.length() : 0).append("/").append(ACH.length).append(" logros");
-            new AlertDialog.Builder(a).setTitle(name).setMessage(b.toString()).setPositiveButton("Cerrar", null).show();
+            showCard(a, ok, false);
         });
     }
 
@@ -699,67 +694,163 @@ final class Social {
         return v;
     }
 
+    /** Tu perfil: los mismos datos que ven tus amigos, en la misma tarjeta. */
     static void showProfile(MainActivity a) {
-        float d = a.d;
         Game g = a.game;
         JSONObject s = st(a);
-        int pts = s.optInt("arcPoints", 0), ri = rankIndex(pts);
-        ScrollView sv = new ScrollView(a);
-        LinearLayout l = a.column();
-        l.setGravity(Gravity.CENTER_HORIZONTAL);
-        GradientDrawable bg = a.round(Theme.CARD, 26);
-        bg.setStroke((int) (2 * d), RANK_COLOR[ri]);
-        l.setBackground(bg);
+        JSONObject p = new JSONObject();
+        try {
+            p.put("name", Cloud.name(a)).put("title", s.optString("title", "")).put("level", accountLevel(a, g))
+                    .put("points", s.optInt("arcPoints", 0)).put("wins", s.optInt("arcWins", 0))
+                    .put("digi", g.hasPet() && g.dead == 0 ? g.id : JSONObject.NULL).put("digiLevel", g.level)
+                    .put("achN", unlockedIds(a, g).size())
+                    .put("stats", myStats(a));
+        } catch (Exception ignored) { }
+        showCard(a, p, true);
+    }
+
+    /** Datos extra que se suben con el perfil para que tus amigos vean tu tarjeta completa. */
+    static JSONObject myStats(MainActivity a) {
+        JSONObject s = st(a), o = new JSONObject();
+        try { o.put("best", s.optInt("arcBest", 0)).put("total", s.optInt("wins", 0)).put("lib", libGot(a)).put("coins", s.optInt("coins", 0)); } catch (Exception ignored) { }
+        return o;
+    }
+
+    /**
+     * Tarjeta de perfil con identidad pixel art: foto en marco del color de su rango, nombre, titulo, rango, su Digimon
+     * y barras por bloques en dos columnas. Es la misma para ti y para tus amigos.
+     */
+    static void showCard(MainActivity a, JSONObject p, boolean mine) {
+        float d = a.d;
+        String name = p.optString("name");
+        int pts = p.optInt("points", 0), ri = rankIndex(pts), rc = RANK_COLOR[ri];
+        JSONObject st = p.optJSONObject("stats");
+        if (st == null) st = new JSONObject();
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * d);
+        card.setPadding(pad, pad, pad, (int) (12 * d));
+        card.setBackground(a.round(Theme.CARD, 20));
+
+        // ---- cabecera: foto | nombre, titulo, rango | Digimon
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout pic = new FrameLayout(a);
+        Theme.Box ring = new Theme.Box(Theme.DARK, d, false);
+        ring.setStroke(1, rc);
+        pic.setBackground(ring);
+        int ps = (int) (6 * d);
+        pic.setPadding(ps, ps, ps, ps);
         ImageView av = new ImageView(a);
-        round(av);
-        Bitmap mine = myAvatar(a);
-        if (mine != null) av.setImageBitmap(mine);
-        else if (g.hasPet()) { Bitmap sp = Data.icon(a, g.id); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL); ring.setColor(Theme.DARK); ring.setStroke((int) (3 * d), RANK_COLOR[ri]);
-        av.setBackground(ring);
-        av.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
-        av.setOnClickListener(v -> chooseAvatar(a));
-        l.addView(av, new LinearLayout.LayoutParams((int) (110 * d), (int) (110 * d)));
-        TextView ch = a.note("Toca la foto para cambiarla");
-        ch.setGravity(Gravity.CENTER);
-        l.addView(ch);
-        TextView nm = a.title(Cloud.name(a));
-        nm.setGravity(Gravity.CENTER);
-        nm.setPadding(0, 0, 0, 0);
-        l.addView(nm);
-        String title = s.optString("title", "");
-        TextView tt = a.note(title.isEmpty() ? "Sin título" : "«" + title + "»");
-        tt.setTextColor(title.isEmpty() ? TEXT2 : GOLD);
-        tt.setGravity(Gravity.CENTER);
-        l.addView(tt);
+        av.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        boolean hasDigi = !p.isNull("digi") && p.has("digi");
+        int digi = hasDigi ? p.optInt("digi") : -1;
+        Bitmap ownPic = mine ? myAvatar(a) : null;
+        if (ownPic != null) av.setImageBitmap(ownPic);
+        else if (digi >= 0) { Bitmap sp = Data.icon(a, digi); if (sp != null) av.setImageDrawable(Data.crisp(a, sp)); }
+        if (!mine) loadAvatar(a, name, av);
+        if (mine) av.setOnClickListener(v -> { a.closeOverlay(); chooseAvatar(a); });
+        pic.addView(av, new FrameLayout.LayoutParams((int) (64 * d), (int) (64 * d)));
+        head.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout who = new LinearLayout(a);
+        who.setOrientation(LinearLayout.VERTICAL);
+        who.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
+        TextView nm = new TextView(a);
+        nm.setText(name); nm.setTextColor(Theme.TEXT); nm.setTextSize(19); nm.setTypeface(Typeface.DEFAULT_BOLD);
+        nm.setSingleLine(true); nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        who.addView(nm);
+        String title = p.optString("title", "");
+        boolean noTitle = title.isEmpty() || "null".equals(title);
+        TextView tt = new TextView(a);
+        tt.setText(noTitle ? "Sin título" : "«" + title + "»");
+        tt.setTextColor(noTitle ? TEXT2 : GOLD); tt.setTextSize(12);
+        who.addView(tt);
         TextView rk = new TextView(a);
-        rk.setText("🏅 " + RANK[ri]);
-        rk.setTextColor(RANK_COLOR[ri]); rk.setTextSize(20); rk.setTypeface(Typeface.DEFAULT_BOLD);
-        rk.setGravity(Gravity.CENTER);
-        l.addView(rk);
-        // barras
-        int lvl = accountLevel(a, g), lvlGoal = lvl < 50 ? 50 : lvl < 200 ? 200 : lvl < 500 ? 500 : ((lvl / 500) + 1) * 500;
+        rk.setText(" 🏅 " + RANK[ri] + " ");
+        rk.setTextColor(rc); rk.setTextSize(13); rk.setTypeface(Typeface.DEFAULT_BOLD);
+        Theme.Box chip = new Theme.Box(Theme.mix(Theme.DARK, rc, 0.18f), d, false);
+        chip.setStroke(1, rc);
+        rk.setBackground(chip);
+        rk.setPadding((int) (8 * d), (int) (3 * d), (int) (8 * d), (int) (3 * d));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = (int) (4 * d);
+        who.addView(rk, rlp);
+        head.addView(who, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (digi >= 0) {                                   // su Digimon, animado
+            final int dg = digi;
+            View mon = new View(a) {
+                final Paint px = new Paint();
+                final long t0 = android.os.SystemClock.uptimeMillis();
+                @Override protected void onDraw(Canvas c) {
+                    Bitmap b = Data.frame(getContext(), dg, "idle", android.os.SystemClock.uptimeMillis() - t0);
+                    if (b == null) return;
+                    Data.Placed pl = Data.place(getContext(), dg, b, getWidth() / 2f, getHeight() - 14 * d, getHeight() * 0.62f);
+                    c.save();
+                    if (Data.facesRight(dg)) c.scale(-1, 1, getWidth() / 2f, 0);
+                    Data.draw(c, b, pl.dst, px);
+                    c.restore();
+                    Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    t.setColor(Theme.TEXT2); t.setTextSize(10 * d); t.setTextAlign(Paint.Align.CENTER); t.setTypeface(Typeface.DEFAULT_BOLD);
+                    c.drawText("Nv " + p.optInt("digiLevel", 1), getWidth() / 2f, getHeight() - 2 * d, t);
+                    postInvalidateDelayed(60);
+                }
+            };
+            head.addView(mon, new LinearLayout.LayoutParams((int) (64 * d), (int) (78 * d)));
+        }
+        card.addView(head);
+
+        // ---- barras en dos columnas
+        int lvl = p.optInt("level", 0), lvlGoal = lvl < 50 ? 50 : lvl < 200 ? 200 : lvl < 500 ? 500 : ((lvl / 500) + 1) * 500;
         int lo = RANK_AT[ri], hi = ri + 1 < RANK_AT.length ? RANK_AT[ri + 1] : lo;
-        int wins = s.optInt("wins", 0), winGoal = wins < 10 ? 10 : wins < 100 ? 100 : ((wins / 100) + 1) * 100;
-        int achN = unlockedIds(a, g).size(), lib = libGot(a), coins = s.optInt("coins", 0);
-        l.addView(bar(a, "⭐ Nivel de cuenta", lvl + " / " + lvlGoal, lvl / (float) lvlGoal, 0xFFFFC93C));
-        l.addView(bar(a, "🏅 Puntos de rango", hi > lo ? pts + " / " + hi : pts + " (máximo)", hi > lo ? (pts - lo) / (float) (hi - lo) : 1f, RANK_COLOR[ri]));
-        l.addView(bar(a, "🕹 Mejor racha Arcade", s.optInt("arcBest", 0) + " / 30", s.optInt("arcBest", 0) / 30f, 0xFFFF8A2B));
-        l.addView(bar(a, "⚔ Victorias Arcade", String.valueOf(s.optInt("arcWins", 0)), Math.min(1f, s.optInt("arcWins", 0) / 100f), 0xFFFF5A5F));
-        l.addView(bar(a, "🥊 Victorias totales", wins + " / " + winGoal, wins / (float) winGoal, 0xFFEF5350));
-        l.addView(bar(a, "🏆 Logros", achN + " / " + ACH.length, achN / (float) ACH.length, 0xFFAB47BC));
-        l.addView(bar(a, "📖 Library", lib + " / " + Data.digis.size(), lib / (float) Math.max(1, Data.digis.size()), 0xFF42A5F5));
-        l.addView(bar(a, "🪙 Monedas", coins + (coins < 200 ? " / 200 para un grupo" : ""), Math.min(1f, coins / 200f), 0xFFFFE066));
+        int arcW = p.optInt("wins", 0), best = st.optInt("best", 0), total = st.optInt("total", -1), lib = st.optInt("lib", -1);
+        int achN = p.has("achN") ? p.optInt("achN") : p.optJSONArray("achievements") != null ? p.optJSONArray("achievements").length() : 0;
+        List<Object[]> bars = new ArrayList<>();
+        bars.add(new Object[]{"⭐ Nivel", lvl + "/" + lvlGoal, lvl / (float) lvlGoal, 0xFFFFC93C});
+        bars.add(new Object[]{"🏅 Rango", hi > lo ? pts + "/" + hi : pts + " máx", hi > lo ? (pts - lo) / (float) (hi - lo) : 1f, rc});
+        bars.add(new Object[]{"🕹 Racha", best + "/30", best / 30f, 0xFFFF8A2B});
+        bars.add(new Object[]{"⚔ Arcade", String.valueOf(arcW), Math.min(1f, arcW / 100f), 0xFFFF5A5F});
+        if (total >= 0) { int wg = total < 10 ? 10 : total < 100 ? 100 : ((total / 100) + 1) * 100; bars.add(new Object[]{"🥊 Victorias", total + "/" + wg, total / (float) wg, 0xFFEF5350}); }
+        bars.add(new Object[]{"🏆 Logros", achN + "/" + ACH.length, achN / (float) ACH.length, 0xFFAB47BC});
+        if (lib >= 0) bars.add(new Object[]{"📖 Library", lib + "/" + Data.digis.size(), lib / (float) Math.max(1, Data.digis.size()), 0xFF42A5F5});
+        if (mine) { int coins = st.optInt("coins", 0); bars.add(new Object[]{"🪙 Monedas", String.valueOf(coins), Math.min(1f, coins / 200f), 0xFFFFE066}); }
+        GridLayout grid = new GridLayout(a);
+        grid.setColumnCount(2);
+        grid.setPadding(0, (int) (10 * d), 0, (int) (4 * d));
+        for (Object[] bv : bars) {
+            View cell = new View(a) {
+                final Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas c) {
+                    float w = getWidth();
+                    t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(11 * d);
+                    t.setColor(Theme.TEXT); t.setTextAlign(Paint.Align.LEFT);
+                    c.drawText((String) bv[0], 0, 12 * d, t);
+                    t.setColor((int) bv[3]); t.setTextAlign(Paint.Align.RIGHT);
+                    c.drawText((String) bv[1], w, 12 * d, t);
+                    Theme.pixelBar(c, new RectF(0, 16 * d, w, 28 * d), (float) bv[2], (int) bv[3], d);
+                }
+            };
+            GridLayout.LayoutParams glp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            glp.width = 0; glp.height = (int) (32 * d);
+            glp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
+            grid.addView(cell, glp);
+        }
+        card.addView(grid);
+
+        // ---- botones
         LinearLayout row = new LinearLayout(a);
-        row.addView(a.button("🏷 Título", Theme.BTN, v -> { a.closeOverlay(); chooseTitle(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(a.button("🏆 Logros", Theme.BTN, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        l.addView(row);
-        l.addView(a.button("Cerrar", Theme.BTN, v -> a.closeOverlay()));
-        sv.addView(l);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
-        a.openOverlay(sv, lp, true);
+        if (mine) {
+            row.addView(a.button("🏷 Título", Theme.BTN, v -> { a.closeOverlay(); chooseTitle(a); }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(a.button("🏆 Logros", Theme.BTN, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        row.addView(a.button("Cerrar", Theme.BTN, v -> a.closeOverlay()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        card.addView(row);
+        if (mine) { TextView ch = a.note("Toca tu foto para cambiarla"); ch.setGravity(Gravity.CENTER); card.addView(ch); }
+
+        int maxW = (int) Math.min(a.getResources().getDisplayMetrics().widthPixels - 28 * d, 400 * d);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        a.openOverlay(card, lp, true);
+        card.setScaleX(0.92f); card.setScaleY(0.92f);
+        card.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
     }
 
     // =============================================================== retos: aviso desplegable arriba
