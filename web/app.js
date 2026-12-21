@@ -194,10 +194,11 @@ function drawScene(now) {
   const b = game.hasPet() ? frame(game.id, anim, now) : null;
   const cx = w * scene.walkX, bottom = ground + h * 0.02;
   if (b) {
-    const sc = Math.max(1, Math.round(h * (0.24 + 0.03 * game.st()) / b.height)), bw = b.width * sc, bh = b.height * sc;
+    const pl = place(game.id, b, cx, bottom, h * 0.30 * stageSize(game.id)), sc = pl.sc;
+    const bw = (pl.body[2] - pl.body[0]) * 1.2, bh = (pl.body[3] - pl.body[1]) * 1.1;
     c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(cx, bottom, bw * .33, bh * .05, 0, 0, 7); c.fill();
     if (dead) c.filter = 'grayscale(1) opacity(.8)';
-    drawImg(c, b, cx - bw / 2, bottom - bh, bw, bh, reacting ? false : scene.dir > 0);
+    drawPlaced(c, b, pl, cx, (reacting ? false : scene.dir > 0) !== facesRight(game.id));
     c.filter = 'none';
     scene.petRect = [cx - bw * .4, bottom - bh * .9, cx + bw * .4, bottom];
     const head = bottom - bh;
@@ -377,7 +378,7 @@ function doTrain() {
     const res = ['', 'Flojo…', 'Regular', '¡Bien! +fuerza', '¡PERFECTO! ++fuerza'];
     c.fillText(phase === 1 ? '¡Toca para golpear!' : res[L[chosen]], w / 2, 40 * d);
     const b = frame(game.id, phase === 2 ? 'attack' : 'idle', now);
-    if (b) { const sc = Math.max(1, Math.round(70 * d / b.height)); c.drawImage(b, 20 * d, 54 * d, b.width * sc, b.height * sc); }
+    if (b) drawPlaced(c, b, place(game.id, b, 60 * d, 124 * d, 64 * d), 60 * d, facesRight(game.id));
     const x0 = 20 * d, x1 = w - 20 * d, base = h - 24 * d, maxH = h - 170 * d, cw = (x1 - x0) / L.length, cur = marker(now) * L.length | 0;
     for (let i = 0; i < L.length; i++) {
       const ch = maxH * L[i] / 4, lit = phase === 2 ? i === chosen : i === cur;
@@ -447,9 +448,8 @@ function battle(me, enemy, win, bg, title, lvMe, lvEn, r1, r2, seed = -1, guest 
     };
     const digiDraw = (c, id, anim, cx, ground, h, stg, mirror, flash, now) => {
       const b = frame(id, anim, now); if (!b) return;
-      const sc = Math.max(1, Math.round(h * (0.2 + 0.035 * stg) / b.height)), bw = b.width * sc, bh = b.height * sc;
       if (flash) c.filter = 'brightness(0) invert(1)';
-      drawImg(c, b, cx - bw / 2, ground - bh, bw, bh, mirror);
+      drawPlaced(c, b, place(id, b, cx, ground, h * 0.29 * stageSize(id)), cx, mirror !== facesRight(id));
       c.filter = 'none';
     };
     runAnim(cv, now => {

@@ -21,7 +21,7 @@ function img(path) {
   if (!i) { i = new Image(); i.src = 'assets/' + path; D.img[path] = i; }
   return i.complete && i.naturalWidth ? i : null;
 }
-function durations(id, anim) { const e = D.idx[id]; return e && e[anim] ? e[anim].map(x => Math.max(80, x)) : []; }
+function durations(id, anim) { const e = D.idx[id]; return e && e[anim] ? e[anim].map(x => Math.max(50, x)) : []; }
 function frame(id, anim, ms) {
   let du = durations(id, anim);
   if (!du.length && anim !== 'idle') { anim = 'idle'; du = durations(id, anim); }
@@ -32,6 +32,34 @@ function frame(id, anim, ms) {
   return img('sprites/' + id + '/' + anim + '_' + k + '.png');
 }
 const sprite = id => img('sprites/' + id + '/idle_0.png');
+// sprites de dos origenes (vpet: miran a la izquierda; "Digimon Up": a la derecha y con hueco para el ataque):
+// se colocan por su CUERPO, lo visible del primer fotograma quieto
+const facesRight = id => !!(D.idx[id] && D.idx[id].src === 'up');
+const bodyCache = {};
+function bodyBox(id) {
+  if (bodyCache[id]) return bodyCache[id];
+  const im = sprite(id); if (!im) return null;
+  const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  const x = cv.getContext('2d'); x.drawImage(im, 0, 0);
+  const a = x.getImageData(0, 0, im.width, im.height).data;
+  let x0 = im.width, y0 = im.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < im.height; y++) for (let xx = 0; xx < im.width; xx++) if (a[(y * im.width + xx) * 4 + 3] >= 160) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; y1 = y; }
+  return bodyCache[id] = x1 < 0 ? [0, 0, im.width - 1, im.height - 1] : [x0, y0, x1, y1];
+}
+const STAGE_SIZE = [0.40, 0.52, 0.66, 0.80, 0.90, 1.0, 1.08];
+const stageSize = id => { const g = digi(id); return STAGE_SIZE[g ? Math.max(0, Math.min(6, g.stage)) : 2]; };
+/** {x, y, w, h, body:[l,t,r,b]}: el cuerpo mide bodyH, centrado en cx y con los pies en ground. */
+function place(id, im, cx, ground, bodyH) {
+  const bb = bodyBox(id) || [0, 0, im.width - 1, im.height - 1], sc = bodyH / Math.max(1, bb[3] - bb[1] + 1);
+  const x = cx - (bb[0] + bb[2] + 1) / 2 * sc, y = ground - (bb[3] + 1) * sc;
+  return { x, y, w: im.width * sc, h: im.height * sc, sc, body: [x + bb[0] * sc, y + bb[1] * sc, x + (bb[2] + 1) * sc, y + (bb[3] + 1) * sc] };
+}
+function drawPlaced(c, im, p, cx, flip) {
+  c.save();
+  if (flip) { c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); }
+  c.drawImage(im, p.x, p.y, p.w, p.h);
+  c.restore();
+}
 const pad2 = n => String(n).padStart(2, '0');
 
 // ------------------------------------------------------------------ juego
