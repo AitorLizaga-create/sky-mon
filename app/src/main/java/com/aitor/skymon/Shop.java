@@ -350,7 +350,7 @@ final class Shop {
         int aw = artW(it), ah = artH(it);
         float sc;
         switch (kind(it)) {
-            case "eyes":  sc = clampF(hd[2] * 0.95f / aw, 0.45f, 1.6f); return new float[]{face * hd[2] * 0.12f, bodyPx * 0.15f, sc};
+            case "eyes":  sc = clampF(hd[2] * 0.95f / aw, 0.45f, 1.6f); return new float[]{face * hd[2] * 0.12f, bodyPx * 0.22f, sc};
             case "neck":  sc = clampF(bodyW * 0.55f / aw, 0.45f, 1.8f); return new float[]{0, bodyPx * 0.40f, sc};
             case "above": sc = clampF(hd[2] * 0.9f / aw, 0.45f, 1.6f); return new float[]{0, -bodyPx * 0.06f - ah * sc / 2, sc};
             case "side":  sc = clampF(hd[2] * 0.45f / aw, 0.4f, 1.4f); return new float[]{-face * hd[2] * 0.3f, ah * sc * 0.1f, sc};
