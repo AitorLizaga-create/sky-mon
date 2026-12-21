@@ -42,7 +42,8 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     Game game;
 
-    private View pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames;
+    private View pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames, socialHost;
+    private TextView segSocial, segGuild;
     ImageView avatarView;
     TextView avatarName;
     static final int PICK_AVATAR = 7;
@@ -125,7 +126,7 @@ public class MainActivity extends Activity {
         pageSocial = Social.buildPage(this);
         pageShop = Shop.buildPage(this);
         pageGames = Games.buildPage(this);
-        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(pageGuild); content.addView(pageSocial); content.addView(pageShop); content.addView(pageGames);
+        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(socialHost = buildSocialHost()); content.addView(pageShop); content.addView(pageGames);
         overlay = new FrameLayout(this);
         overlay.setVisibility(View.GONE);
         overlay.setClickable(true);
@@ -916,7 +917,7 @@ public class MainActivity extends Activity {
         int from = game.id, to = game.pendingEvolution;
         FxView fx = new FxView(this, FxView.EVOLVE, from, to, 0, title);
         openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
-        Sfx.fanfare(this);
+        Sfx.fanfare(this); Fx.large(this);
         fx.setListener(() -> { game.applyEvolution(); game.lastWasArmor = false; game.save(this); closeOverlay(); refresh(); Social.onEvolved(this, from, to, title); });
     }
 
@@ -1170,13 +1171,50 @@ public class MainActivity extends Activity {
         return sv;
     }
 
+    /** Seccion plegable de "Más": la cabecera abre/cierra y se recuerda abierta o cerrada. */
+    private LinearLayout fold(LinearLayout root, String name, String key, boolean openByDefault) {
+        boolean[] open = {prefs.getBoolean("fold_" + key, openByDefault)};
+        TextView head = section((open[0] ? "▾  " : "▸  ") + name);
+        head.setBackground(round(CARD, 14));
+        head.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+        head.setOnClickListener(v -> {
+            open[0] = !open[0];
+            Sfx.tab(this);
+            prefs.edit().putBoolean("fold_" + key, open[0]).apply();
+            head.setText((open[0] ? "▾  " : "▸  ") + name);
+            box.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+            if (open[0]) { box.setAlpha(0f); box.setTranslationY(-8 * d); box.animate().alpha(1f).translationY(0).setDuration(200).start(); }
+        });
+        LinearLayout.LayoutParams lp = wrap();
+        lp.topMargin = (int) (10 * d);
+        root.addView(head, lp);
+        root.addView(box);
+        return box;
+    }
+
+    interface OnToggle { void changed(boolean on); }
+
+    private Switch toggle(String text, String key, boolean def, OnToggle cb) {
+        Switch sw = new Switch(this);
+        sw.setText(text);
+        sw.setTextColor(Color.WHITE);
+        sw.setChecked(prefs.getBoolean(key, def));
+        sw.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+        sw.setBackground(round(CARD, 14));
+        sw.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean(key, on).apply(); if (cb != null) cb.changed(on); });
+        return sw;
+    }
+
     private void buildMoreList() {
-        LinearLayout l = moreList;
-        l.removeAllViews();
+        LinearLayout root = moreList, l = moreList;
+        root.removeAllViews();
         l.addView(title("Más"));
         l.addView(button("🛒 Tienda · 🪙 " + Social.coins(this), 0xFFD03A78, v -> { Sfx.tab(this); select(6); }));
         // Digimentales y armor
-        l.addView(section("Digimentales"));
+        l = fold(root, "💎 Digimentales", "dm", true);
         GridLayout dg = new GridLayout(this);
         dg.setColumnCount(7);
         for (int i = 0; i < 14; i++) {
@@ -1199,7 +1237,8 @@ public class MainActivity extends Activity {
         else l.addView(note("Salen al ganar combates. Algunos Digimon los usan para la Armor Digievolución."));
         // Library
         Set<Integer> got = gotSet(), seen = seenSet();
-        l.addView(section("Library  ·  vistos " + (seen.size() + got.size()) + "  ·  conseguidos " + got.size() + " / " + Data.digis.size()));
+        l = fold(root, "📖 Library  ·  " + got.size() + " / " + Data.digis.size(), "lib", false);
+        l.addView(note("Vistos " + (seen.size() + got.size()) + "  ·  conseguidos " + got.size() + ". Toca uno para verlo en la Guía."));
         GridLayout lib = new GridLayout(this);
         lib.setColumnCount(6);
         for (Data.Digi g : Data.digis) {
@@ -1226,7 +1265,7 @@ public class MainActivity extends Activity {
         }
         l.addView(lib);
         // Backup
-        l.addView(section("Backup (2 huecos)"));
+        l = fold(root, "💾 Backup (2 huecos)", "bk", true);
         for (int s = 0; s < 2; s++) {
             final int slot = s;
             String raw = prefs.getString("bk" + s, null);
@@ -1238,10 +1277,9 @@ public class MainActivity extends Activity {
         }
         l.addView(note("Guardar: tu Digimon queda a salvo y empiezas con un huevo. Recuperar: vuelve, y el que tenías se guarda en su lugar."));
         // fondo de casa
-        l.addView(section("Fondo de casa"));
-        l.addView(note("Desliza el dedo de lado a lado sobre la pantalla de tu Digimon para cambiar el fondo."));
         // ajustes
-        l.addView(section("Ajustes"));
+        l = fold(root, "⚙️ Ajustes", "aj", false);
+        l.addView(note("Fondo de casa: desliza el dedo de lado a lado sobre la pantalla de tu Digimon."));
         Switch snd = new Switch(this);
         snd.setText("Sonidos 8 bits");
         snd.setTextColor(Color.WHITE);
@@ -1250,6 +1288,9 @@ public class MainActivity extends Activity {
         snd.setBackground(round(CARD, 14));
         snd.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("sounds", on).apply());
         l.addView(snd, wrap());
+        l.addView(toggle("📳 Vibración", "vibration", true, on -> { if (on) Fx.medium(this); }), wrap());
+        l.addView(toggle("Reducir temblor de pantalla", "reduceShake", false, null), wrap());
+        l.addView(toggle("Reducir destellos (cambia el flash blanco por un tinte)", "reduceFlash", false, null), wrap());
         l.addView(button("Servidor online: " + server().replace("https://", ""), 0xFF3B4A6B, v -> {
             android.widget.EditText in = new android.widget.EditText(this);
             in.setText(server());
@@ -1263,7 +1304,7 @@ public class MainActivity extends Activity {
         String vn = "";
         try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         l.addView(button("Buscar actualizaciones (tienes la " + vn + ")", 0xFF2E5B8A, v -> Updater.check(this, true)));
-        l.addView(section("Cuenta"));
+        l = fold(root, "👤 Cuenta", "cu", false);
         if (Cloud.on(this)) {
             l.addView(note("Conectado como " + Cloud.name(this) + ". Tu partida se guarda sola en el servidor y la recuperas en cualquier móvil (o en la web) entrando con tu nombre."));
             l.addView(button("☁ Guardar ahora", 0xFF2E5B8A, v -> { game.saveQuiet(this); Cloud.upload(this, (ok, err) -> { select(0); say(err == null ? "Partida guardada en la nube" : err, err == null); }); }));
@@ -1271,7 +1312,7 @@ public class MainActivity extends Activity {
                     .setMessage("Tu partida queda guardada en tu cuenta y se borra de este móvil. Para volver a jugar tendrás que entrar otra vez.")
                     .setPositiveButton("Cerrar sesión", (dl, w) -> logout()).setNegativeButton("Cancelar", null).show()));
         }
-        l.addView(section("Avisos"));
+        l = fold(root, "🔔 Avisos", "av", false);
         l.addView(note("Te avisa cuando empieza a llamarte (hambre, fuerza, sueño), otra vez a la hora si sigue esperando, si se lleva un error de cuidado, si enferma, si hay 3 cacas, si va a digievolucionar o si muere."));
         l.addView(button("🔔 Probar notificación", 0xFF2E5B8A, v -> {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != 0) {
@@ -1394,7 +1435,11 @@ public class MainActivity extends Activity {
                         c.drawRoundRect(new RectF(w * 0.14f, h * 0.08f, w * 0.86f, h * 0.92f), 16 * d, 16 * d, g);
                     }
                     Icons.draw(c, ic, new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s));
-                    if ("guild".equals(ic) && Icons.guildAlert) postInvalidateDelayed(60);       // el aro late mientras haya algo nuevo
+                    if ("social".equals(ic) && Icons.guildAlert) {       // aviso del guild: su aparato pixelado late en la esquina
+                        float bs = s * 0.55f;
+                        Icons.draw(c, "guild", new RectF(w / 2 + s * 0.2f, h * 0.04f, w / 2 + s * 0.2f + bs, h * 0.04f + bs));
+                        postInvalidateDelayed(60);
+                    }
                     super.onDraw(c);
                 }
             };
@@ -1417,17 +1462,45 @@ public class MainActivity extends Activity {
                 select(idx);
             });
             tabs[i] = tv;
-            if (i == 6) continue;                // la Tienda ya no va abajo: se abre desde "Más"
+            if (i == 6 || i == 4) continue;      // la Tienda va dentro de "Más" y el Guild dentro de "Social"
             nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         }
         return nav;
     }
 
     /** Boton de abajo que se ilumina: la Tienda cuelga de "Más". */
-    static int navOf(int page) { return page == 6 ? 3 : page; }
+    static int navOf(int page) { return page == 6 ? 3 : page == 4 ? 5 : page; }
+
+    /** Social y Guild comparten boton abajo: arriba se elige con dos pestanas. */
+    private View buildSocialHost() {
+        LinearLayout host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), 0);
+        segSocial = segment("👤 Social", v -> { if (currentTab != 5) { Sfx.tab(this); select(5); } });
+        segGuild = segment("🛡 Guild", v -> { if (currentTab != 4) { Sfx.tab(this); select(4); } });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (42 * d), 1);
+        lp.setMargins((int) (4 * d), 0, (int) (4 * d), 0);
+        bar.addView(segSocial, lp);
+        bar.addView(segGuild, new LinearLayout.LayoutParams(lp));
+        host.addView(bar);
+        FrameLayout sub = new FrameLayout(this);
+        sub.addView(pageSocial); sub.addView(pageGuild);
+        host.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        return host;
+    }
+
+    private TextView segment(String text, View.OnClickListener l) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextSize(14);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setOnClickListener(l);
+        return tv;
+    }
 
     void select(int i) {
-        View[] pages = {pageHome, pageMap, pageGuide, pageMore, pageGuild, pageSocial, pageShop, pageGames};
         boolean changed = i != currentTab;
         currentTab = i;
         if (i == 1) buildMapList();
@@ -1437,11 +1510,25 @@ public class MainActivity extends Activity {
         if (i == 5 && changed) Social.refreshPage(this);
         if (i == 6) Shop.refreshPage(this);
         if (i == 7) Games.refreshPage(this);
+        // Social (5) y Guild (4) viven juntos dentro de socialHost
+        View[] top = {pageHome, pageMap, pageGuide, pageMore, socialHost, socialHost, pageShop, pageGames};
+        View target = top[i];
+        for (View v : new View[]{pageHome, pageMap, pageGuide, pageMore, socialHost, pageShop, pageGames}) {
+            if (v == target) {
+                v.setVisibility(View.VISIBLE);
+                if (changed) { v.setAlpha(0f); v.setTranslationY(24 * d); v.animate().alpha(1f).translationY(0).setDuration(240).start(); }
+            } else v.setVisibility(View.GONE);
+        }
+        if (i == 4 || i == 5) {
+            pageSocial.setVisibility(i == 5 ? View.VISIBLE : View.GONE);
+            pageGuild.setVisibility(i == 4 ? View.VISIBLE : View.GONE);
+            segSocial.setBackground(round(i == 5 ? 0xFF2E5B8A : CARD, 14));
+            segGuild.setBackground(round(i == 4 ? 0xFF2E5B8A : CARD, 14));
+            segSocial.setTextColor(i == 5 ? Color.WHITE : TEXT2);
+            segGuild.setTextColor(i == 4 ? Color.WHITE : TEXT2);
+            segGuild.setText(Icons.guildAlert && i != 4 ? "🛡 Guild  ●" : "🛡 Guild");
+        }
         for (int k = 0; k < 8; k++) {
-            if (k == i) {
-                pages[k].setVisibility(View.VISIBLE);
-                if (changed) { pages[k].setAlpha(0f); pages[k].setTranslationY(24 * d); pages[k].animate().alpha(1f).translationY(0).setDuration(240).start(); }
-            } else pages[k].setVisibility(View.GONE);
             tabs[k].setTextColor(k == navOf(i) ? ACCENT : TEXT2);
             tabs[k].invalidate();
         }

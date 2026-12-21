@@ -97,6 +97,8 @@ final class Games {
         int score;
         boolean over;
         int reward;
+        long overAt;
+        int shownCoins, lastTick;
         RectF againBtn = new RectF(), exitBtn = new RectF();
 
         GameView(MainActivity a) {
@@ -113,8 +115,9 @@ final class Games {
         void finish() {
             if (over) return;
             over = true;
+            overAt = now();
             reward = Math.min(60, coinsFor(score));
-            if (reward > 0) { Social.add(a, "coins", reward); Sfx.coin(a); } else Sfx.error(a);
+            if (reward > 0) Social.add(a, "coins", reward); else Sfx.error(a);
             JSONObject s = Social.st(a);
             if (score > s.optInt("best_" + id, 0)) { try { s.put("best_" + id, score); } catch (Exception ignored) { } Social.save(a, s); }
             Social.add(a, "games", 1);
@@ -159,7 +162,28 @@ final class Games {
                 c.drawText("Puntuación: " + score, w / 2f, h * 0.40f, t);
                 c.drawText("Récord: " + Math.max(score, best(a, id)), w / 2f, h * 0.45f, t);
                 t.setColor(0xFFFFE066);
-                c.drawText(reward > 0 ? "+" + reward + " 🪙" : "Sin monedas esta vez", w / 2f, h * 0.52f, t);
+                // el contador sube de una en una mientras las monedas vuelan hacia el
+                long oe = now - overAt;
+                int target = reward > 0 ? Math.min(reward, (int) (reward * Fx.easeOut(Math.max(0, oe - 250) / 900f))) : 0;
+                if (target > shownCoins) {
+                    shownCoins = target;
+                    if (shownCoins / 5 != lastTick) { lastTick = shownCoins / 5; Sfx.coin(a); Fx.small(a); }
+                }
+                float pulse = reward > 0 && oe < 1300 ? 1 + 0.12f * (float) Math.abs(Math.sin(oe / 60.0)) * (1 - oe / 1300f) : 1;
+                t.setTextSize(20 * d * pulse);
+                c.drawText(reward > 0 ? "+" + shownCoins + " 🪙" : "Sin monedas esta vez", w / 2f, h * 0.52f, t);
+                t.setTextSize(20 * d);
+                if (reward > 0 && oe < 1500) {
+                    int n = Math.min(12, reward);
+                    for (int i = 0; i < n; i++) {
+                        float k = (oe - i * 70) / 700f;
+                        if (k <= 0 || k >= 1) continue;
+                        float e2 = Fx.easeIn(k);
+                        float sx0 = w * (0.3f + 0.4f * ((i * 37) % 10) / 10f), sy0 = h * 0.75f;
+                        float cxk = sx0 + (w / 2f - sx0) * e2, cyk = sy0 + (h * 0.51f - sy0) * e2 - (float) Math.sin(Math.PI * k) * h * 0.12f;
+                        coin(c, cxk, cyk, 9 * d);
+                    }
+                }
                 againBtn.set(w * 0.15f, h * 0.6f, w * 0.85f, h * 0.6f + 56 * d);
                 exitBtn.set(w * 0.15f, h * 0.6f + 68 * d, w * 0.85f, h * 0.6f + 124 * d);
                 p.setColor(0xFF2E8A5B); c.drawRoundRect(againBtn, 16 * d, 16 * d, p);
@@ -167,9 +191,39 @@ final class Games {
                 t.setColor(Color.WHITE); t.setTextSize(18 * d);
                 c.drawText("▶ Otra vez", w / 2f, againBtn.centerY() + 6 * d, t);
                 c.drawText("Salir", w / 2f, exitBtn.centerY() + 6 * d, t);
+                if (oe < 1600) postInvalidateOnAnimation();
                 return;
             }
             postInvalidateOnAnimation();
+        }
+
+        /** Moneda pixelada (circulo con borde oscuro y brillo). */
+        void coin(Canvas c, float x, float y, float r) {
+            p.setColor(0xFF9A6A12); c.drawCircle(x, y, r, p);
+            p.setColor(0xFFFFD23F); c.drawCircle(x, y, r * 0.78f, p);
+            p.setColor(0xFFFFF3B0); c.drawRect(x - r * 0.45f, y - r * 0.45f, x - r * 0.15f, y - r * 0.15f, p);
+        }
+
+        // chispitas cortas para aciertos
+        final List<float[]> sparks = new ArrayList<>();
+        void burst(float x, float y, int n, int color) {
+            long t0 = now();
+            for (int i = 0; i < n; i++) {
+                double ang = Math.PI * 2 * i / n + rnd.nextFloat() * 0.5;
+                float sp = (120 + rnd.nextInt(120)) * d;
+                sparks.add(new float[]{x, y, (float) Math.cos(ang) * sp, (float) Math.sin(ang) * sp - 60 * d, t0, color});
+            }
+        }
+        void drawSparks(Canvas c, long now) {
+            for (int i = sparks.size() - 1; i >= 0; i--) {
+                float[] s = sparks.get(i);
+                float e = (now - (long) s[4]) / 1000f;
+                if (e > 0.45f) { sparks.remove(i); continue; }
+                float x = s[0] + s[2] * e, y = s[1] + s[3] * e + 300 * d * e * e;
+                p.setColor(((int) (255 * (1 - e / 0.45f)) << 24) | ((int) s[5] & 0xFFFFFF));
+                float sz = 4 * d * (1 - e / 0.45f) + 1.5f * d;
+                c.drawRect(x - sz, y - sz, x + sz, y + sz, p);
+            }
         }
 
         boolean closeHit(float x, float y) { return x > getWidth() - 60 * d && y < 60 * d; }
@@ -251,7 +305,7 @@ final class Games {
             if (serve.contains(x, y)) {
                 boolean ok = plate.equals(order);
                 flashGood = ok; flashUntil = now() + 600;
-                if (ok) { score += 10 + order.size() * 2; Sfx.ok(a); next(); }
+                if (ok) { score += 10 + order.size() * 2; Sfx.ok(a); Fx.medium(a); burst(serve.centerX(), serve.centerY(), 10, 0xFFFFE066); next(); }
                 else { endAt -= 4000; plate.clear(); Sfx.error(a); }
             }
         }
@@ -308,6 +362,7 @@ final class Games {
                 c.drawText(INGR_NAME[i], r.centerX(), r.bottom - 6 * d, t);
             }
             if (now < flashUntil) { p.setColor(flashGood ? 0x442EC27E : 0x44FF3B3B); c.drawRect(0, 0, w, h, p); }
+            drawSparks(c, now);
         }
     }
 
@@ -333,8 +388,8 @@ final class Games {
             for (int i = 0; i < 3; i++) if (btn[i].contains(x, y)) {
                 look = i; lookUntil = now() + 350;
                 if (seq.get(pos) == i) {
-                    Sfx.tap(a);
-                    if (++pos == seq.size()) { score++; Sfx.ok(a); addStep(); }
+                    Sfx.tap(a); Fx.small(a);
+                    if (++pos == seq.size()) { score++; Sfx.ok(a); burst(btn[i].centerX(), btn[i].centerY(), 8, 0xFF7FE3FF); addStep(); }
                 } else { Sfx.error(a); finish(); }
                 return;
             }
@@ -364,6 +419,7 @@ final class Games {
                 t.setColor(Color.WHITE); t.setTextSize(40 * d);
                 c.drawText(new String[]{"◀", "▲", "▶"}[i], r.centerX(), r.centerY() + 14 * d, t);
             }
+            drawSparks(c, now);
         }
     }
 
@@ -373,7 +429,7 @@ final class Games {
         final List<float[]> balls = new ArrayList<>();       // x, y, vy, vx, hit
         long nextBall;
         int lives = 3;
-        long lastFrame;
+        long lastFrame, squishAt = -1000;
 
         Catch(MainActivity a) { super(a); nextBall = now() + 800; }
 
@@ -399,7 +455,8 @@ final class Games {
                 if (b[4] == 0) b[2] += 0.2f * dt * speed;
                 float bx = w * b[0], by = h * b[1];
                 if (b[4] == 0 && b[2] > 0 && Math.abs(by - headY) < h * 0.03f && Math.abs(bx - cx) < w * 0.11f) {
-                    b[4] = 1; b[2] = -0.7f; b[3] = (b[0] - px0) * 2; score++; Sfx.hit(a);
+                    b[4] = 1; b[2] = -0.7f; b[3] = (b[0] - px0) * 2; score++; Sfx.hit(a); Fx.small(a);
+                    squishAt = now; burst(bx, by, 8, 0xFFFFFFFF);
                 }
                 if (b[1] > 0.9f && b[4] == 0) { balls.remove(i); lives--; Sfx.error(a); if (lives <= 0) { finish(); return; } continue; }
                 if (b[1] < -0.1f || b[0] < -0.1f || b[0] > 1.1f) { balls.remove(i); continue; }
@@ -409,7 +466,12 @@ final class Games {
                 c.drawCircle(bx - r * 0.3f, by - r * 0.2f, r * 0.28f, p);
                 c.drawCircle(bx + r * 0.35f, by + r * 0.3f, r * 0.22f, p);
             }
+            float q = now - squishAt < 240 ? Fx.backOut((now - squishAt) / 240f) : 1;
+            c.save();
+            c.scale(1.2f - 0.2f * q, 0.8f + 0.2f * q, cx, h * 0.85f);   // se aplasta al dar de cabeza y rebota
             drawDigi(c, a.game.id, "walk", cx, h * 0.85f, h * 0.18f, false, now);
+            c.restore();
+            drawSparks(c, now);
             t.setColor(0xFFFF5A5F); t.setTextSize(20 * d);
             StringBuilder hs = new StringBuilder();
             for (int i = 0; i < lives; i++) hs.append("❤");
@@ -440,7 +502,7 @@ final class Games {
             for (int cup = 0; cup < 3; cup++)
                 if (Math.abs(x - cupX[cup]) < getWidth() * 0.13f && y > getHeight() * 0.35f && y < getHeight() * 0.7f) {
                     pick = cup; phase = 4; phaseAt = now();
-                    if (cup == ball) { score++; Sfx.ok(a); } else Sfx.error(a);
+                    if (cup == ball) { score++; Sfx.ok(a); Fx.medium(a); burst(cupX[cup], getHeight() * 0.58f, 12, 0xFFFFD23F); } else Sfx.error(a);
                     return;
                 }
         }
@@ -473,6 +535,7 @@ final class Games {
                 if (cup == ball && (phase == 0 || phase == 1 || phase == 4)) { p.setColor(0xFFFFD23F); c.drawCircle(x, h * 0.6f, w * 0.03f, p); }
                 drawCup(c, x, y - lift, w * 0.11f, h * 0.17f);
             }
+            drawSparks(c, now);
         }
 
         float slotX(int w, int s) { return w * (0.2f + 0.3f * s); }

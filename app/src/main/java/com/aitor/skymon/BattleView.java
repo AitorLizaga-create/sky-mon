@@ -33,10 +33,9 @@ public class BattleView extends View {
     private final int[] hit = new int[8], dmg = new int[8];
     private int steps;
     private int phase = 0;      // 0 intro, 1 rondas, 2 resultado
-    private long phaseStart = SystemClock.uptimeMillis();
+    private long phaseStart = 0;
     private Listener listener;
     private boolean finished;
-    private int lastHitSound = -1;
 
     private boolean guest;      // online: el plan se hace desde el punto de vista del anfitrion
 
@@ -89,49 +88,132 @@ public class BattleView extends View {
         return new int[]{Math.max(0, a), Math.max(0, b)};
     }
 
+    // ---- sensacion de golpe (game-feel): reloj del combate que se congela en cada impacto, temblor, retroceso, numeros
+    private long vNow = 0, lastReal = 0, stopUntil = 0;     // vNow = tiempo del combate (se para durante la pausa de impacto)
+    private final Fx.Shake shake = new Fx.Shake();
+    private long impactReal = -1, popReal = -1, koReal = -1, flashReal = -1;
+    private int impactStep = -1;
+    private String popText = "";
+    private int popColor;
+    private boolean popBig, popMiss;
+    private float popX;
+    private int koSide = 0;                                   // 1 cae el mio, 2 cae el rival
+
+    private long tick(long real) {
+        if (lastReal == 0) lastReal = real;
+        long dt = real - lastReal;
+        lastReal = real;
+        if (real < stopUntil) dt = 0;                         // pausa de impacto: el combate no avanza
+        vNow += Math.min(dt, 100);
+        return vNow;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            if (phase < 2) { phase = 2; phaseStart = SystemClock.uptimeMillis(); Sfx.ok(getContext()); }
+            if (phase < 2) { phase = 2; phaseStart = vNow; Sfx.ok(getContext()); }
             else finish();
         }
         return true;
     }
 
-    private void finish() {
-        if (finished) return;
-        finished = true;
-        if (listener != null) listener.onFinished();
+    /** Primer fotograma de cada impacto: elige el nivel (normal, critico, KO) y dispara todo junto. */
+    private void onImpact(int step, boolean mineTurn, int w, long real) {
+        impactStep = step;
+        impactReal = real;
+        boolean hits = hit[step] == 1;
+        int[] after = hpAfter(step + 1);
+        boolean ko = hits && (after[0] == 0 || after[1] == 0);
+        boolean crit = hits && !ko && dmg[step] >= 27;
+        popX = mineTurn ? w * 0.73f : w * 0.27f;
+        popReal = real;
+        popMiss = !hits;
+        popBig = crit || ko;
+        popText = hits ? "-" + dmg[step] : "Fallo";
+        popColor = hits ? (popBig ? 0xFFFFE066 : 0xFFFF5252) : 0xFFFFFFFF;
+        if (!hits) return;
+        Sfx.hit(getContext());
+        flashReal = real;
+        if (ko) {
+            stopUntil = real + 150; shake.add(1f); Fx.large(getContext());
+            koReal = real; koSide = mineTurn ? 2 : 1;
+        } else if (crit) { stopUntil = real + 110; shake.add(0.7f); Fx.large(getContext()); }
+        else { stopUntil = real + 60; shake.add(0.4f); Fx.medium(getContext()); }
     }
 
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        long now = SystemClock.uptimeMillis(), el = now - phaseStart;
+        long real = SystemClock.uptimeMillis();
+        long now = tick(real), el = now - phaseStart;
         if (phase == 0 && el > 1500) { phase = 1; phaseStart = now; el = 0; }
-        if (phase == 1 && el > steps * STEP_MS + 400) { phase = 2; phaseStart = now; el = 0; if (win) Sfx.fanfare(getContext()); else Sfx.error(getContext()); }
+        if (phase == 1 && el > steps * STEP_MS + 400) {
+            phase = 2; phaseStart = now; el = 0;
+            if (win) { Sfx.fanfare(getContext()); Fx.medium(getContext()); } else Sfx.error(getContext());
+        }
         if (phase == 2 && el > 5000) finish();
-
-        if (bg != null) {
-            float sc = Math.max((float) w / bg.getWidth(), (float) h / bg.getHeight());
-            float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-            c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
-        } else c.drawColor(0xFF101828);
 
         int step = phase == 1 ? (int) (el / STEP_MS) : (phase == 2 ? steps : 0);
         long sub = el % STEP_MS;
         boolean active = phase == 1 && step < steps;
         boolean mineTurn = (step % 2 == 0) != guest;
         boolean impact = active && sub >= 650 && sub < 1050;
+        if (impact && step != impactStep) onImpact(step, mineTurn, w, real);
         int[] hp = hpAfter(step + (active && sub >= 650 ? 1 : 0));
-        boolean flashMe = impact && hit[step] == 1 && !mineTurn && (sub / 80) % 2 == 1;
-        boolean flashEn = impact && hit[step] == 1 && mineTurn && (sub / 80) % 2 == 1;
+
+        // ---- mundo (fondo + Digimon): es lo que tiembla; la barra de arriba no
+        boolean reduceFlash = Fx.reduceFlash(getContext());
+        shake.update(real, 16 * d, Fx.shake(getContext()));
+        c.save();
+        c.translate(shake.ox, shake.oy);
+        if (bg != null) {
+            float sc = Math.max((float) (w + 40 * d) / bg.getWidth(), (float) (h + 40 * d) / bg.getHeight());
+            float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
+            c.drawBitmap(bg, new Rect(0, 0, bg.getWidth(), bg.getHeight()), new RectF((w - bw) / 2, (h - bh) / 2, (w + bw) / 2, (h + bh) / 2), px);
+        } else c.drawColor(0xFF101828);
 
         float ground = h * 0.86f;
         String aMe = phase == 2 ? (win ? "win" : "idle") : (active && mineTurn && sub < 650 ? "attack" : "idle");
         String aEn = phase == 2 ? (win ? "idle" : "win") : (active && !mineTurn && sub < 650 ? "attack" : "idle");
-        drawDigi(c, me, aMe, w * 0.27f, ground, h, meStage, true, flashMe, now);
-        drawDigi(c, enemy, aEn, w * 0.73f, ground, h, enStage, false, flashEn, now);
+        // un solo destello por golpe (90 ms): muy por debajo del limite de 3 por segundo
+        boolean flashOn = flashReal > 0 && real - flashReal < 90;
+        int tint = reduceFlash ? 0x88FF3B3B : 0xFFFFFFFF;
+        float[] meT = pose(true, mineTurn, active, sub, real, w);
+        float[] enT = pose(false, mineTurn, active, sub, real, w);
+        boolean flashEnemy = impactStep >= 0 && ((impactStep % 2 == 0) != guest);
+        drawDigi(c, me, aMe, w * 0.27f + meT[0], ground, h, meStage, true, flashOn && !flashEnemy ? tint : 0, now, meT[1], meT[2], koSide == 1 ? koReal : -1, real);
+        drawDigi(c, enemy, aEn, w * 0.73f + enT[0], ground, h, enStage, false, flashOn && flashEnemy ? tint : 0, now, enT[1], enT[2], koSide == 2 ? koReal : -1, real);
+
+        // ataque que vuela
+        if (active && sub < 650) {
+            int who = mineTurn ? me : enemy, st = mineTurn ? meStage : enStage;
+            float fromX = mineTurn ? w * 0.36f : w * 0.64f, toX = mineTurn ? w * 0.73f : w * 0.27f;
+            if (hit[step] == 0) toX += mineTurn ? w * 0.3f : -w * 0.3f;
+            float k = Fx.easeIn(Math.max(0, (sub - 120)) / 530f);       // sale despues de la anticipacion y acelera
+            float x = fromX + (toX - fromX) * k;
+            float y = ground - h * 0.2f - (hit[step] == 0 ? h * 0.15f * k : 0);
+            if (sub >= 120) drawAttack(c, who, x, y, (2.2f + st * 0.5f) * d, !mineTurn);
+        }
+        // KO: un fogonazo breve en toda la pantalla (o un tinte si se reducen destellos)
+        if (koReal > 0 && real - koReal < 120) { p.setColor(reduceFlash ? 0x44FF3B3B : 0xCCFFFFFF); c.drawRect(-40 * d, -40 * d, w + 40 * d, h + 40 * d, p); }
+        c.restore();
+
+        // ---- numero de dano: salta, sube y se desvanece
+        if (popReal > 0 && real - popReal < 900) {
+            float tp = (real - popReal) / 900f;
+            float scale = 0.6f + 0.4f * Fx.backOut((real - popReal) / 180f);
+            float rise = 46 * d * Fx.easeOut(tp);
+            int alpha = (int) (255 * (tp < 0.75f ? 1 : 1 - (tp - 0.75f) / 0.25f));
+            t.setTextSize((popBig ? 40 : popMiss ? 22 : 28) * d * scale);
+            t.setColor((popColor & 0x00FFFFFF) | (alpha << 24));
+            t.setShadowLayer(4 * d, 0, 2 * d, (alpha / 2) << 24);
+            c.drawText(popText, popX, h * 0.42f - rise, t);
+            if (popBig && !popMiss) {
+                t.setTextSize(16 * d * scale);
+                c.drawText(koSide != 0 && real - koReal < 900 ? "¡KO!" : "¡Crítico!", popX, h * 0.42f - rise - 40 * d, t);
+            }
+            t.clearShadowLayer();
+        }
 
         // barra superior
         p.setColor(0xCC101828);
@@ -146,24 +228,7 @@ public class BattleView extends View {
         t.setTextAlign(Paint.Align.RIGHT); c.drawText("⚡" + Game.power(enemy, lvEn) + "  " + Data.name(enemy), w - 16 * d, 80 * d, t);
         t.setTextAlign(Paint.Align.CENTER);
 
-        // ataque que vuela
-        if (active && sub < 650) {
-            int who = mineTurn ? me : enemy, st = mineTurn ? meStage : enStage;
-            float fromX = mineTurn ? w * 0.36f : w * 0.64f, toX = mineTurn ? w * 0.73f : w * 0.27f;
-            if (hit[step] == 0) toX += mineTurn ? w * 0.3f : -w * 0.3f;
-            float x = fromX + (toX - fromX) * sub / 650f;
-            float y = ground - h * 0.2f - (hit[step] == 0 ? h * 0.15f * sub / 650f : 0);
-            drawAttack(c, who, x, y, (2.2f + st * 0.5f) * d, !mineTurn);
-        }
-        if (impact && hit[step] == 1 && step != lastHitSound) { lastHitSound = step; Sfx.hit(getContext()); }
-        if (impact) {
-            float tx = mineTurn ? w * 0.73f : w * 0.27f;
-            t.setTextSize(26 * d);
-            t.setColor(hit[step] == 1 ? 0xFFFF5252 : 0xFFFFFFFF);
-            c.drawText(hit[step] == 1 ? "-" + dmg[step] : "Fallo", tx, h * 0.4f, t);
-        }
         if (phase == 2) {
-            if (hp[0] == 0 || hp[1] == 0) { t.setTextSize(34 * d); t.setColor(0xFFFFE066); c.drawText("KO", hp[1] == 0 ? w * 0.73f : w * 0.27f, h * 0.4f, t); }
             p.setColor(0xCC101828);
             c.drawRect(0, h - 70 * d, w, h, p);
             t.setTextSize(18 * d); t.setColor(0xFFFFE066);
@@ -174,18 +239,53 @@ public class BattleView extends View {
         if (!finished) postInvalidateOnAnimation();
     }
 
-    private void drawDigi(Canvas c, int id, String anim, float cx, float ground, int h, int stage, boolean mirror, boolean flash, long now) {
+    /**
+     * Desplazamiento y aplastado de cada Digimon: {dx, escalaX, escalaY}.
+     * El que ataca se echa atras (anticipacion) y luego avanza; el que recibe retrocede y se aplasta.
+     */
+    private float[] pose(boolean isMe, boolean mineTurn, boolean active, long sub, long real, int w) {
+        float dir = isMe ? -1 : 1;                 // hacia "atras" para cada lado
+        float dx = 0, sx = 1, sy = 1;
+        boolean attacker = active && (isMe == mineTurn);
+        if (attacker) {
+            if (sub < 120) dx = dir * 10 * d * Fx.easeOut(sub / 120f);                     // coge impulso
+            else if (sub < 260) dx = dir * 10 * d * (1 - Fx.easeOut((sub - 120) / 140f)) - dir * 8 * d * Fx.easeOut((sub - 120) / 140f);
+            else if (sub < 500) dx = -dir * 8 * d * (1 - Fx.easeOut((sub - 260) / 240f));
+        }
+        if (!attacker && impactReal > 0 && impactStep >= 0 && hit[impactStep] == 1) {
+            boolean target = ((impactStep % 2 == 0) != guest) != isMe;
+            long e = real - impactReal;
+            if (target && e < 320) {
+                float k = 1 - Fx.easeOut(e / 320f);
+                dx = dir * 18 * d * k;                                                      // retroceso
+                float sq = Fx.backOut(e / 220f);                                            // aplastado que vuelve con rebote
+                sx = 1.18f - 0.18f * sq; sy = 0.84f + 0.16f * sq;
+            }
+        }
+        return new float[]{dx, sx, sy};
+    }
+
+    private void drawDigi(Canvas c, int id, String anim, float cx, float ground, int h, int stage, boolean mirror, int tint, long now,
+                          float sx, float sy, long fallStart, long real) {
         Bitmap b = Data.frame(getContext(), id, anim, now);
         if (b == null) return;
         float target = h * (0.2f + 0.035f * stage);
         float sc = Math.max(1, Math.round(target / b.getHeight()));
         float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
-        if (flash) px.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP));
+        if (tint != 0) px.setColorFilter(new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP));
         c.save();
+        if (fallStart > 0) {                       // KO: se cae de lado y se hunde un poco
+            float k = Fx.easeIn((real - fallStart - 300) / 450f);
+            c.rotate((mirror ? -1 : 1) * 80 * k, cx, ground);
+            c.translate(0, 10 * d * k);
+            px.setAlpha((int) (255 * (1 - 0.35f * k)));
+        }
+        c.scale(sx, sy, cx, ground);                             // aplastado desde los pies
         if (mirror) c.scale(-1, 1, cx, 0);
         c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, ground - bh, cx + bw / 2, ground), px);
         c.restore();
         px.setColorFilter(null);
+        px.setAlpha(255);
     }
 
     /** Icono de ataque 16x16 (de la hoja de ataques) coloreado con 3 tonos segun el elemento. */

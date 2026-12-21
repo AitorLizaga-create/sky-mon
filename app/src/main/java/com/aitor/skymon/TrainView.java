@@ -80,13 +80,15 @@ public class TrainView extends View {
         if (phase == 0) {
             dots = currentDots();
             phase = 1; phaseStart = SystemClock.uptimeMillis();
+            Fx.small(getContext());
             Sfx.tap(getContext());
         } else if (phase == 1) {
             int[] L = layout();
             chosen = Math.min(L.length - 1, (int) (markerPos() * L.length));
             phase = 2; phaseStart = SystemClock.uptimeMillis();
             final int power = L[chosen];
-            if (power == 4) Sfx.fanfare(getContext()); else Sfx.tap(getContext());
+            if (power == 4) { Sfx.fanfare(getContext()); Fx.large(getContext()); }
+            else { Sfx.tap(getContext()); if (power == 3) Fx.medium(getContext()); else Fx.small(getContext()); }
             postDelayed(() -> { if (listener != null) listener.onResult(power); }, 1200);
         }
         return true;

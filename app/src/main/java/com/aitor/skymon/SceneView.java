@@ -68,7 +68,23 @@ public class SceneView extends View {
         reactionStart = SystemClock.uptimeMillis();
         reactionUntil = reactionStart + ms;
         if (item != null) walkX = 0.62f;        // a la derecha, para que la comida quepa a su lado sin taparse
+        hopStart = reactionStart;                // saltito de alegria al recibir algo
         invalidate();
+    }
+
+    private long hopStart = -1, squishStart = -1;
+
+    /** {elevacion, escalaX, escalaY}: salto con estirado en el aire y aplastado al caer; o "squish" al acariciarlo. */
+    private float[] juice(long now, float h) {
+        float lift = 0, sx = 1, sy = 1;
+        long e = now - hopStart;
+        if (hopStart > 0 && e < 650) {
+            if (e < 450) { float k = e / 450f, s = (float) Math.sin(Math.PI * k); lift = s * h * 0.05f; sy = 1 + 0.08f * s; sx = 1 - 0.06f * s; }
+            else { float q = Fx.backOut((e - 450) / 200f); sx = 1.12f - 0.12f * q; sy = 0.88f + 0.12f * q; }
+        }
+        long p2 = now - squishStart;
+        if (squishStart > 0 && p2 < 240) { float q = Fx.backOut(p2 / 240f); sx *= 1.1f - 0.1f * q; sy *= 0.9f + 0.1f * q; }
+        return new float[]{lift, sx, sy};
     }
 
     private String loreLine() {
@@ -120,7 +136,9 @@ public class SceneView extends View {
         if (game.isAsleep()) { showBubble("Zzz... (está durmiendo)", now); return; }
         for (int i = 0; i < 3; i++) hearts.add(new float[]{x + (rnd.nextFloat() - 0.5f) * petRect.width() * 0.6f, petRect.top + petRect.height() * 0.3f, now + i * 120});
         pauseUntil = now + 1800;
+        squishStart = now;
         Sfx.tap(getContext());
+        Fx.small(getContext());
         petCount++;
         // a veces cuenta algo de si mismo (siempre la primera vez que lo tocas)
         if (now > bubbleUntil && (petCount == 1 || rnd.nextInt(100) < 30)) showBubble(loreLine(), now);
@@ -220,6 +238,9 @@ public class SceneView extends View {
             px.setColorFilter(dead ? new ColorMatrixColorFilter(new float[]{.33f, .33f, .33f, 0, 0, .33f, .33f, .33f, 0, 0, .33f, .33f, .33f, 0, 0, 0, 0, 0, .8f, 0}) : null);
             c.save();
             boolean faceRight = reacting ? false : dir > 0;
+            float[] j = dead ? new float[]{0, 1, 1} : juice(now, h);
+            c.translate(0, -j[0]);
+            c.scale(j[1], j[2], cx, bottom);
             if (faceRight) c.scale(-1, 1, cx, 0);
             c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), px);
             if (!dead) Shop.drawAccessories(ctx, c, new RectF(cx - bw / 2, bottom - bh, cx + bw / 2, bottom), sc, px);
