@@ -1372,18 +1372,15 @@ final class Social {
                 Bitmap b = Data.frame(getContext(), m.digi, walking ? "walk" : "idle", now - start + i * 137);
                 if (b == null) continue;
                 Data.Digi dd = Data.digi(m.digi);
-                // se escala por lo que mide de verdad (sin el hueco transparente) y segun su etapa; con dos dedos se acerca o aleja
-                int[] vis = Data.visibleRows(b);
-                float visH = Math.max(1, vis[1] - vis[0] + 1);
-                float sc = h * STAGE_H[dd != null ? Math.min(dd.stage, 6) : 0] * zoom / visH;
-                float bw = b.getWidth() * sc, bh = b.getHeight() * sc;
+                // se coloca por su CUERPO (no por el lienzo, que en los sprites nuevos incluye el hueco del ataque):
+                // asi queda centrado donde camina y no se va a los lados; tamano segun su etapa y el pellizco
                 float cx = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), bottom = ground - i % 3 * h * 0.04f;
-                float drawBottom = bottom + (b.getHeight() - 1 - vis[1]) * sc;      // los pies tocan el suelo
+                Data.Placed pl = Data.place(getContext(), m.digi, b, cx, bottom, h * STAGE_H[dd != null ? Math.min(dd.stage, 6) : 0] * zoom);
                 c.save();
                 if ((m.dir > 0) != Data.facesRight(m.digi)) c.scale(-1, 1, cx, 0);
-                Data.draw(c, b, new RectF(cx - bw / 2, drawBottom - bh, cx + bw / 2, drawBottom), px);
+                Data.draw(c, b, pl.dst, px);
                 c.restore();
-                float top = drawBottom - bh + vis[0] * sc;
+                float top = pl.body.top, bw = pl.body.width();
                 m.rect.set(cx - bw / 2, top, cx + bw / 2, bottom);
                 t.setColor(Color.WHITE); t.setTextSize(10 * a.d);
                 t.setShadowLayer(3, 0, 1, Color.BLACK);

@@ -201,6 +201,23 @@ final class Data {
 
     static Bitmap sprite(Context c, int id) { return bitmap(c, "sprites/" + id + "/idle_0.png"); }
 
+    private static final java.util.WeakHashMap<Bitmap, int[]> bboxes = new java.util.WeakHashMap<>();
+
+    /** Caja {x0, y0, x1, y1} de lo bien visible de un fotograma cualquiera. */
+    static synchronized int[] bbox(Bitmap b) {
+        int[] r = bboxes.get(b);
+        if (r != null) return r;
+        int w = b.getWidth(), h = b.getHeight(), x0 = w, y0 = h, x1 = -1, y1 = -1;
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            for (int x = 0; x < w; x++) if ((row[x] >>> 24) >= 160) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+        }
+        r = x1 < 0 ? new int[]{0, 0, w - 1, h - 1} : new int[]{x0, y0, x1, y1};
+        bboxes.put(b, r);
+        return r;
+    }
+
     // ---- sprites de dos origenes (vpet: miran a la izquierda, caben en un lienzo fijo; "Digimon Up": miran a la derecha
     //      y su lienzo incluye el ataque). Para tratarlos igual se colocan por su CUERPO (lo visible del primer fotograma quieto).
     static boolean facesRight(int id) {
