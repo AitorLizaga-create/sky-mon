@@ -255,6 +255,38 @@ final class Data {
         return t[g != null ? Math.max(0, Math.min(6, g.stage)) : 2];
     }
 
+    private static final java.util.WeakHashMap<Bitmap, float[]> heads = new java.util.WeakHashMap<>();
+
+    /**
+     * Cabeza en ESTE fotograma: {x de la coronilla, y de la coronilla, ancho de la cabeza} en pixeles del sprite.
+     * Se busca la parte mas alta del cuerpo (una franja de arriba) y su centro; asi los gorros siguen al Digimon cuando se mueve.
+     */
+    static synchronized float[] head(Context c, int id, Bitmap f) {
+        float[] r = heads.get(f);
+        if (r != null) return r;
+        int[] bb = body(c, id);
+        int bodyPx = Math.max(1, bb[3] - bb[1] + 1);
+        int w = f.getWidth(), h = f.getHeight(), top = -1;
+        int[] row = new int[w];
+        float sx = 0; int n = 0, minX = w, maxX = -1;
+        int band = Math.max(3, Math.round(bodyPx * 0.12f)), wide = Math.max(5, Math.round(bodyPx * 0.25f));
+        for (int y = 0; y < h; y++) {
+            f.getPixels(row, 0, w, 0, y, w, 1);
+            boolean any = false;
+            for (int x = 0; x < w; x++) {
+                if ((row[x] >>> 24) < 160) continue;
+                any = true;
+                if (top >= 0 && y - top <= band) { sx += x; n++; }
+                if (top >= 0 && y - top <= wide) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
+            }
+            if (any && top < 0) { top = y; y--; }                      // primera fila con cuerpo: se vuelve a leer contandola
+            if (top >= 0 && y - top > wide) break;
+        }
+        r = top < 0 ? new float[]{(bb[0] + bb[2]) / 2f, bb[1], bb[2] - bb[0]} : new float[]{n > 0 ? sx / n + 0.5f : (bb[0] + bb[2]) / 2f, top, Math.max(4, maxX - minX + 1)};
+        heads.put(f, r);
+        return r;
+    }
+
     static final class Placed { final RectF dst = new RectF(), body = new RectF(); float sc; }
 
     /** Donde dibujar el fotograma b para que el cuerpo mida bodyH, este centrado en cx y con los pies en ground. */

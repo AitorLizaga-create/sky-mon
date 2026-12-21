@@ -59,7 +59,7 @@ public class SceneView extends View {
     private final android.view.ScaleGestureDetector pinch;
 
     /** Tamano en el mundo segun la etapa: bebes 50 %, infantil 100 %, de adulto en adelante 120 %. */
-    static float tier(int stage) { return stage <= 1 ? 0.5f : stage == 2 ? 1.0f : 1.2f; }
+    static float tier(int stage) { float[] t = {0.40f, 0.55f, 0.75f, 1.0f, 1.25f, 1.45f, 1.6f}; return t[Math.max(0, Math.min(6, stage))]; }
 
     public SceneView(Context c) {
         super(c);
@@ -225,9 +225,10 @@ public class SceneView extends View {
         Bitmap bgB = Data.homeBg(ctx, game.homeBg);
         int bgW = bgB != null ? bgB.getWidth() : 384, bgH = bgB != null ? bgB.getHeight() : 216;
         Data.Digi dg = game.hasPet() ? Data.digi(game.id) : null;
-        float bodyW = bgH * 0.20f * tier(dg != null ? dg.stage : 2);
+        float tr = tier(dg != null ? dg.stage : 2), bodyW = bgH * 0.20f * tr;
         float cover = Math.max((float) w / bgW, (float) h / bgH) * 1.04f;
-        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.26f / bodyW * zoomUser));
+        // en pantalla crece con la raiz del tamano: se nota la evolucion pero los grandes siguen cabiendo
+        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.24f * (float) Math.sqrt(tr) / bodyW * zoomUser));
         zoomCur = zoomCur < 0 ? zTarget : zoomCur + (zTarget - zoomCur) * Math.min(1f, dt * 5f);
         float digiWX = bgW * walkX, groundWY = bgH * 0.88f;
         float camTX = Math.max(0, Math.min(bgW * zoomCur - w, digiWX * zoomCur - w / 2f));
@@ -283,7 +284,7 @@ public class SceneView extends View {
             c.scale(j[1], j[2], cx, bottom);
             if (faceRight != Data.facesRight(game.id)) c.scale(-1, 1, cx, 0);
             Data.draw(c, b, pl.dst, px);
-            if (!dead) Shop.drawAccessories(ctx, c, pl.body, pl.sc, px);      // a la resolucion del sprite
+            if (!dead) Shop.drawAccessories(ctx, c, game.id, b, pl, px);     // pegados a la cabeza, a la resolucion del sprite
             c.restore();
             petRect.set(pl.body.left - 10, pl.body.top, pl.body.right + 10, bottom);
             px.setColorFilter(null);

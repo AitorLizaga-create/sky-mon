@@ -255,8 +255,8 @@ final class Shop {
         Game g = a.game;
         if (!g.hasPet()) { Social.toast(a, "Primero ten un Digimon", false); return; }
         JSONArray cur = worn(a).optJSONArray(it.id);
-        final float[] pos = cur != null ? new float[]{(float) cur.optDouble(0), (float) cur.optDouble(1), (float) cur.optDouble(2)} : new float[]{0.5f, 0.18f, 1f};
         Bitmap spr = Data.frame(a, g.id, "idle", 0);
+        final float[] pos = wornPos(a, it, g.id, spr, cur);
         View ed = new View(a) {
             final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG);
             float lastX, lastY;
@@ -272,11 +272,11 @@ final class Shop {
             RectF box() { return spr == null ? new RectF(0, 0, getWidth(), getHeight() * 0.8f) : placed().body; }
             @Override public boolean onTouchEvent(MotionEvent e) {
                 pinch.onTouchEvent(e);
-                RectF r = box();
+                float sc = spr != null ? placed().sc : 4;
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { lastX = e.getX(); lastY = e.getY(); }
                 else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1 && !pinch.isInProgress()) {
-                    pos[0] += (e.getX() - lastX) / r.width(); pos[1] += (e.getY() - lastY) / r.height();
-                    pos[0] = Math.max(-0.3f, Math.min(1.3f, pos[0])); pos[1] = Math.max(-0.4f, Math.min(1.3f, pos[1]));
+                    pos[0] += (e.getX() - lastX) / sc; pos[1] += (e.getY() - lastY) / sc;      // en pixeles del sprite, desde la cabeza
+                    pos[0] = Math.max(-120, Math.min(120, pos[0])); pos[1] = Math.max(-120, Math.min(200, pos[1]));
                     lastX = e.getX(); lastY = e.getY();
                     invalidate();
                 } else if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) { lastX = e.getX(0); lastY = e.getY(0); }
@@ -291,8 +291,7 @@ final class Shop {
                     Paint px = new Paint(); px.setFilterBitmap(false);
                     Data.draw(c, spr, placed().dst, px);
                 }
-                float sp = spr != null ? placed().sc : r.height() / 48f;      // el accesorio va a la resolucion del sprite
-                drawWorn(c, it, pos, r, sp, p, false);
+                if (spr != null) drawWorn(c, it, pos, g.id, spr, placed(), p);
                 t.setColor(0xFF9FB3D9); t.setTextSize(13 * a.d); t.setTextAlign(Paint.Align.CENTER);
                 c.drawText("Arrastra para moverlo · pellizca para cambiar el tamaño", getWidth() / 2f, getHeight() * 0.92f, t);
             }
@@ -317,7 +316,7 @@ final class Shop {
             try {
                 JSONObject w = s.optJSONObject("worn");
                 if (w == null) { w = new JSONObject(); s.put("worn", w); }
-                w.put(it.id, new JSONArray().put(pos[0]).put(pos[1]).put(pos[2]));
+                w.put(it.id, new JSONArray().put(pos[0]).put(pos[1]).put(pos[2]).put(2));
             } catch (Exception ignored) { }
             Social.save(a, s);
             Sfx.ok(a);
@@ -327,16 +326,50 @@ final class Shop {
         a.openOverlay(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
     }
 
-    /** Dibuja un accesorio: pos = [x, y, escala] relativos al rectangulo del sprite; sp = tamano de pixel del sprite. */
-    static void drawWorn(Canvas c, Item it, float[] pos, RectF r, float sp, Paint p, boolean mirror) {
-        float px = sp * pos[2];
-        int w = artW(it), h = artH(it);
-        float cx = r.left + r.width() * pos[0], cy = r.top + r.height() * pos[1];
-        drawArt(c, it, cx - w * px / 2, cy - h * px / 2, px, p, mirror);
+    // donde va cada accesorio por defecto respecto a la cabeza
+    private static String kind(Item it) {
+        switch (it.id) {
+            case "shades": case "shades2": case "shades3": return "eyes";
+            case "bow": case "scarf": return "neck";
+            case "halo": return "above";
+            case "flower": return "side";
+            default: return "top";            // gorros, corona, cuernos
+        }
     }
 
-    /** Llamado por la escena de casa, dentro del giro del sprite: asi el accesorio mira hacia donde mira el Digimon. */
-    static void drawAccessories(Context ctx, Canvas c, RectF spriteRect, float spritePx, Paint p) {
+    /**
+     * Posicion guardada [dx, dy, escala] = centro del accesorio respecto a la coronilla, en pixeles del sprite.
+     * Si no hay (o es del formato viejo), se calcula: el gorro se apoya en la cabeza y se ajusta a su ancho.
+     */
+    static float[] wornPos(Context ctx, Item it, int digi, Bitmap frame, JSONArray v) {
+        if (v != null && v.optInt(3, 0) == 2) return new float[]{(float) v.optDouble(0), (float) v.optDouble(1), (float) v.optDouble(2)};
+        int[] bb = Data.body(ctx, digi);
+        float bodyPx = bb[3] - bb[1] + 1, bodyW = bb[2] - bb[0] + 1;
+        float[] hd = frame != null ? Data.head(ctx, digi, frame) : new float[]{0, 0, bodyW * 0.5f};
+        float face = Data.facesRight(digi) ? 1 : -1;
+        int aw = artW(it), ah = artH(it);
+        float sc;
+        switch (kind(it)) {
+            case "eyes":  sc = clampF(hd[2] * 0.95f / aw, 0.45f, 1.6f); return new float[]{face * hd[2] * 0.12f, bodyPx * 0.15f, sc};
+            case "neck":  sc = clampF(bodyW * 0.55f / aw, 0.45f, 1.8f); return new float[]{0, bodyPx * 0.40f, sc};
+            case "above": sc = clampF(hd[2] * 0.9f / aw, 0.45f, 1.6f); return new float[]{0, -bodyPx * 0.06f - ah * sc / 2, sc};
+            case "side":  sc = clampF(hd[2] * 0.45f / aw, 0.4f, 1.4f); return new float[]{-face * hd[2] * 0.3f, ah * sc * 0.1f, sc};
+            default:      sc = clampF(hd[2] * 0.85f / aw, 0.45f, 1.6f); return new float[]{0, -ah * sc * 0.35f, sc};
+        }
+    }
+
+    private static float clampF(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    /** Dibuja un accesorio pegado a la cabeza del fotograma actual (sigue sus movimientos). */
+    static void drawWorn(Canvas c, Item it, float[] pos, int digi, Bitmap frame, Data.Placed pl, Paint p) {
+        float[] hd = Data.head(Data.app, digi, frame);
+        float px = pl.sc * pos[2];
+        float cx = pl.dst.left + (hd[0] + pos[0]) * pl.sc, cy = pl.dst.top + (hd[1] + pos[1]) * pl.sc;
+        drawArt(c, it, cx - artW(it) * px / 2, cy - artH(it) * px / 2, px, p, false);
+    }
+
+    /** Llamado por la escena de casa, dentro del giro del sprite: asi el accesorio mira y gira con el Digimon. */
+    static void drawAccessories(Context ctx, Canvas c, int digi, Bitmap frame, Data.Placed pl, Paint p) {
         JSONObject w = worn(ctx);
         java.util.Iterator<String> keys = w.keys();
         while (keys.hasNext()) {
@@ -344,7 +377,7 @@ final class Shop {
             Item it = item(id);
             JSONArray v = w.optJSONArray(id);
             if (it == null || v == null) continue;
-            drawWorn(c, it, new float[]{(float) v.optDouble(0), (float) v.optDouble(1), (float) v.optDouble(2)}, spriteRect, spritePx, p, false);
+            drawWorn(c, it, wornPos(ctx, it, digi, frame, v), digi, frame, pl, p);
         }
     }
 
