@@ -5,7 +5,7 @@ const STAGES = ['Bebé I', 'Bebé II', 'Infantil', 'Adulto', 'Perfecto', 'Defini
 
 async function loadData() {
   const [d, idx, lore] = await Promise.all(['assets/data.json', 'assets/sprites/index.json', 'assets/lore.json'].map(u => fetch(u).then(r => r.json())));
-  D.digis = d.digi.map(g => ({ id: g.id, name: g.n, stage: g.s, attr: g.a || '', evo: g.ev.map(e => ({ to: e.to, c: e.c, text: e.t })), from: [] }));
+  D.digis = d.digi.map(g => ({ id: g.id, name: g.n, stage: g.s, size: g.sz || 1, attr: g.a || '', evo: g.ev.map(e => ({ to: e.to, c: e.c, text: e.t })), from: [] }));
   for (const g of D.digis) D.byId[g.id] = g;
   for (const g of D.digis) for (const e of g.evo) if (D.byId[e.to]) D.byId[e.to].from.push(g.id);
   D.areas = d.areas; D.armor = d.armor; D.jogress = d.jogress; D.eggs = d.eggs;
@@ -47,7 +47,7 @@ function bodyBox(id) {
   return bodyCache[id] = x1 < 0 ? [0, 0, im.width - 1, im.height - 1] : [x0, y0, x1, y1];
 }
 const STAGE_SIZE = [0.40, 0.52, 0.66, 0.80, 0.90, 1.0, 1.08];
-const stageSize = id => { const g = digi(id); return STAGE_SIZE[g ? Math.max(0, Math.min(6, g.stage)) : 2]; };
+const stageSize = id => { const g = digi(id); return STAGE_SIZE[g ? Math.max(0, Math.min(6, g.stage)) : 2] * (g ? g.size : 1); };
 /** {x, y, w, h, body:[l,t,r,b]}: el cuerpo mide bodyH, centrado en cx y con los pies en ground. */
 function place(id, im, cx, ground, bodyH) {
   const bb = bodyBox(id) || [0, 0, im.width - 1, im.height - 1], sc = bodyH / Math.max(1, bb[3] - bb[1] + 1);

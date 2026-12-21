@@ -225,10 +225,11 @@ public class SceneView extends View {
         Bitmap bgB = Data.homeBg(ctx, game.homeBg);
         int bgW = bgB != null ? bgB.getWidth() : 384, bgH = bgB != null ? bgB.getHeight() : 216;
         Data.Digi dg = game.hasPet() ? Data.digi(game.id) : null;
-        float tr = tier(dg != null ? dg.stage : 2), bodyW = bgH * 0.20f * tr;
+        float tr = tier(dg != null ? dg.stage : 2), bodyW = bgH * 0.20f * tr * (dg != null ? dg.size : 1);
         float cover = Math.max((float) w / bgW, (float) h / bgH) * 1.04f;
         // en pantalla crece con la raiz del tamano: se nota la evolucion pero los grandes siguen cabiendo
-        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.24f * (float) Math.sqrt(tr) / bodyW * zoomUser));
+        // (la camara mira solo la etapa: el tamano propio de cada Digimon se nota frente al fondo)
+        float zTarget = Math.max(cover, Math.min(cover * 6, h * 0.24f * (float) Math.sqrt(tr) / (bgH * 0.20f * tr) * zoomUser));
         zoomCur = zoomCur < 0 ? zTarget : zoomCur + (zTarget - zoomCur) * Math.min(1f, dt * 5f);
         float digiWX = bgW * walkX, groundWY = bgH * 0.88f;
         float camTX = Math.max(0, Math.min(bgW * zoomCur - w, digiWX * zoomCur - w / 2f));

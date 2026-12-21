@@ -1375,7 +1375,7 @@ final class Social {
                 // se coloca por su CUERPO (no por el lienzo, que en los sprites nuevos incluye el hueco del ataque):
                 // asi queda centrado donde camina y no se va a los lados; tamano segun su etapa y el pellizco
                 float cx = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), bottom = ground - i % 3 * h * 0.04f;
-                Data.Placed pl = Data.place(getContext(), m.digi, b, cx, bottom, h * STAGE_H[dd != null ? Math.min(dd.stage, 6) : 0] * zoom);
+                Data.Placed pl = Data.place(getContext(), m.digi, b, cx, bottom, h * STAGE_H[dd != null ? Math.min(dd.stage, 6) : 0] * (dd != null ? dd.size : 1) * zoom);
                 c.save();
                 if ((m.dir > 0) != Data.facesRight(m.digi)) c.scale(-1, 1, cx, 0);
                 Data.draw(c, b, pl.dst, px);

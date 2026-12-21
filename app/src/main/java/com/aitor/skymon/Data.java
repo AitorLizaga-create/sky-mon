@@ -22,7 +22,7 @@ final class Data {
     static final String[] STAGES = {"Bebé I", "Bebé II", "Infantil", "Adulto", "Perfecto", "Definitivo", "Super Def."};
 
     static final class Evo { int to, minCM, maxCM, minTr, maxTr, minBattles, minWin; String text; }
-    static final class Digi { int id, stage; String name, attr; final List<Evo> evo = new ArrayList<>(); final List<Integer> from = new ArrayList<>(); }
+    static final class Digi { int id, stage; float size = 1; String name, attr; final List<Evo> evo = new ArrayList<>(); final List<Integer> from = new ArrayList<>(); }
     static final class Area { String name, field; int boss, stage; int[] pool; }
 
     static final List<Digi> digis = new ArrayList<>();
@@ -58,7 +58,7 @@ final class Data {
             for (int i = 0; i < dg.length(); i++) {
                 JSONObject o = dg.getJSONObject(i);
                 Digi d = new Digi();
-                d.id = o.getInt("id"); d.name = o.getString("n"); d.stage = o.getInt("s"); d.attr = o.optString("a");
+                d.id = o.getInt("id"); d.name = o.getString("n"); d.stage = o.getInt("s"); d.attr = o.optString("a"); d.size = (float) o.optDouble("sz", 1);
                 JSONArray ev = o.getJSONArray("ev");
                 for (int k = 0; k < ev.length(); k++) {
                     JSONObject e = ev.getJSONObject(k);
@@ -269,8 +269,11 @@ final class Data {
     static float stageSize(int id) {
         Digi g = digi(id);
         float[] t = {0.40f, 0.52f, 0.66f, 0.80f, 0.90f, 1.0f, 1.08f};
-        return t[g != null ? Math.max(0, Math.min(6, g.stage)) : 2];
+        return t[g != null ? Math.max(0, Math.min(6, g.stage)) : 2] * sizeOf(id);
     }
+
+    /** Tamano propio dentro de su etapa (inspirado en el anime: Angemon mas alto que Kyubimon, Tailmon pequena...). */
+    static float sizeOf(int id) { Digi g = digi(id); return g != null ? g.size : 1; }
 
     private static final java.util.WeakHashMap<Bitmap, float[]> heads = new java.util.WeakHashMap<>();
 
