@@ -51,7 +51,7 @@ public class BattleView extends View {
         meStage = a != null ? a.stage : 0; enStage = b != null ? b.stage : 0;
         d = c.getResources().getDisplayMetrics().density;
         px.setFilterBitmap(false);
-        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setTypeface(Theme.font());
         t.setTextAlign(Paint.Align.CENTER);
         this.guest = guest;
         plan(seed >= 0 ? new Random(seed) : new Random(), guest ? !win : win, guest ? enStage : meStage, guest ? meStage : enStage);

@@ -120,7 +120,7 @@ function makeBubble(text) {
   const lines = []; let cur = '';
   for (const w of text.split(' ')) { if (cur && (cur + ' ' + w).length > 22) { lines.push(cur); cur = ''; } cur = cur ? cur + ' ' + w : w; }
   if (cur) lines.push(cur);
-  const m = document.createElement('canvas').getContext('2d'); m.font = 'bold 8px monospace';
+  const m = document.createElement('canvas').getContext('2d'); m.font = '8px SkyMonPixel, monospace';
   const maxW = Math.max(...lines.map(l => Math.ceil(m.measureText(l).width)));
   const lh = 9, bw = maxW + 8, bh = lines.length * lh + 6;
   const cv = document.createElement('canvas'); cv.width = bw; cv.height = bh + 4;
@@ -129,7 +129,7 @@ function makeBubble(text) {
   c.fillStyle = '#fff'; c.fillRect(2, 1, bw - 4, bh - 2); c.fillRect(1, 2, bw - 2, bh - 4);
   c.fillStyle = '#10182B'; c.fillRect(bw / 2 - 2 | 0, bh - 1, 4, 2); c.fillRect(bw / 2 - 1 | 0, bh + 1, 2, 2);
   c.fillStyle = '#fff'; c.fillRect(bw / 2 - 1 | 0, bh - 1, 2, 2);
-  c.font = 'bold 8px monospace'; c.fillStyle = '#10182B'; c.textBaseline = 'alphabetic';
+  c.font = '8px SkyMonPixel, monospace'; c.fillStyle = '#10182B'; c.textBaseline = 'alphabetic';
   // texto sin suavizar: se dibuja y luego se umbraliza el alfa para que quede pixelado
   lines.forEach((l, i) => c.fillText(l, 4, 3 + (i + 1) * lh - 2));
   const d = c.getImageData(0, 0, cv.width, cv.height);
@@ -161,14 +161,14 @@ function bubble(c, x, y, s, color, now, h) {
   const r = h * 0.06, yy = y - r - Math.abs(Math.sin(now / 200)) * r * 0.3;
   c.fillStyle = '#fff'; c.beginPath(); c.arc(x, yy, r, 0, 7); c.fill();
   c.beginPath(); c.moveTo(x - r * .3, yy + r * .8); c.lineTo(x - r * .6, yy + r * 1.5); c.lineTo(x + r * .2, yy + r * .9); c.fill();
-  c.fillStyle = color; c.font = 'bold ' + (s.length > 1 ? r * .75 : r * 1.4) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = color; c.font = (s.length > 1 ? r * .75 : r * 1.4) + 'px SkyMonPixel, system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(s, x, yy + 1);
 }
 function zz(c, x, y, now, h) {
   c.fillStyle = '#fff'; c.textAlign = 'center';
   for (let i = 0; i < 3; i++) {
     const ph = (now / 1600 + i / 3) % 1;
-    c.globalAlpha = 1 - ph; c.font = 'bold ' + h * (0.05 + 0.02 * i) + 'px system-ui';
+    c.globalAlpha = 1 - ph; c.font = h * (0.05 + 0.02 * i) + 'px SkyMonPixel, system-ui';
     c.fillText('z', x + ph * 40, y - ph * h * 0.15);
   }
   c.globalAlpha = 1;
@@ -247,13 +247,13 @@ function drawStats() {
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
   for (let r = 0; r < 4; r++) {
     const y = (34 + r * 38) * d;
-    c.fillStyle = '#fff'; c.font = 'bold ' + 15 * d + 'px system-ui'; c.fillText(names[r], 18 * d, y + 6 * d);
+    c.fillStyle = '#fff'; c.font = 15 * d + 'px SkyMonPixel, system-ui'; c.fillText(names[r], 18 * d, y + 6 * d);
     if (r < 2) { for (let i = 0; i < 4; i++) pixHeart(c, HEART, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : rows[r][3], i < rows[r][0]); continue; }
     const max = rows[r][1], x0 = 120 * d, x1 = w - 20 * d, gap = (max > 10 ? 2 : 5) * d, seg = (x1 - x0 - gap * (max - 1)) / max;
     for (let i = 0; i < max; i++) { c.fillStyle = i < rows[r][0] ? rows[r][2] : rows[r][3]; c.beginPath(); c.roundRect(x0 + i * (seg + gap), y - 10 * d, seg, 20 * d, 6 * d); c.fill(); }
   }
   const tn = G.TIER_NAME[G.tier(game.id)], pct = game.battlesTotal ? game.winsTotal * 100 / game.battlesTotal | 0 : 0;
-  c.font = 'bold ' + 13 * d + 'px system-ui';
+  c.font = 13 * d + 'px SkyMonPixel, system-ui';
   c.fillStyle = '#FFE066'; c.fillText('⚡ Poder ' + game.power() + (tn ? '  (' + tn + ')' : '') + '  ·  Nv ' + Math.min(game.level, game.levelCap()) + '/' + game.levelCap(), 18 * d, h - 68 * d);
   c.fillStyle = '#9FB3D9';
   c.fillText((game.atLevelCap() ? 'Nivel máximo de su etapa' : 'Exp ' + game.xp + ' / ' + game.xpForNext()) + '  ·  ' + game.weight + ' g  ·  ' + game.age + ' días', 18 * d, h - 46 * d);
@@ -361,7 +361,7 @@ function doTrain() {
   runAnim(cv, now => {
     const [c, w, h, d] = fitCanvas(cv);
     c.fillStyle = 'rgba(16,24,40,.95)'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 'bold ' + 20 * d + 'px system-ui';
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 20 * d + 'px SkyMonPixel, system-ui';
     if (phase === 0) {
       const n = curDots(now), cx = w / 2, cy = h / 2 + 10 * d, r = Math.min(w, h) * .28;
       c.fillText('Velocidad: toca para fijarla', w / 2, 40 * d);
@@ -371,8 +371,8 @@ function doTrain() {
         const cell = 6 * d;                                   // X en pixel art de 5x5
         for (let k = 0; k < 5; k++) { c.fillRect(x + (k - 2.5) * cell, y + (k - 2.5) * cell, cell, cell); c.fillRect(x + (1.5 - k) * cell, y + (k - 2.5) * cell, cell, cell); }
       }
-      c.fillStyle = '#fff'; c.font = 'bold ' + 44 * d + 'px system-ui'; c.fillText(n, cx, cy + 16 * d);
-      c.font = 13 * d + 'px system-ui'; c.fillStyle = '#9FB3D9'; c.fillText('más X = flecha más lenta', w / 2, h - 18 * d);
+      c.fillStyle = '#fff'; c.font = 44 * d + 'px SkyMonPixel, system-ui'; c.fillText(n, cx, cy + 16 * d);
+      c.font = 13 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#9FB3D9'; c.fillText('más X = flecha más lenta', w / 2, h - 18 * d);
       return;
     }
     const res = ['', 'Flojo…', 'Regular', '¡Bien! +fuerza', '¡PERFECTO! ++fuerza'];
@@ -469,10 +469,10 @@ function battle(me, enemy, win, bg, title, lvMe, lvEn, r1, r2, seed = -1, guest 
       digiDraw(c, me, aMe, w * .27, ground, h, meSt, true, flashMe, now);
       digiDraw(c, enemy, aEn, w * .73, ground, h, enSt, false, flashEn, now);
       c.fillStyle = 'rgba(16,24,40,.8)'; c.fillRect(0, 0, w, 86 * d);
-      c.textAlign = 'center'; c.font = 'bold ' + 20 * d + 'px system-ui'; c.fillStyle = phase === 2 ? (win ? '#FFE066' : '#FF6B6B') : '#fff';
+      c.textAlign = 'center'; c.font = 20 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = phase === 2 ? (win ? '#FFE066' : '#FF6B6B') : '#fff';
       c.fillText(phase === 0 ? title : phase === 1 ? 'Ronda ' + Math.min(4, (step / 2 | 0) + 1) + '/4' : win ? '¡Has ganado!' : 'Has perdido…', w / 2, 32 * d);
       hpBar(c, 16 * d, 50 * d, w / 2 - 24 * d, hp[0], false, d); hpBar(c, w / 2 + 8 * d, 50 * d, w / 2 - 24 * d, hp[1], true, d);
-      c.font = 'bold ' + 12 * d + 'px system-ui'; c.fillStyle = '#fff';
+      c.font = 12 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#fff';
       c.textAlign = 'left'; c.fillText(dname(me) + '  ⚡' + G.power(me, lvMe), 16 * d, 80 * d);
       c.textAlign = 'right'; c.fillText('⚡' + G.power(enemy, lvEn) + '  ' + dname(enemy), w - 16 * d, 80 * d);
       c.textAlign = 'center';
@@ -481,12 +481,12 @@ function battle(me, enemy, win, bg, title, lvMe, lvEn, r1, r2, seed = -1, guest 
         let toX = mineTurn ? w * .73 : w * .27; if (!hit[step]) toX += mineTurn ? w * .3 : -w * .3;
         drawAttack(c, who, fromX + (toX - fromX) * sub / 650, ground - h * .2 - (hit[step] ? 0 : h * .15 * sub / 650), (2.2 + st * .5) * d, !mineTurn);
       }
-      if (impact) { c.font = 'bold ' + 26 * d + 'px system-ui'; c.fillStyle = hit[step] ? '#FF5252' : '#fff'; c.fillText(hit[step] ? '-' + dmg[step] : 'Fallo', mineTurn ? w * .73 : w * .27, h * .4); }
+      if (impact) { c.font = 26 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = hit[step] ? '#FF5252' : '#fff'; c.fillText(hit[step] ? '-' + dmg[step] : 'Fallo', mineTurn ? w * .73 : w * .27, h * .4); }
       if (phase === 2) {
-        if (hp[0] === 0 || hp[1] === 0) { c.font = 'bold ' + 34 * d + 'px system-ui'; c.fillStyle = '#FFE066'; c.fillText('KO', hp[1] === 0 ? w * .73 : w * .27, h * .4); }
+        if (hp[0] === 0 || hp[1] === 0) { c.font = 34 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#FFE066'; c.fillText('KO', hp[1] === 0 ? w * .73 : w * .27, h * .4); }
         c.fillStyle = 'rgba(16,24,40,.8)'; c.fillRect(0, h - 70 * d, w, 70 * d);
-        c.font = 'bold ' + 18 * d + 'px system-ui'; c.fillStyle = '#FFE066'; c.fillText(r1, w / 2, h - 42 * d);
-        c.font = 14 * d + 'px system-ui'; c.fillStyle = '#fff'; c.fillText(r2, w / 2, h - 18 * d);
+        c.font = 18 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#FFE066'; c.fillText(r1, w / 2, h - 42 * d);
+        c.font = 14 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#fff'; c.fillText(r2, w / 2, h - 18 * d);
       }
     });
   });
@@ -520,16 +520,16 @@ function fx(kind, from, to, egg, title) {
         } else {
           if (e < 2900) { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); }
           centered(c, frame(to, 'win', e), cx, cy, h * .24, false);
-          c.font = 'bold ' + 26 * d + 'px system-ui'; c.fillStyle = '#FFE066'; c.fillText('¡Ha nacido ' + dname(to) + '!', cx, h * .78);
+          c.font = 26 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#FFE066'; c.fillText('¡Ha nacido ' + dname(to) + '!', cx, h * .78);
         }
       } else {
         if (e <= 3600) centered(c, sprite(((e / 450 | 0) % 2 === 0 || e < 1200) ? from : to), cx, cy, h * .26, ((e / (e > 2200 ? 90 : 220)) | 0) % 2 === 1);
         else {
           if (e < 3900) { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); }
           centered(c, frame(to, 'win', e), cx, cy, h * .3, false);
-          c.font = 'bold ' + 22 * d + 'px system-ui'; c.fillStyle = '#fff'; c.fillText(dname(from) + '  →  ' + dname(to), cx, h * .8);
+          c.font = 22 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#fff'; c.fillText(dname(from) + '  →  ' + dname(to), cx, h * .8);
         }
-        c.font = 'bold ' + 28 * d + 'px system-ui'; c.fillStyle = '#FFE066'; c.fillText(title, cx, h * .16);
+        c.font = 28 * d + 'px SkyMonPixel, system-ui'; c.fillStyle = '#FFE066'; c.fillText(title, cx, h * .16);
       }
       if (e > 7000) { finish(); return false; }
     });

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La fuente pixel de Sky-Mon para todo: textos, botones, campos y dialogos -->
+    <style name="SkyMon" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/skymon_pixel</item>
+        <item name="android:alertDialogTheme">@style/SkyMon.Dialog</item>
+    </style>
+    <style name="SkyMon.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/skymon_pixel</item>
+    </style>
+</resources>

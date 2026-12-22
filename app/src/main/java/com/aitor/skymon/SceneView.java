@@ -74,7 +74,7 @@ public class SceneView extends View {
             }
             @Override public void onScaleEnd(android.view.ScaleGestureDetector d) { Game.prefs(getContext()).edit().putFloat("sceneZoom", zoomUser).apply(); }
         });
-        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        t.setTypeface(Theme.font());
         t.setTextAlign(Paint.Align.CENTER);
     }
 
@@ -336,7 +336,7 @@ public class SceneView extends View {
         }
         // bocadillo con lore
         if (bubbleBmp != null && now < bubbleUntil && game.hasPet()) {
-            float sc = Math.max(2, (float) Math.floor(Math.min(Math.min(w * 0.92f / bubbleBmp.getWidth(), h * 0.45f / bubbleBmp.getHeight()), 2.6f * getResources().getDisplayMetrics().density)));
+            float sc = Math.max(2, (float) Math.floor(Math.min(Math.min(w * 0.92f / bubbleBmp.getWidth(), h * 0.45f / bubbleBmp.getHeight()), 1.75f * getResources().getDisplayMetrics().density)));
             float bw2 = bubbleBmp.getWidth() * sc, bh2 = bubbleBmp.getHeight() * sc;
             float bx = Math.max(4, Math.min(w - bw2 - 4, petRect.centerX() - bw2 / 2)), by = Math.max(4, petRect.top - bh2);
             Data.draw(c, bubbleBmp, new RectF(bx, by, bx + bw2, by + bh2), px);
@@ -363,7 +363,7 @@ public class SceneView extends View {
         c.restore();
         if (n > 1) {
             Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-            t.setTextSize(13 * dens); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setColor(0xFFFFFFFF);
+            t.setTextSize(13 * dens); t.setTypeface(Theme.font()); t.setColor(0xFFFFFFFF);
             t.setShadowLayer(3 * dens, 0, 1 * dens, 0xFF000000);
             t.setTextAlign(Paint.Align.CENTER);
             c.drawText("×" + n, x + sw / 2, y - 3 * dens, t);

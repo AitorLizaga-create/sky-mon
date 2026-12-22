@@ -43,7 +43,7 @@ public class TrainView extends View {
         super(c);
         this.stage = stage; this.digiId = digiId;
         d = c.getResources().getDisplayMetrics().density;
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Theme.font());
         t.setTextAlign(Paint.Align.CENTER);
         px.setFilterBitmap(false);
     }

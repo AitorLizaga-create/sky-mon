@@ -274,12 +274,12 @@ final class Social {
         card.setBackground(bg);
         TextView nm = new TextView(a);
         nm.setText(Cloud.name(a));
-        nm.setTextColor(Color.WHITE); nm.setTextSize(24); nm.setTypeface(Typeface.DEFAULT_BOLD);
+        nm.setTextColor(Color.WHITE); nm.setTextSize(24); nm.setTypeface(Theme.font());
         card.addView(nm);
         String title = s.optString("title", "");
         TextView tt = new TextView(a);
         tt.setText(title.isEmpty() ? "Sin título (elige uno abajo)" : "«" + title + "»");
-        tt.setTextColor(title.isEmpty() ? TEXT2 : GOLD); tt.setTextSize(14); tt.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        tt.setTextColor(title.isEmpty() ? TEXT2 : GOLD); tt.setTextSize(14); tt.setTypeface(Theme.font());
         card.addView(tt);
         TextView info = new TextView(a);
         int next = ri + 1 < RANK_AT.length ? RANK_AT[ri + 1] : -1;
@@ -544,7 +544,7 @@ final class Social {
         custom.addView(cam);
         TextView ct = new TextView(a);
         ct.setText("Personalizado\nUna foto tuya de la galería (la recortas tú)");
-        ct.setTextColor(Color.WHITE); ct.setTextSize(15); ct.setTypeface(Typeface.DEFAULT_BOLD);
+        ct.setTextColor(Color.WHITE); ct.setTextSize(15); ct.setTypeface(Theme.font());
         ct.setPadding((int) (14 * d), 0, 0, 0);
         custom.addView(ct);
         LinearLayout.LayoutParams clp = a.wrap();
@@ -671,7 +671,7 @@ final class Social {
             final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas c) {
                 float w = getWidth(), h = getHeight();
-                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTypeface(Theme.font());
                 p.setTextSize(13 * d); p.setColor(Color.WHITE); p.setTextAlign(Paint.Align.LEFT);
                 c.drawText(label, 2 * d, 15 * d, p);
                 p.setTextAlign(Paint.Align.RIGHT); p.setColor(color);
@@ -756,7 +756,7 @@ final class Social {
         who.setOrientation(LinearLayout.VERTICAL);
         who.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
         TextView nm = new TextView(a);
-        nm.setText(name); nm.setTextColor(Theme.TEXT); nm.setTextSize(19); nm.setTypeface(Typeface.DEFAULT_BOLD);
+        nm.setText(name); nm.setTextColor(Theme.TEXT); nm.setTextSize(19); nm.setTypeface(Theme.font());
         nm.setSingleLine(true); nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
         who.addView(nm);
         String title = p.optString("title", "");
@@ -767,7 +767,7 @@ final class Social {
         who.addView(tt);
         TextView rk = new TextView(a);
         rk.setText(" 🏅 " + RANK[ri] + " ");
-        rk.setTextColor(rc); rk.setTextSize(13); rk.setTypeface(Typeface.DEFAULT_BOLD);
+        rk.setTextColor(rc); rk.setTextSize(13); rk.setTypeface(Theme.font());
         Theme.Box chip = new Theme.Box(Theme.mix(Theme.DARK, rc, 0.18f), d, false);
         chip.setStroke(1, rc);
         rk.setBackground(chip);
@@ -790,7 +790,7 @@ final class Social {
                     Data.draw(c, b, pl.dst, px);
                     c.restore();
                     Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    t.setColor(Theme.TEXT2); t.setTextSize(10 * d); t.setTextAlign(Paint.Align.CENTER); t.setTypeface(Typeface.DEFAULT_BOLD);
+                    t.setColor(Theme.TEXT2); t.setTextSize(10 * d); t.setTextAlign(Paint.Align.CENTER); t.setTypeface(Theme.font());
                     c.drawText("Nv " + p.optInt("digiLevel", 1), getWidth() / 2f, getHeight() - 2 * d, t);
                     postInvalidateDelayed(60);
                 }
@@ -821,7 +821,7 @@ final class Social {
                 final Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas c) {
                     float w = getWidth();
-                    t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(11 * d);
+                    t.setTypeface(Theme.font()); t.setTextSize(11 * d);
                     t.setColor(Theme.TEXT); t.setTextAlign(Paint.Align.LEFT);
                     c.drawText((String) bv[0], 0, 12 * d, t);
                     t.setColor((int) bv[3]); t.setTextAlign(Paint.Align.RIGHT);
@@ -912,7 +912,7 @@ final class Social {
         b.setElevation(12 * d);
         TextView t = new TextView(a);
         t.setText("⚔ " + from + " te reta a un combate");
-        t.setTextColor(Color.WHITE); t.setTextSize(17); t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.WHITE); t.setTextSize(17); t.setTypeface(Theme.font());
         b.addView(t);
         LinearLayout row = new LinearLayout(a);
         Runnable hide = () -> {
@@ -1361,7 +1361,7 @@ final class Social {
             });
             px.setFilterBitmap(false);
             t.setTextAlign(Paint.Align.CENTER);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(Theme.font());
         }
 
         void setMembers(JSONArray mem) {

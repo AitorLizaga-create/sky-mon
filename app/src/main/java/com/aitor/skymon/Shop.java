@@ -202,7 +202,7 @@ final class Shop {
         l.addView(a.title("Tienda"));
         TextView coins = new TextView(a);
         coins.setText("🪙 " + Social.coins(a) + " monedas");
-        coins.setTextColor(0xFFFFE066); coins.setTextSize(20); coins.setTypeface(Typeface.DEFAULT_BOLD);
+        coins.setTextColor(0xFFFFE066); coins.setTextSize(20); coins.setTypeface(Theme.font());
         coins.setPadding((int) (4 * a.d), 0, 0, (int) (6 * a.d));
         l.addView(coins);
         l.addView(a.section("Adornos"));
@@ -242,7 +242,7 @@ final class Shop {
             box.addView(art, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (56 * d)));
             TextView n = new TextView(a);
             n.setText(it.name);
-            n.setTextColor(Color.WHITE); n.setTextSize(12); n.setTypeface(Typeface.DEFAULT_BOLD); n.setGravity(Gravity.CENTER);
+            n.setTextColor(Color.WHITE); n.setTextSize(12); n.setTypeface(Theme.font()); n.setGravity(Gravity.CENTER);
             box.addView(n);
             TextView pr = new TextView(a);
             pr.setText(on ? "✓ Colocado" : has ? "Colocar" : it.price + " 🪙");
@@ -276,6 +276,7 @@ final class Shop {
         final float[] pos = wornPos(a, it, g.id, spr, cur);
         View ed = new View(a) {
             final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG);
+            { t.setTypeface(Theme.font()); }
             float lastX, lastY;
             final ScaleGestureDetector pinch = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScale(ScaleGestureDetector det) { pos[2] = Math.max(0.3f, Math.min(4f, pos[2] * det.getScaleFactor())); invalidate(); return true; }
@@ -422,6 +423,7 @@ final class Shop {
         final float[] pos = cur != null ? new float[]{(float) cur.optDouble(1), (float) cur.optDouble(2), (float) cur.optDouble(3, 1)} : new float[]{0.5f, 0.88f, 1f};
         View ed = new View(a) {
             final Paint p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG);
+            { t.setTypeface(Theme.font()); }
             float lastX, lastY;
             final ScaleGestureDetector pinch = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScale(ScaleGestureDetector det) { pos[2] = Math.max(0.4f, Math.min(4f, pos[2] * det.getScaleFactor())); invalidate(); return true; }

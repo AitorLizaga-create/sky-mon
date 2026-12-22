@@ -27,7 +27,7 @@ public class GameButton extends View {
         super(c);
         this.icon = icon; this.label = label; this.top = top; this.bottom = bottom;
         d = c.getResources().getDisplayMetrics().density;
-        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setTypeface(Theme.font());
         t.setTextAlign(Paint.Align.CENTER);
         t.setColor(0xFFFFFFFF);
         setClickable(true);

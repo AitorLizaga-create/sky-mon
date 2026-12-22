@@ -34,7 +34,7 @@ public class FxView extends View {
         this.kind = kind; this.from = from; this.to = to; this.egg = egg; this.title = title;
         d = c.getResources().getDisplayMetrics().density;
         px.setFilterBitmap(false);
-        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setTypeface(Theme.font());
         t.setTextAlign(Paint.Align.CENTER);
     }
 

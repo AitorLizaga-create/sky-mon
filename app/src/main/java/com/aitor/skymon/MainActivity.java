@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Theme.initFont(this);
         d = getResources().getDisplayMetrics().density;
         prefs = Game.prefs(this);
         Data.load(this);
@@ -291,16 +292,16 @@ public class MainActivity extends Activity {
         logo.setTextColor(ACCENT);
         logo.setTextSize(13);
         logo.setLetterSpacing(0.3f);
-        logo.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        logo.setTypeface(Theme.font());
         headName = new TextView(this);
         headName.setTextColor(Color.WHITE);
         headName.setTextSize(26);
-        headName.setTypeface(Typeface.DEFAULT_BOLD);
+        headName.setTypeface(Theme.font());
         headName.setShadowLayer(12 * d, 0, 0, 0x887FE3B0);
         headEvo = new TextView(this);
         headEvo.setTextColor(ACCENT);
         headEvo.setTextSize(14);
-        headEvo.setTypeface(Typeface.DEFAULT_BOLD);
+        headEvo.setTypeface(Theme.font());
         head.addView(logo); head.addView(headName); head.addView(headEvo);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -323,7 +324,7 @@ public class MainActivity extends Activity {
         avatarName = new TextView(this);
         avatarName.setTextColor(Color.WHITE);
         avatarName.setTextSize(11);
-        avatarName.setTypeface(Typeface.DEFAULT_BOLD);
+        avatarName.setTypeface(Theme.font());
         avatarName.setGravity(Gravity.CENTER);
         me.addView(avatarName);
         me.setOnClickListener(v -> { Sfx.tap(this); Social.showProfile(this); });
@@ -342,7 +343,7 @@ public class MainActivity extends Activity {
         banner = new TextView(this);
         banner.setTextColor(Color.WHITE);
         banner.setTextSize(16);
-        banner.setTypeface(Typeface.DEFAULT_BOLD);
+        banner.setTypeface(Theme.font());
         banner.setGravity(Gravity.CENTER);
         banner.setPadding((int) (18 * d), (int) (8 * d), (int) (18 * d), (int) (8 * d));
         banner.setBackground(round(0xDD101828, 20));
@@ -447,7 +448,7 @@ public class MainActivity extends Activity {
 
     private void drawStats(Canvas c, View v) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Theme.font());
         float w = v.getWidth(), h = v.getHeight();
         GradientDrawable panel = round(CARD, 22);
         panel.setBounds((int) (12 * d), (int) (6 * d), (int) (w - 12 * d), (int) (h - 6 * d));
@@ -743,7 +744,7 @@ public class MainActivity extends Activity {
         code.setTextColor(ACCENT);
         code.setTextSize(44);
         code.setLetterSpacing(0.2f);
-        code.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        code.setTypeface(Theme.font());
         code.setGravity(Gravity.CENTER);
         l.addView(code);
         TextView f = note(foot);
@@ -1043,7 +1044,7 @@ public class MainActivity extends Activity {
             TextView st = new TextView(this);
             st.setText(here ? "Aquí" : open ? "Ir" : "🔒");
             st.setTextColor(here ? ACCENT : Color.WHITE);
-            st.setTypeface(Typeface.DEFAULT_BOLD);
+            st.setTypeface(Theme.font());
             st.setGravity(Gravity.CENTER);
             card.addView(st, new LinearLayout.LayoutParams((int) (44 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
             final int idx = i;
@@ -1105,7 +1106,7 @@ public class MainActivity extends Activity {
                 dv.setTextColor(known ? 0xFFE4ECFF : TEXT2);
                 dv.setTextSize(14);
                 dv.setLineSpacing(3 * d, 1f);
-                dv.setTypeface(Typeface.MONOSPACE);
+                dv.setTypeface(Theme.font());
                 dv.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
                 GradientDrawable bg = round(Theme.DARK, 14);
                 bg.setStroke((int) (2 * d), 0xFF26324D);
@@ -1204,7 +1205,7 @@ public class MainActivity extends Activity {
         android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
             @Override public View getView(int pos, View cv, ViewGroup parent) {
                 TextView t = (TextView) super.getView(pos, cv, parent);
-                t.setTextColor(Theme.TEXT); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setTextColor(Theme.TEXT); t.setTextSize(15); t.setTypeface(Theme.font());
                 t.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
                 return t;
             }
@@ -1244,7 +1245,7 @@ public class MainActivity extends Activity {
             TextView sw = new TextView(this);
             sw.setText(t[0].equals("Personalizado") ? "✎\nPerso-\nnalizado" : "Aa\n" + t[0]);
             sw.setGravity(Gravity.CENTER);
-            sw.setTextColor(tx); sw.setTextSize(12); sw.setTypeface(Typeface.DEFAULT_BOLD);
+            sw.setTextColor(tx); sw.setTextSize(12); sw.setTypeface(Theme.font());
             Theme.Box bx = new Theme.Box(Theme.mix(bg, br, 0.08f), d, false);
             bx.setStroke(1, t[0].equals(cur) ? Theme.light(br, 0.4f) : br);
             sw.setBackground(bx);
@@ -1272,7 +1273,7 @@ public class MainActivity extends Activity {
         box.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), 0);
         TextView prev = new TextView(this);
         prev.setGravity(Gravity.CENTER);
-        prev.setTextSize(16); prev.setTypeface(Typeface.DEFAULT_BOLD);
+        prev.setTextSize(16); prev.setTypeface(Theme.font());
         prev.setText("Así se verá Sky-Mon");
         Runnable paint = () -> {
             Theme.Box bx = new Theme.Box(Theme.mix(col[0], col[1], 0.1f), d, false);
@@ -1286,7 +1287,7 @@ public class MainActivity extends Activity {
             final int kk = k;
             float[] hl = Theme.toHsl(col[k]);
             TextView lab = new TextView(this);
-            lab.setText(names[k]); lab.setTypeface(Typeface.DEFAULT_BOLD); lab.setPadding(0, (int) (12 * d), 0, 0);
+            lab.setText(names[k]); lab.setTypeface(Theme.font()); lab.setPadding(0, (int) (12 * d), 0, 0);
             box.addView(lab);
             android.widget.SeekBar hue = new android.widget.SeekBar(this), lum = new android.widget.SeekBar(this);
             hue.setMax(360); hue.setProgress((int) hl[0]);
@@ -1616,7 +1617,7 @@ public class MainActivity extends Activity {
             tv.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
             tv.setPadding(0, 0, 0, (int) (8 * d));
             tv.setTextSize(10);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(Theme.font());
             tv.setOnClickListener(v -> {
                 // Inicio cierra todo lo que haya abierto (estado, perfil, tienda, esperas online...) y vuelve a la pantalla principal
                 if (idx == 0 && Cloud.on(this)) {
@@ -1664,7 +1665,7 @@ public class MainActivity extends Activity {
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
         tv.setTextSize(14);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(Theme.font());
         tv.setOnClickListener(l);
         return tv;
     }
@@ -1717,7 +1718,7 @@ public class MainActivity extends Activity {
         tv.setText(s);
         tv.setTextColor(Theme.TEXT);
         tv.setTextSize(24);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(Theme.font());
         tv.setPadding((int) (4 * d), (int) (6 * d), 0, (int) (12 * d));
         return tv;
     }
@@ -1727,7 +1728,7 @@ public class MainActivity extends Activity {
         tv.setText(s);
         tv.setTextColor(ACCENT);
         tv.setTextSize(15);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(Theme.font());
         tv.setPadding((int) (4 * d), (int) (14 * d), 0, (int) (6 * d));
         return tv;
     }
@@ -1759,7 +1760,7 @@ public class MainActivity extends Activity {
         tv.setText(s);
         tv.setTextColor(Theme.TEXT);
         tv.setTextSize(15);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(Theme.font());
         tv.setLetterSpacing(0.03f);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding((int) (10 * d), (int) (14 * d), (int) (10 * d), (int) (14 * d));

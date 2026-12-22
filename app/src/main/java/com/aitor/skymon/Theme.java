@@ -14,6 +14,14 @@ import android.graphics.drawable.GradientDrawable;
  * Todo el interfaz pasa por aqui: los paneles y botones se dibujan como cajas pixeladas con luz arriba y sombra abajo.
  */
 final class Theme {
+    // fuente pixel de Sky-Mon (res/font/skymon_pixel.ttf); las letras que no tiene (emojis) salen con la del sistema
+    private static android.graphics.Typeface font;
+    static void initFont(Context c) {
+        if (font != null) return;
+        try { font = c.getResources().getFont(R.font.skymon_pixel); } catch (Exception e) { font = android.graphics.Typeface.DEFAULT_BOLD; }
+    }
+    static android.graphics.Typeface font() { return font != null ? font : android.graphics.Typeface.DEFAULT_BOLD; }
+
     private Theme() { }
 
     // nombre, fondo, bordes, letras

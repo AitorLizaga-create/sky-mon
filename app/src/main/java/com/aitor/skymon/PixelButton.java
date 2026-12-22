@@ -45,7 +45,7 @@ public class PixelButton extends View {
         this.label = label;
         d = c.getResources().getDisplayMetrics().density;
         t.setTextAlign(Paint.Align.CENTER);
-        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        t.setTypeface(Theme.font());
         t.setTextSize(10.5f * d);
         t.setLetterSpacing(0.05f);
         glow.setMaskFilter(new BlurMaskFilter(10 * d, BlurMaskFilter.Blur.NORMAL));

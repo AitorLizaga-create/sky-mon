@@ -62,7 +62,7 @@ final class Games {
             card.setBackground(bg);
             TextView t = new TextView(a);
             t.setText(g[1]);
-            t.setTextColor(Color.WHITE); t.setTextSize(19); t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTextColor(Color.WHITE); t.setTextSize(19); t.setTypeface(Theme.font());
             card.addView(t);
             TextView n = a.note(g[2] + "\nRécord: " + best(a, g[0]));
             card.addView(n);
@@ -106,7 +106,7 @@ final class Games {
             this.a = a;
             d = a.d;
             px.setFilterBitmap(false);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(Theme.font());
             t.setTextAlign(Paint.Align.CENTER);
         }
 
