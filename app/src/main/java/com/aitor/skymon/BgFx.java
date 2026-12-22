@@ -58,6 +58,7 @@ final class BgFx {
     };
 
     private static final Paint px = new Paint(), fill = new Paint(), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static { px.setFilterBitmap(false); px.setDither(false); }          // fondos pixel art nitidos (Paint suaviza por defecto)
     static { px.setFilterBitmap(false); }
 
     /** Pequeno hash determinista para que cada particula tenga su sitio y su ritmo sin guardar estado. */

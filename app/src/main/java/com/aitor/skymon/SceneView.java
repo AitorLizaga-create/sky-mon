@@ -356,7 +356,8 @@ public class SceneView extends View {
         float sw = 64 * dens, sh = sw * sign.getHeight() / sign.getWidth();
         float bob = (float) Math.sin(now / 220.0) * 4 * dens;            // empuja hacia su lado, como llamando
         float x = right ? w - sw - 6 * dens + bob : 6 * dens - bob, y = ground - sh - 30 * dens;
-        Paint q = new Paint(Paint.FILTER_BITMAP_FLAG);
+        Paint q = new Paint();
+        q.setFilterBitmap(false);                                        // cartel pixel art nitido
         c.save();
         if (!right) c.scale(-1, 1, x + sw / 2, 0);                       // al otro lado, el cartel mira a la izquierda
         c.drawBitmap(sign, null, new RectF(x, y, x + sw, y + sh), q);
