@@ -3,9 +3,17 @@
     <!-- La fuente pixel de Sky-Mon para todo: textos, botones, campos y dialogos -->
     <style name="SkyMon" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">@font/skymon_pixel</item>
-        <item name="android:alertDialogTheme">@style/SkyMon.Dialog</item>
+        <item name="android:alertDialogTheme">@style/SkyMonDialog</item>
     </style>
-    <style name="SkyMon.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+    <style name="SkyMonDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/skymon_pixel</item>
+    </style>
+    <!-- Temas de fondo claro: letras y controles oscuros -->
+    <style name="SkyMonLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/skymon_pixel</item>
+        <item name="android:alertDialogTheme">@style/SkyMonLightDialog</item>
+    </style>
+    <style name="SkyMonLightDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:fontFamily">@font/skymon_pixel</item>
     </style>
 </resources>

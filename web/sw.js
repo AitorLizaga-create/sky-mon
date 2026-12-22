@@ -1,5 +1,5 @@
 // Sky-Mon: service worker (funciona sin conexion y recibe los avisos del servidor)
-const VERSION = 'skymon-v6';
+const VERSION = 'skymon-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'icons.js', 'game.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'skymon_pixel.ttf'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'skymon-assets').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -24,7 +24,10 @@ self.addEventListener('push', e => {
       list = (await r.json()).events || [];
     } catch (err) { }
     const m = list.length ? list[list.length - 1] : { title: 'Sky-Mon', body: 'Tu Digimon te necesita' };
-    await self.registration.showNotification(m.title, { body: m.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'skymon', renotify: true, vibrate: [300, 150, 300] });
+    // una sola notificacion: si ya hay una sin abrir se actualiza el texto sin volver a sonar ni vibrar
+    const open = await self.registration.getNotifications({ tag: 'skymon' });
+    await self.registration.showNotification(m.title, { body: m.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'skymon',
+      renotify: open.length === 0, silent: open.length > 0, vibrate: open.length ? undefined : [300, 150, 300] });
   })());
 });
 self.addEventListener('notificationclick', e => {

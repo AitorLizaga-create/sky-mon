@@ -325,7 +325,7 @@ final class Social {
         String title = p.optString("title", "");
         t.setText(p.optString("name") + (title.isEmpty() || "null".equals(title) ? "" : "  «" + title + "»")
                 + "\n⭐ " + p.optInt("level", 0) + "  ·  🏅 " + rankName(p.optInt("points", 0)) + (extra != null ? "  " + extra : ""));
-        t.setTextColor(Color.WHITE); t.setTextSize(14);
+        t.setTextColor(Theme.TEXT); t.setTextSize(14);
         t.setPadding((int) (12 * d), 0, 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         r.setLayoutParams(a.wrap());
@@ -544,7 +544,7 @@ final class Social {
         custom.addView(cam);
         TextView ct = new TextView(a);
         ct.setText("Personalizado\nUna foto tuya de la galería (la recortas tú)");
-        ct.setTextColor(Color.WHITE); ct.setTextSize(15); ct.setTypeface(Theme.font());
+        ct.setTextColor(Theme.TEXT); ct.setTextSize(15); ct.setTypeface(Theme.font());
         ct.setPadding((int) (14 * d), 0, 0, 0);
         custom.addView(ct);
         LinearLayout.LayoutParams clp = a.wrap();
@@ -878,16 +878,28 @@ final class Social {
         if (!Cloud.on(a)) return;
         call(a, "GET", "/api/social/groups", null, (ok, err) -> {
             JSONArray gs = ok != null ? ok.optJSONArray("groups") : null;
-            boolean any = false;
+            int unread = 0;
             for (int i = 0; gs != null && i < gs.length(); i++) {
                 JSONObject g = gs.optJSONObject(i);
                 int gid = g.optInt("id");
                 long last = g.optLong("last", 0), seen = Game.prefs(a).getLong("gseen_" + gid, 0);
                 if (gid == openGroupId && guildPage != null && guildPage.isShown()) { markSeen(a, gid, last); continue; }
-                if (last > seen) any = true;
+                if (last > seen) unread++;
             }
-            setGuildAlert(a, any || banner != null);
+            setGuildAlert(a, unread > 0 || banner != null);
+            final int groups = unread;
+            // solicitudes de amistad pendientes tambien cuentan para el +N
+            call(a, "GET", "/api/social/friends", null, (fo, fe) -> {
+                JSONArray in = fo != null ? fo.optJSONArray("incoming") : null;
+                setSocialCount(a, groups + (in != null ? in.length() : 0) + (banner != null ? 1 : 0));
+            });
         });
+    }
+
+    static void setSocialCount(MainActivity a, int n) {
+        if (Icons.socialCount == n) return;
+        Icons.socialCount = n;
+        a.invalidateNav();
     }
 
     static void markSeen(Context c, int gid, long last) {
@@ -1005,7 +1017,7 @@ final class Social {
         TextView who = a.note(Data.name(enemy) + "  ·  Nv " + level + "  ·  ⚡" + Game.power(enemy, level)
                 + "\nTu " + Data.name(g.id) + ": ⚡" + g.power() + "  ·  " + chance + "% de ganar");
         who.setGravity(Gravity.CENTER);
-        who.setTextColor(Color.WHITE);
+        who.setTextColor(Theme.TEXT);
         l.addView(who);
         l.addView(a.button("⚔ ¡Pelear!", 0xFFB5751B, v -> arcadeFight(a, enemy, level, step)));
         l.addView(a.button("Salir", Theme.BTN, v -> a.closeOverlay()));
@@ -1190,7 +1202,7 @@ final class Social {
         send.setGravity(Gravity.CENTER_VERTICAL);
         EditText msg = new EditText(a);
         msg.setHint("Escribe al grupo…");
-        msg.setTextColor(Color.WHITE); msg.setHintTextColor(TEXT2); msg.setSingleLine();
+        msg.setTextColor(Theme.TEXT); msg.setHintTextColor(TEXT2); msg.setSingleLine();
         msg.setBackground(a.round(Theme.DARK, 14));
         msg.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
         send.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -1254,7 +1266,7 @@ final class Social {
         t.setTextColor(Color.WHITE);
         t.setTextSize(14);
         t.setPadding((int) (12 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
-        if (kind == 0) { t.setText((mine ? "" : from + ": ") + body); t.setBackground(a.round(mine ? 0xFF1F5A44 : CARD, 14)); }
+        if (kind == 0) { t.setText((mine ? "" : from + ": ") + body); t.setBackground(a.round(mine ? 0xFF1F5A44 : CARD, 14)); if (!mine) t.setTextColor(Theme.TEXT); }
         else if (kind == 2) { t.setText(from + " " + body + " " + to); t.setTextColor(TEXT2); t.setTextSize(12); }
         else if (kind == 3) {
             t.setText("🙋 " + from + " quiere unirse al guild\nToca para aceptarlo");

@@ -242,7 +242,7 @@ final class Shop {
             box.addView(art, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (56 * d)));
             TextView n = new TextView(a);
             n.setText(it.name);
-            n.setTextColor(Color.WHITE); n.setTextSize(12); n.setTypeface(Theme.font()); n.setGravity(Gravity.CENTER);
+            n.setTextColor(Theme.TEXT); n.setTextSize(12); n.setTypeface(Theme.font()); n.setGravity(Gravity.CENTER);
             box.addView(n);
             TextView pr = new TextView(a);
             pr.setText(on ? "✓ Colocado" : has ? "Colocar" : it.price + " 🪙");

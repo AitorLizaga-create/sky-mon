@@ -46,7 +46,7 @@ final class Theme {
         String name = p.getString("theme", "Noche");
         int bg = 0xFF101828, border = 0xFF7FE3B0, text = Color.WHITE;
         if ("Personalizado".equals(name)) {
-            bg = p.getInt("th_bg", bg); border = p.getInt("th_border", border); text = p.getInt("th_text", text);
+            bg = p.getInt("th_bg", bg); border = p.getInt("th_border", border); text = autoText(bg);   // letras segun el fondo
         } else for (String[] t : PRESETS) if (t[0].equals(name)) { bg = Color.parseColor(t[1]); border = Color.parseColor(t[2]); text = Color.parseColor(t[3]); }
         set(bg, border, text);
         frame = p.getString("frame", "Pixel");
@@ -59,8 +59,20 @@ final class Theme {
         DARK = mix(BG, Color.BLACK, 0.35f);
         BTN = mix(BG, BORDER, 0.28f);
         TEXT2 = mix(TEXT, BG, 0.36f);
-        ACCENT = BORDER;
+        ACCENT = Math.abs(lum(BORDER) - lum(BG)) < 0.22f ? TEXT : BORDER;   // borde casi igual que el fondo: los resaltados con el color de letra
     }
+
+    /** Luminosidad percibida 0..1. */
+    static float lum(int c) { return (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f; }
+    static boolean isLight(int c) { return lum(c) > 0.55f; }
+    /** Fondo oscuro: letras blancas; fondo claro: letras casi negras. */
+    static int autoText(int bg) { return isLight(bg) ? 0xFF16161E : Color.WHITE; }
+
+    // paletas del tema personalizado: fondo y borde se combinan como quieras
+    static final int[] BG_PALETTE = {0xFF000000, 0xFF101828, 0xFF23252B, 0xFF2A0E14, 0xFF0C1A10, 0xFF08172A, 0xFF1B1030, 0xFF2A1A10,
+            0xFF6B7280, 0xFFFFFFFF, 0xFFF4EEDC, 0xFFDDEEFF, 0xFFDDF5E6, 0xFFFFE4EF, 0xFFF3DDB3, 0xFFECE2FF};
+    static final int[] BORDER_PALETTE = {0xFF000000, 0xFFFFFFFF, 0xFF7FE3B0, 0xFFE2483F, 0xFFFF7A3C, 0xFFFFD23F, 0xFF9BE15D, 0xFF4FC3F7,
+            0xFF3D6BFF, 0xFFB48CFF, 0xFFFF7AB6, 0xFFA0673A, 0xFF8A8F98, 0xFFD4A017};
 
     static int mix(int a, int b, float t) {
         return Color.rgb((int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t), (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t),

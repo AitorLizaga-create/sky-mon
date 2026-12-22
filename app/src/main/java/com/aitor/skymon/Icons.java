@@ -14,6 +14,7 @@ import android.graphics.Shader;
 final class Icons {
     /** El icono del guild brilla si hay mensajes o retos nuevos. */
     static boolean guildAlert;
+    static int socialCount;              // +N en el icono de Social
 
     static int blend(int a, int b, float k) {
         int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255, br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;

@@ -37,6 +37,8 @@ public class Notifier extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, Notifier.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi);
         if (!g.hasPet() || g.dead != 0 || g.frozen != 0) return;
+        // con la evolucion ya pendiente se avisa una vez (al llegar); antes la alarma volvia cada 2 s y salian decenas de avisos
+        if (g.pendingEvolution >= 0) return;
         // copia del estado para simular sin tocar el real
         Game sim = new Game();
         sim.fromJson(g.toJson());
@@ -82,8 +84,17 @@ public class Notifier extends BroadcastReceiver {
         else if (g.sick != 0) { title = name + " está enfermo"; text = "Dale la medicina"; }
         else if (g.poops >= 3) { title = name + " ha hecho caca"; text = "Hay " + g.poops + " cacas: límpialas"; }
         g.saveQuiet(c);
-        if (title != null) notify(c, title, text);
+        if (title != null && !repeated(c, title)) notify(c, title, text);
         schedule(c, g);
+    }
+
+    /** El mismo aviso otra vez en menos de 20 min no se manda (evita rafagas si la alarma salta de mas). */
+    private static boolean repeated(Context c, String title) {
+        android.content.SharedPreferences p = Game.prefs(c);
+        long now = System.currentTimeMillis();
+        boolean rep = title.equals(p.getString("lastNotiTitle", "")) && now - p.getLong("lastNotiAt", 0) < 20 * 60_000L;
+        if (!rep) p.edit().putString("lastNotiTitle", title).putLong("lastNotiAt", now).apply();
+        return rep;
     }
 
     static void notify(Context c, String title, String text) {
@@ -95,6 +106,7 @@ public class Notifier extends BroadcastReceiver {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)          // una sola notificacion: si sigue sin abrir, se actualiza sin volver a sonar ni vibrar
                 .setContentIntent(pi)
                 .build();
         try { c.getSystemService(NotificationManager.class).notify(1, n); } catch (SecurityException ignored) { }

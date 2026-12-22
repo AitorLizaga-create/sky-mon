@@ -131,15 +131,21 @@ def push_loop():
     while True:
         time.sleep(5)
         now = time.time() * 1000
-        due = []
+        due, changed = [], False
         with push_lock:
             for ep, s in list(subs.items()):
                 ready = [e for e in s["events"] if e["at"] <= now]
+                if ready and now - s.get("lastPush", 0) < 10 * 60 * 1000 and not any(k in e["title"] for e in ready for k in ("digievolucionar", "muerto", "te saluda")):
+                    s["events"] = [e for e in s["events"] if e["at"] > now]       # demasiado seguido: se descarta, el aviso anterior sigue en pantalla
+                    s["inbox"] = (s.get("inbox", []) + ready)[-10:]
+                    changed = True
+                    continue
                 if ready:
+                    s["lastPush"] = now
                     s["events"] = [e for e in s["events"] if e["at"] > now]
                     s["inbox"] = (s.get("inbox", []) + ready)[-10:]
                     due.append(ep)
-            if due: push_save()
+            if due or changed: push_save()
         for ep in due:
             st = send_push(ep)
             if st in (404, 410):

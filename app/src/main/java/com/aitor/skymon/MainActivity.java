@@ -111,6 +111,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        applyTheme(this);
+        setTheme(Theme.isLight(Theme.BG) ? R.style.SkyMonLight : R.style.SkyMon);   // fondo claro: letras y controles oscuros
         super.onCreate(b);
         Theme.initFont(this);
         d = getResources().getDisplayMetrics().density;
@@ -224,7 +226,7 @@ public class MainActivity extends Activity {
         n.setHint("Nombre"); pw.setHint("Contraseña");
         pw.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         for (android.widget.EditText e : new android.widget.EditText[]{n, pw}) {
-            e.setSingleLine(); e.setTextColor(Color.WHITE); e.setHintTextColor(TEXT2); e.setTextSize(18);
+            e.setSingleLine(); e.setTextColor(Theme.TEXT); e.setHintTextColor(TEXT2); e.setTextSize(18);
             e.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
             e.setBackground(round(Theme.DARK, 14));
             e.setLayoutParams(wrap());
@@ -294,7 +296,7 @@ public class MainActivity extends Activity {
         logo.setLetterSpacing(0.3f);
         logo.setTypeface(Theme.font());
         headName = new TextView(this);
-        headName.setTextColor(Color.WHITE);
+        headName.setTextColor(Theme.TEXT);
         headName.setTextSize(26);
         headName.setTypeface(Theme.font());
         headName.setShadowLayer(12 * d, 0, 0, 0x887FE3B0);
@@ -322,7 +324,7 @@ public class MainActivity extends Activity {
         avatarView.setPadding(pad, pad, pad, pad);
         me.addView(avatarView, new LinearLayout.LayoutParams((int) (52 * d), (int) (52 * d)));
         avatarName = new TextView(this);
-        avatarName.setTextColor(Color.WHITE);
+        avatarName.setTextColor(Theme.TEXT);
         avatarName.setTextSize(11);
         avatarName.setTypeface(Theme.font());
         avatarName.setGravity(Gravity.CENTER);
@@ -1032,7 +1034,7 @@ public class MainActivity extends Activity {
             card.addView(thumb, new LinearLayout.LayoutParams((int) (84 * d), (int) (64 * d)));
             TextView tx = new TextView(this);
             tx.setText((i + 1) + ". " + a.name + "\nJefe: " + Data.name(a.boss) + (here ? "  ·  " + game.areaWins + "/3" : ""));
-            tx.setTextColor(open ? Color.WHITE : TEXT2);
+            tx.setTextColor(open ? Theme.TEXT : TEXT2);
             tx.setTextSize(14);
             tx.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
             card.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -1075,7 +1077,7 @@ public class MainActivity extends Activity {
         l.addView(title("Guía de evoluciones"));
         Switch f = new Switch(this);
         f.setText("Solo mi Digimon (y su línea)");
-        f.setTextColor(Color.WHITE);
+        f.setTextColor(Theme.TEXT);
         f.setChecked(true);
         f.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
         f.setBackground(round(CARD, 14));
@@ -1175,7 +1177,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         String tn = Game.TIER_NAME[Game.tier(g.id)];
         t.setText(g.name + "  ·  ⚡" + Game.power(g.id, 1) + "–" + Game.power(g.id, 99) + (tn.isEmpty() ? "" : " " + tn) + "\n" + sub);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(Theme.TEXT);
         t.setTextSize(big ? 17 : 14);
         t.setPadding((int) (12 * d), 0, 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -1238,7 +1240,8 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         String cur = prefs.getString("theme", "Noche");
         java.util.List<String[]> all = new java.util.ArrayList<>(java.util.Arrays.asList(Theme.PRESETS));
-        int[] cust = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0), prefs.getInt("th_text", Color.WHITE)};
+        int[] cust = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0), 0};
+        cust[2] = Theme.autoText(cust[0]);
         all.add(new String[]{"Personalizado", String.format("#%06X", cust[0] & 0xFFFFFF), String.format("#%06X", cust[1] & 0xFFFFFF), String.format("#%06X", cust[2] & 0xFFFFFF)});
         for (String[] t : all) {
             int bg = Color.parseColor(t[1]), br = Color.parseColor(t[2]), tx = Color.parseColor(t[3]);
@@ -1264,10 +1267,14 @@ public class MainActivity extends Activity {
         return hs;
     }
 
-    /** Tema personalizado: tono y luz para el fondo, los bordes y las letras, con vista previa en vivo. */
+    /**
+     * Tema personalizado: eliges el fondo y el borde por separado (cualquier combinacion) de una paleta, y si quieres
+     * los afinas con tono y luz. Las letras salen solas: blancas sobre fondo oscuro y negras sobre fondo claro.
+     */
     private void customTheme() {
-        int[] col = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0), prefs.getInt("th_text", Color.WHITE)};
-        String[] names = {"Fondo", "Bordes", "Letras"};
+        int[] col = {prefs.getInt("th_bg", 0xFF101828), prefs.getInt("th_border", 0xFF7FE3B0)};
+        String[] names = {"Fondo", "Borde"};
+        int[][] pals = {Theme.BG_PALETTE, Theme.BORDER_PALETTE};
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), 0);
@@ -1275,35 +1282,64 @@ public class MainActivity extends Activity {
         prev.setGravity(Gravity.CENTER);
         prev.setTextSize(16); prev.setTypeface(Theme.font());
         prev.setText("Así se verá Sky-Mon");
+        java.util.List<Runnable> marks = new java.util.ArrayList<>();
         Runnable paint = () -> {
             Theme.Box bx = new Theme.Box(Theme.mix(col[0], col[1], 0.1f), d, false);
             bx.setStroke(1, col[1]);
             prev.setBackground(bx);
-            prev.setTextColor(col[2]);
+            prev.setTextColor(Theme.autoText(col[0]));
+            for (Runnable r : marks) r.run();
         };
-        paint.run();
         box.addView(prev, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (64 * d)));
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 2; k++) {
             final int kk = k;
-            float[] hl = Theme.toHsl(col[k]);
             TextView lab = new TextView(this);
-            lab.setText(names[k]); lab.setTypeface(Theme.font()); lab.setPadding(0, (int) (12 * d), 0, 0);
+            lab.setText(names[k]); lab.setTypeface(Theme.font()); lab.setTextSize(15); lab.setPadding(0, (int) (14 * d), 0, (int) (4 * d));
             box.addView(lab);
             android.widget.SeekBar hue = new android.widget.SeekBar(this), lum = new android.widget.SeekBar(this);
+            boolean[] syncing = {false};
+            // muestras: tocas una y se usa tal cual
+            GridLayout grid = new GridLayout(this);
+            grid.setColumnCount(8);
+            for (int c0 : pals[k]) {
+                View sw = new View(this);
+                Runnable mark = () -> {
+                    GradientDrawable g = new GradientDrawable();
+                    g.setColor(c0);
+                    boolean sel = (col[kk] | 0xFF000000) == (c0 | 0xFF000000);
+                    g.setStroke((int) ((sel ? 3 : 1) * d), sel ? (Theme.isLight(c0) ? 0xFF16161E : Color.WHITE) : 0x55888888);
+                    sw.setBackground(g);
+                };
+                marks.add(mark);
+                sw.setOnClickListener(v -> {
+                    Sfx.tab(this);
+                    col[kk] = c0;
+                    float[] hl = Theme.toHsl(c0);
+                    syncing[0] = true; hue.setProgress((int) hl[0]); lum.setProgress((int) (hl[1] * 100)); syncing[0] = false;
+                    paint.run();
+                });
+                GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
+                gp.width = (int) (30 * d); gp.height = (int) (30 * d);
+                gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+                grid.addView(sw, gp);
+            }
+            box.addView(grid);
+            // ajuste fino: tono y luz
+            float[] hl = Theme.toHsl(col[k]);
             hue.setMax(360); hue.setProgress((int) hl[0]);
             lum.setMax(100); lum.setProgress((int) (hl[1] * 100));
-            // la barra de tono pinta el arcoiris
             GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000});
             rainbow.setCornerRadius(6 * d);
             hue.setProgressDrawable(rainbow);
             android.widget.SeekBar.OnSeekBarChangeListener ch = new android.widget.SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) {
-                    col[kk] = Theme.hsl(hue.getProgress() % 360, lum.getProgress() / 100f);
                     GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                             new int[]{0xFF000000, Theme.hsl(hue.getProgress() % 360, 0.5f), 0xFFFFFFFF});
                     g.setCornerRadius(6 * d);
                     lum.setProgressDrawable(g);
+                    if (syncing[0]) return;
+                    col[kk] = Theme.hsl(hue.getProgress() % 360, lum.getProgress() / 100f);
                     paint.run();
                 }
                 @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
@@ -1313,14 +1349,16 @@ public class MainActivity extends Activity {
             GradientDrawable g0 = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF000000, Theme.hsl(hl[0], 0.5f), 0xFFFFFFFF});
             g0.setCornerRadius(6 * d);
             lum.setProgressDrawable(g0);
-            box.addView(note("Tono")); box.addView(hue);
-            box.addView(note("Luz")); box.addView(lum);
+            box.addView(note("Afinar: tono")); box.addView(hue);
+            box.addView(note("Afinar: luz")); box.addView(lum);
         }
+        box.addView(note("Las letras se ponen solas: blancas si el fondo es oscuro y negras si es claro."));
+        paint.run();
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         new AlertDialog.Builder(this).setTitle("Tema personalizado").setView(sv)
                 .setPositiveButton("Usar", (dl, w) -> {
-                    prefs.edit().putString("theme", "Personalizado").putInt("th_bg", col[0]).putInt("th_border", col[1]).putInt("th_text", col[2]).apply();
+                    prefs.edit().putString("theme", "Personalizado").putInt("th_bg", col[0]).putInt("th_border", col[1]).apply();
                     recreate();
                 }).setNegativeButton("Cancelar", null).show();
     }
@@ -1354,7 +1392,7 @@ public class MainActivity extends Activity {
     private Switch toggle(String text, String key, boolean def, OnToggle cb) {
         Switch sw = new Switch(this);
         sw.setText(text);
-        sw.setTextColor(Color.WHITE);
+        sw.setTextColor(Theme.TEXT);
         sw.setChecked(prefs.getBoolean(key, def));
         sw.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
         sw.setBackground(round(CARD, 14));
@@ -1452,7 +1490,7 @@ public class MainActivity extends Activity {
         l.addView(note("Fondo de casa: desliza el dedo de lado a lado sobre la pantalla de tu Digimon."));
         Switch snd = new Switch(this);
         snd.setText("Sonidos 8 bits");
-        snd.setTextColor(Color.WHITE);
+        snd.setTextColor(Theme.TEXT);
         snd.setChecked(prefs.getBoolean("sounds", true));
         snd.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
         snd.setBackground(round(CARD, 14));
@@ -1599,16 +1637,32 @@ public class MainActivity extends Activity {
             TextView tv = new TextView(this) {
                 @Override protected void onDraw(Canvas c) {
                     float w = getWidth(), h = getHeight(), s = h * 0.42f;
-                    if (navOf(currentTab) == idx) {
-                        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        g.setColor(0x337FE3B0);
-                        c.drawRoundRect(new RectF(w * 0.14f, h * 0.08f, w * 0.86f, h * 0.92f), 16 * d, 16 * d, g);
+                    Paint px = new Paint();                               // sin suavizar: pixel art nitido
+                    if (navOf(currentTab) == idx) {                       // pestana elegida: la casilla naranja
+                        android.graphics.Bitmap tile = Data.item(getContext(), "nav_tile");
+                        float ts = Math.min(w * 0.9f, h * 0.94f);
+                        if (tile != null) Data.draw(c, tile, new RectF(w / 2 - ts / 2, h / 2 - ts / 2, w / 2 + ts / 2, h / 2 + ts / 2), px);
                     }
-                    Icons.draw(c, ic, new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s));
-                    if ("social".equals(ic) && Icons.guildAlert) {       // aviso del guild: su aparato pixelado late en la esquina
-                        float bs = s * 0.55f;
-                        Icons.draw(c, "guild", new RectF(w / 2 + s * 0.2f, h * 0.04f, w / 2 + s * 0.2f + bs, h * 0.04f + bs));
-                        postInvalidateDelayed(60);
+                    android.graphics.Bitmap ib = Data.item(getContext(), "nav_" + ic);
+                    RectF ir = new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s);
+                    if (ib != null) {
+                        float k = Math.min(s / ib.getWidth(), s / ib.getHeight()), iw = ib.getWidth() * k, ih = ib.getHeight() * k;
+                        Data.draw(c, ib, new RectF(ir.centerX() - iw / 2, ir.bottom - ih, ir.centerX() + iw / 2, ir.bottom), px);
+                    } else Icons.draw(c, ic, ir);
+                    if ("social".equals(ic) && Icons.socialCount > 0) {   // +N: avisos de Social (guild, amigos, retos)
+                        String t = Icons.socialCount > 9 ? "+9" : "+" + Icons.socialCount;
+                        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        tp.setTypeface(Theme.font()); tp.setTextSize(11 * d); tp.setColor(Color.WHITE);
+                        float bw = tp.measureText(t) + 8 * d, bh = 15 * d, bx = w / 2 + s * 0.18f, by = h * 0.04f;
+                        float u = Math.max(1, Math.round(1.5f * d));
+                        Paint bp = new Paint();
+                        bp.setColor(0xFF14182B);                          // borde en escalon
+                        c.drawRect(bx + u, by, bx + bw - u, by + bh, bp); c.drawRect(bx, by + u, bx + bw, by + bh - u, bp);
+                        bp.setColor(0xFFE2483F);
+                        c.drawRect(bx + u, by + u, bx + bw - u, by + bh - u, bp);
+                        bp.setColor(0xFFFF7A6E);
+                        c.drawRect(bx + 2 * u, by + u, bx + bw - 2 * u, by + 2 * u, bp);
+                        c.drawText(t, bx + 4 * d, by + bh - 4 * d, tp);
                     }
                     super.onDraw(c);
                 }
@@ -1699,7 +1753,7 @@ public class MainActivity extends Activity {
             segGuild.setText(Icons.guildAlert && i != 4 ? "🛡 Guild  ●" : "🛡 Guild");
         }
         for (int k = 0; k < 8; k++) {
-            tabs[k].setTextColor(k == navOf(i) ? ACCENT : TEXT2);
+            tabs[k].setTextColor(k == navOf(i) ? 0xFF3A1C0C : TEXT2);   // sobre la casilla naranja, letra oscura
             tabs[k].invalidate();
         }
     }

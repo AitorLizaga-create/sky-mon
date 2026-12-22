@@ -944,7 +944,7 @@ async function enablePush() {
 // Simula hacia delante (como el vpet) y manda al servidor la lista de avisos con su hora
 function predictEvents() {
   const out = [];
-  if (!game.hasPet() || game.dead || game.frozen) return out;
+  if (!game.hasPet() || game.dead || game.frozen || game.pendingEvolution >= 0) return out;   // evolucion ya pendiente: ya se aviso
   const s = game.clone(), name = dname(s.id), now = Date.now();
   let clock = G.clockSec(), sick0 = s.sick, poops0 = s.poops, cm0 = s.careMistakes, was = s.calling;
   for (let t = 1; t <= 2 * 86400 && out.length < 16; t++) {
@@ -958,6 +958,8 @@ function predictEvents() {
     if (s.sick && !sick0) { out.push({ at, title: name + ' está enfermo', body: 'Dale la medicina' }); sick0 = 1; }
     if (s.poops >= 3 && poops0 < 3) { out.push({ at, title: name + ' ha hecho caca', body: 'Hay ' + s.poops + ' cacas: límpialas' }); }
     poops0 = s.poops; was = s.calling;
+    // avisos muy seguidos (menos de 15 min): solo el primero
+    while (out.length > 1 && out[out.length - 1].at - out[out.length - 2].at < 15 * 60000 && !/digievolucionar|muerto/.test(out[out.length - 1].title)) out.pop();
     if (s.pendingEvolution >= 0) { out.push({ at, title: '¡' + name + ' va a digievolucionar!', body: 'Abre Sky-Mon para verlo' }); break; }
     if (s.dead) { out.push({ at, title: name + ' ha muerto…', body: 'Empieza con un huevo nuevo' }); break; }
   }
