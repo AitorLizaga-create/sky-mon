@@ -54,7 +54,7 @@ final class WorldMapView extends View {
                 String k = it.next();
                 JSONArray pts = f.getJSONArray(k);
                 int[][] v = new int[pts.length()][];
-                for (int i = 0; i < pts.length(); i++) v[i] = new int[]{pts.getJSONArray(i).getInt(0), pts.getJSONArray(i).getInt(1)};
+                for (int i = 0; i < pts.length(); i++) { JSONArray q = pts.getJSONArray(i); v[i] = q.length() > 2 ? new int[]{q.getInt(0), q.getInt(1), q.getInt(2)} : new int[]{q.getInt(0), q.getInt(1)}; }
                 fx.put(k, v);
             }
         } catch (Exception ignored) { }
@@ -186,6 +186,14 @@ final class WorldMapView extends View {
             if (t > 0.12f && t < 0.38f) {
                 pix(c, s, x - 1, y, 1, 0xFFFFF1A8); pix(c, s, x + 1, y, 1, 0xFFFFF1A8);
                 pix(c, s, x, y - 1, 1, 0xFFFFF1A8); pix(c, s, x, y + 1, 1, 0xFFFFF1A8);
+            }
+        }
+        if ((e = fx.get("splash")) != null) for (int i = 0; i < e.length; i++) {         // gotas saltando al pie de las cascadas
+            boolean lava = e[i].length > 2 && e[i][2] == 1;
+            for (int k = 0; k < 4; k++) {
+                float t = cyc(now, i * 4 + k, 700);
+                int dx = (k % 2 == 0 ? -1 : 1) * Math.round(t * (2 + k % 3)), dy = -Math.round((float) Math.sin(t * Math.PI) * (2 + k % 2));
+                pix(c, s, e[i][0] + dx, e[i][1] + dy, 1, lava ? (t < 0.5f ? 0xFFFFD23F : 0xFFFF7A00) : (t < 0.5f ? 0xFFFFFFFF : 0xFFCFE4E8));
             }
         }
         if ((e = fx.get("wave")) != null) for (int i = 0; i < e.length; i++) {           // espuma que brilla en la orilla

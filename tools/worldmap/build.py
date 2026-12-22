@@ -17,7 +17,7 @@ from PIL import Image
 from scipy import ndimage
 
 SRC = sys.argv[1]
-W, H = 384, 360
+W = 384
 OX, OY, SW = 12, 13, 360                    # donde cae la provincia en el lienzo y su ancho
 rng = np.random.default_rng(11)
 
@@ -29,7 +29,10 @@ sh, sw = src.shape[:2]
 m = ~((src[..., 0] > 232) & (src[..., 1] > 232) & (src[..., 2] > 232))
 m = ndimage.binary_closing(m, iterations=3); m = ndimage.binary_fill_holes(m)
 lab, n = ndimage.label(m); sz = ndimage.sum(m, lab, range(1, n + 1)); m = lab == 1 + int(np.argmax(sz))
-SH = round(sh * SW / sw)
+TILT = 0.80                                  # vista desde un angulo: el terreno se achata en vertical
+CLIFF = 13                                   # alto del acantilado de delante (grosor de la isla)
+SH = round(sh * SW / sw * TILT)
+H = OY + SH + CLIFF + 18                     # alto del lienzo segun lo que ocupa la isla vista de lado
 small = np.array(Image.fromarray((m * 255).astype(np.uint8)).resize((SW, SH), Image.BILINEAR)) > 127
 land = np.zeros((H, W), bool); land[OY:OY + SH, OX:OX + SW] = small[:H - OY, :W - OX]
 land = ndimage.binary_opening(land, iterations=1)
@@ -530,6 +533,7 @@ def make_round_hill(seed, ramp, w=25, h=12):
 
 # ------------------------------------------------------------------ rios (Ebro y Jalon), en el este se vuelven de lava
 river = np.zeros((H, W), bool)
+river_core = np.zeros((H, W), bool)
 road = np.zeros((H, W), bool)
 def polyline(pts, width, col_fn):
     out = []
@@ -548,6 +552,7 @@ def polyline(pts, width, col_fn):
                         if 0 <= xi < W and 0 <= yi < H and land[yi, xi]:
                             img[yi, xi] = col_fn(xi, yi, dx * dx + dy * dy, width)
                             river[max(0, yi - 2):yi + 3, max(0, xi - 2):xi + 3] = True
+                            river_core[yi, xi] = True
     return out
 
 def water(x, y, d2, w):
@@ -795,7 +800,7 @@ def rhill_at(x, y):
     return lambda: blit(x, y, spr)
 
 # hielo: picos nevados y bosquecillos de pinos
-scatter(ICE, 7, mount_at, pad=6, rad=15, need=0.8)
+scatter(ICE, 8, mount_at, pad=5, rad=13, need=0.7)
 grove(ICE, 3, (4, 7), 11, ['pine'], need=0.55)
 scatter(ICE, 6, crystal_at(ICECR), pad=3, rad=6, need=0.7)
 scatter(ICE, 4, rock_at(SROCKS), pad=3, rad=5, need=0.7)
@@ -841,23 +846,114 @@ lake(0.33, 0.83, 3.4, ['#4f7c86', '#7ba5ad', '#cfe4e8'])
 lake(0.86, 0.72, 4.2, ['#5a2418', '#b8502c', '#e0874a'])
 lake(0.69, 0.55, 3.2, ['#5a2418', '#b8502c', '#e0874a'])
 
-for y, x, fn in sorted(deco, key=lambda t: t[0]):
-    fn()
+# ------------------------------------------------------------------ terreno elevado: acantilados en el borde de delante
+# capas por bioma (de arriba abajo): labio de hierba, tierra, estratos de roca y base mojada
+CLIFF_PAL = {
+    ICE:    {'lip': ['#f5f9fa', '#dbe6ea'], 'soil': ['#9fb4c2', '#8aa1b0'], 'rock': ['#7c93a6', '#6a8295', '#5a7184'], 'base': ['#465c6e', '#384b5c']},
+    FOREST: {'lip': ['#5d6d2d', '#4f5e26'], 'soil': ['#6a4a2c', '#5a3e24'], 'rock': ['#8a6a48', '#7a5c3c', '#684e32'], 'base': ['#4a3824', '#3a2c1c']},
+    PLAIN:  {'lip': ['#868333', '#77742b'], 'soil': ['#74512e', '#634426'], 'rock': ['#96744c', '#84653f', '#725634'], 'base': ['#523c26', '#40301e']},
+    DESERT: {'lip': ['#c7a97e', '#b99b71'], 'soil': ['#b48a5a', '#a27a4c'], 'rock': ['#c9945e', '#b5824e', '#9c6e40'], 'base': ['#7a5432', '#644428']},
+    LAVA:   {'lip': ['#57312b', '#4b2a25'], 'soil': ['#3a221e', '#2e1a17'], 'rock': ['#2a1a18', '#221413', '#1a0f0e'], 'base': ['#140a0a', '#0e0707']},
+}
+def draw_cliffs(top_mask, thick, pal_of, seed=0):
+    """pinta la pared que se ve debajo de cada borde de abajo de top_mask; devuelve la mascara de la pared"""
+    r_ = np.random.default_rng(seed)
+    wall = np.zeros((H, W), bool)
+    strata = noise(18, 2, 60 + seed)
+    for x in range(W):
+        col = top_mask[:, x]
+        for y in range(H - 1):
+            if col[y] and not col[y + 1]:                                     # borde de abajo en esta columna
+                # orientacion de la pared: si el borde baja hacia la derecha, mira a la izquierda (luz)
+                def edge_y(xx_):
+                    if not (0 <= xx_ < W): return y
+                    c2 = top_mask[max(0, y - 6):y + 7, xx_]
+                    ys_ = np.where(c2)[0]
+                    return (max(0, y - 6) + ys_.max()) if len(ys_) else y
+                slope = edge_y(x + 2) - edge_y(x - 2)
+                lit = 1 if slope > 1 else (-1 if slope < -1 else 0)
+                b = int(biome[y, x]) if 0 <= y < H else PLAIN
+                P = pal_of(b)
+                drip = int(r_.integers(0, 3)) if r_.random() < 0.35 else 0
+                for k in range(1, thick + 1):
+                    yy_ = y + k
+                    if yy_ >= H or top_mask[yy_, x]: break                     # tierra de delante tapa la pared
+                    if k <= 1 + drip:
+                        c = P['lip'][0 if (x + k) % 3 else 1]                  # labio de hierba (con goteos)
+                    elif k <= 3:
+                        c = P['soil'][0 if lit >= 0 else 1]
+                    elif k >= thick - 1:
+                        c = P['base'][0 if lit > 0 else 1]
+                    else:
+                        band = int((k + strata[yy_ % H, x] * 4) // 3) % 3
+                        idx = min(2, band + (1 if lit < 0 else 0) - (1 if lit > 0 and band > 0 else 0))
+                        c = P['rock'][max(0, idx)]
+                        if (x * 7 + int(strata[0, x] * 50)) % 9 == 0 and k > 4: c = P['base'][1]    # grietas verticales
+                    img[yy_, x] = hexc(c)
+                    wall[yy_, x] = True
+    return wall
 
-# ------------------------------------------------------------------ costa: linea clara y halo que se apaga hacia el mar
-inner_edge = land & ~ndimage.binary_erosion(land)
-for y, x in zip(*np.where(inner_edge)):
-    img[y, x] = (img[y, x].astype(int) * 0.78).astype(np.uint8)
-below = np.zeros_like(land)
-dsea = ndimage.distance_transform_edt(~land)
+below = draw_cliffs(land, CLIFF, lambda b: CLIFF_PAL[b])
+# luz en el canto de arriba (los bordes de arriba de la isla, que dan al cielo)
+top_rim = land & ~np.roll(land, 1, axis=0)
+for y, x in zip(*np.where(top_rim)):
+    img[y, x] = np.clip(img[y, x].astype(int) + 26, 0, 255).astype(np.uint8)
+# contorno oscuro a todo el conjunto (tierra + pared)
+foot = land | below
+outer = ndimage.binary_dilation(foot) & ~foot
+img[outer] = hexc('#1e3238')
+
+# cascadas: donde un rio llega al borde de abajo cae por la pared (de lava en la zona de lava)
+falls = []
+for x in range(W):
+    for y in range(H - 1):
+        if land[y, x] and not land[y + 1, x] and below[y + 1, x] and river_core[y, x]:
+            lava_ = biome[y, x] == LAVA
+            for k in range(1, CLIFF + 2):
+                if y + k >= H or not (below[y + k, x] or k == CLIFF + 1): break
+                if lava_: c = '#ffd23f' if (x + k) % 4 == 0 else '#ff7a00' if x % 2 else '#c23a00'
+                else: c = '#ffffff' if (x * 3 + k) % 5 == 0 else '#cfe4e8' if x % 2 else '#9cc2ca'
+                img[y + k, x] = hexc(c)
+            falls.append([int(x), int(y + CLIFF + 1), int(lava_)])
+
+# halo claro en el agua al pie de los acantilados
+dsea = ndimage.distance_transform_edt(~foot)
 HALO = ['#b9dcdc', '#93c2c4', '#78a9ad', '#64959a', '#56868c']
 for k, col in enumerate(HALO):
-    ring = (~land) & (dsea > k) & (dsea <= k + 1)
-    if k >= 2: ring &= (bay > (k - 1) / 5.0)                     # los anillos de fuera se deshacen en tramado
+    ring = (~foot) & (dsea > k + 1) & (dsea <= k + 2)
+    if k >= 2: ring &= (bay > (k - 1) / 5.0)
     img[ring] = hexc(col)
-img[(~land) & (dsea > 1) & (dsea <= 1.5) & (bay > 0.55)] = hexc('#d4ecea')   # destellos de la linea de costa
-foam2 = (~land) & (dsea > 2) & (dsea <= 4)
-foam1 = (~land) & (dsea <= 1)
+foam2 = (~foot) & (dsea > 2) & (dsea <= 4)
+foam1 = (~foot) & (dsea <= 2)
+
+# islotes con su paredcita alrededor de la isla grande
+islets = np.zeros((H, W), bool)
+for k in range(9):
+    for _ in range(60):
+        x, y = int(rng.integers(8, W - 8)), int(rng.integers(20, H - 20))
+        if dsea[y, x] < 9 or dsea[y, x] > 30: continue
+        if 230 < x and y < 150: continue                                       # ahi va el mundo de nubes
+        r = rng.uniform(2.2, 4.8)
+        blob = ((xx - x) / 1.4) ** 2 + (yy - y) ** 2 < r * r
+        blob &= (noise(30, 1, 70 + k) > 0.25) | (((xx - x) / 1.4) ** 2 + (yy - y) ** 2 < (r * 0.6) ** 2)
+        if (blob & ndimage.binary_dilation(foot, iterations=6)).any(): continue
+        islets |= blob
+        break
+isl_b = np.where(xx > OX + SW * 0.62, DESERT, FOREST)
+for y, x in zip(*np.where(islets)):
+    pal = PAL[FOREST] if isl_b[y, x] == FOREST else PAL[DESERT]
+    img[y, x] = hexc(pal[int(np.clip(shade[y, x], 1, 4))])
+isl_wall = draw_cliffs(islets, 6, lambda b: CLIFF_PAL[FOREST], seed=3)
+isl_foot = islets | isl_wall
+img[ndimage.binary_dilation(isl_foot) & ~isl_foot] = hexc('#1e3238')
+ring = ndimage.binary_dilation(isl_foot, iterations=2) & ~ndimage.binary_dilation(isl_foot)
+img[ring & (bay > 0.35)] = hexc('#93c2c4')
+for y, x in zip(*np.where(islets & (noise(40, 1, 80) > 0.7))):
+    if islets[min(H - 1, y + 2), x]: img[y, x] = hexc('#86a043')               # matojos encima
+below = below | isl_wall
+
+for y, x, fn in sorted(deco, key=lambda t: t[0]):
+    fn()
 
 # ------------------------------------------------------------------ mundo de nubes (arriba a la derecha, fuera del mapa)
 puffs = []
@@ -867,7 +963,7 @@ for _ in range(60):
 cloud = np.zeros((H, W), bool)
 for cx, cy, r in puffs:
     cloud |= (xx - cx) ** 2 + ((yy - cy) * 1.15) ** 2 < r * r
-cloud &= ~ndimage.binary_dilation(land | below, iterations=4)
+cloud &= ~ndimage.binary_dilation(land | below | islets, iterations=4)
 cloud = ndimage.binary_opening(cloud, iterations=1)
 lab, n = ndimage.label(cloud); sz = ndimage.sum(cloud, lab, range(1, n + 1))
 cloud = ndimage.binary_fill_holes(lab == 1 + int(np.argmax(sz)))
@@ -886,6 +982,12 @@ for cx, cy, r in puffs:
     lev[y0:y1, x0:x1] = np.maximum(lev[y0:y1, x0:x1], l)
 q = np.clip(np.round(lev * 4 + (bay - 0.5) * 1.0), 0, 4).astype(int)
 img[cloud] = cl_ramp[q[cloud]]
+belly = np.zeros_like(cloud)
+for k in range(1, 5):
+    sh2 = np.zeros_like(cloud); sh2[k:] = cloud[:-k]
+    belly |= sh2 & ~cloud
+img[belly & ~land & ~below] = hexc('#7d8a96')
+img[belly & ~land & ~below & ~np.roll(belly, -1, 0)] = hexc('#66737f')
 img[cloud & ~ndimage.binary_erosion(cloud)] = hexc('#5f6c78')
 rcx, rcy = to_px(0.80, 0.235)
 for i, col in enumerate(['#d27a6e', '#d9a06a', '#d9c46e', '#8fb07a', '#7fa3b8', '#9a8ab0']):
@@ -947,6 +1049,7 @@ fx = {
     "sand":    sample(land & (biome == DESERT), 34),                              # arena con viento
     "star":    sample(cloud & (ndimage.distance_transform_edt(cloud) > 3), 24),   # estrellitas en las nubes
     "wave":    sample(foam2 & (bay > 0.5), 50),                                   # brillos en la orilla
+    "splash":  falls,                                                             # espuma al pie de las cascadas
 }
 
 Image.fromarray(img).save('app/src/main/assets/map/world.png')
