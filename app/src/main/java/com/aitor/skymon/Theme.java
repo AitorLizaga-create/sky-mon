@@ -125,6 +125,7 @@ final class Theme {
 
         // ---- marco "Señal": esquinas cortadas en diagonal, borde fino, escuadras y puntos de acento (inspirado en
         //      interfaces de terminal pixel art; dibujado aqui, sin imagenes)
+        private final Runnable tick = this::invalidateSelf;
         private final android.graphics.Path path = new android.graphics.Path();
         private void chamfer(float L, float T, float R, float B, float k) {
             path.reset();
@@ -147,6 +148,13 @@ final class Theme {
             if (Color.alpha(fill) > 40) {                                     // luz fina arriba (linea interior)
                 p.setColor(light(fill, 0.14f));
                 c.drawRect(L + k + u, T + 2 * u, R - 3 * u, T + 2.5f * u, p);
+            }
+            // reflejo que cruza los paneles y botones medianos/grandes
+            if (w >= 18 * u && h >= 9 * u && Color.alpha(fill) > 40) {
+                chamfer(L, T, R - u, B - u, k);
+                long next = shine(c, path, L, T, R - u, B - u, u, (int) (L * 7 + T * 13 + w), p);
+                unscheduleSelf(tick);
+                scheduleSelf(tick, android.os.SystemClock.uptimeMillis() + next);
             }
             // borde fino siguiendo el corte
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(edge);
@@ -244,6 +252,32 @@ final class Theme {
         return s;
     }
 
+    /**
+     * Reflejo: una franja diagonal pixelada (una ancha y otra fina) que cruza la forma cada pocos segundos.
+     * Devuelve dentro de cuantos ms hay que volver a dibujar (rapido mientras pasa, luego espera al siguiente).
+     */
+    static long shine(Canvas c, android.graphics.Path clip, float L, float T, float R, float B, float u, int seed, Paint p) {
+        long now = android.os.SystemClock.uptimeMillis();
+        int period = 4200 + Math.abs(seed % 1700), dur = 650;
+        long t = (now + Math.abs(seed) * 37L) % period;
+        if (t >= dur) return period - t;
+        float h = B - T, x = L - h + (R - L + 2 * h) * t / (float) dur;
+        c.save();
+        c.clipPath(clip);
+        android.graphics.Path band = new android.graphics.Path();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x55FFFFFF);
+        band.moveTo(x, T); band.lineTo(x + 2.5f * u, T); band.lineTo(x + 2.5f * u - h, B); band.lineTo(x - h, B); band.close();
+        c.drawPath(band, p);
+        p.setColor(0x30FFFFFF);
+        band.reset();
+        float x2 = x + 4 * u;
+        band.moveTo(x2, T); band.lineTo(x2 + u, T); band.lineTo(x2 + u - h, B); band.lineTo(x2 - h, B); band.close();
+        c.drawPath(band, p);
+        c.restore();
+        return 16;
+    }
+
     /** Barra "Señal": marco fino con la esquina de abajo-derecha cortada y 6+ segmentos separados. */
     static void signalBar(Canvas c, RectF r, float frac, int color, float d) {
         Paint p = new Paint(); p.setAntiAlias(false);
@@ -266,6 +300,24 @@ final class Theme {
                 p.setColor(color); c.drawRect(x0, y0, x0 + (x1 - x0) * (on - i), y1, p);
             } else { p.setColor(mix(shade(BG, 0.2f), color, 0.12f)); c.drawRect(x0, y0, x1, y1, p); }
         }
+        // destello que recorre los segmentos encendidos
+        long t = android.os.SystemClock.uptimeMillis() % 3000;
+        if (t < 900 && on > 0) {
+            float pos = t / 900f * (on + 2) - 1;
+            for (int i = 0; i < (int) Math.ceil(on); i++) {
+                float a = 1 - Math.abs(i - pos);
+                if (a <= 0) continue;
+                float x0 = r.left + 2 * u + i * seg + u * 0.5f, x1 = r.left + 2 * u + (i + 1) * seg - u * 0.5f;
+                p.setColor(((int) (a * 150) << 24) | 0xFFFFFF);
+                c.drawRect(x0, r.top + 2 * u, x1, r.bottom - 2 * u, p);
+            }
+        }
+    }
+
+    /** ms hasta el proximo destello de las barras (para redibujar solo cuando hace falta). */
+    static long barShineDelay() {
+        long t = android.os.SystemClock.uptimeMillis() % 3000;
+        return t < 900 ? 32 : 3000 - t;
     }
 
     /** Boton "Señal": esquinas cortadas, borde de acento de 2 px, raya de luz arriba, muesca a la izquierda,
@@ -273,6 +325,7 @@ final class Theme {
     static final class SignalButton extends android.graphics.drawable.Drawable {
         private final int fill; private final float u; private final boolean pressed;
         private final Paint p = new Paint(); private final android.graphics.Path path = new android.graphics.Path();
+        private final Runnable tick = this::invalidateSelf;
         SignalButton(int fill, float d, boolean pressed) { this.fill = fill; this.u = Math.max(2, Math.round(2.5f * d)); this.pressed = pressed; }
         private void shape(float L, float T, float R, float B, float k) {
             path.reset(); path.moveTo(L + k, T); path.lineTo(R, T); path.lineTo(R, B - k); path.lineTo(R - k, B); path.lineTo(L, B); path.lineTo(L, T + k); path.close();
@@ -286,6 +339,10 @@ final class Theme {
             p.setColor(0x88000000); shape(L + u, T + u, R + u, B + u, k); c.drawPath(path, p);      // sombra dura
             p.setColor(body); shape(L, T, R, B, k); c.drawPath(path, p);
             p.setColor(light(body, 0.12f)); c.drawRect(L + k, T + u, R - u, T + 2 * u, p);         // brillo arriba
+            shape(L, T, R, B, k);
+            long next = shine(c, path, L, T, R, B, u, (int) (b.left * 3 + b.top * 11 + b.width()), p);   // reflejo que cruza el boton
+            unscheduleSelf(tick);
+            scheduleSelf(tick, android.os.SystemClock.uptimeMillis() + next);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(pressed ? light(accent, 0.4f) : accent);
             shape(L + u / 2, T + u / 2, R - u / 2, B - u / 2, k); c.drawPath(path, p);              // borde de acento
             p.setStyle(Paint.Style.FILL);

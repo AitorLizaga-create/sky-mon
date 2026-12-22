@@ -360,7 +360,7 @@ public class MainActivity extends Activity {
 
         l.addView(buildActions());
         statsText = new TextView(this) {
-            @Override protected void onDraw(Canvas c) { drawStats(c, this); }
+            @Override protected void onDraw(Canvas c) { drawStats(c, this); if ("Señal".equals(Theme.frame)) postInvalidateDelayed(Theme.barShineDelay()); }
         };
         l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (276 * d)));
         sv.addView(l);
