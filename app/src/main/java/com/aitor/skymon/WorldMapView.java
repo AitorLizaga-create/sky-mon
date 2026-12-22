@@ -69,7 +69,11 @@ final class WorldMapView extends View {
                     continue;
                 }
                 int[][] v = new int[pts.length()][];
-                for (int i = 0; i < pts.length(); i++) { JSONArray q = pts.getJSONArray(i); v[i] = q.length() > 2 ? new int[]{q.getInt(0), q.getInt(1), q.getInt(2)} : new int[]{q.getInt(0), q.getInt(1)}; }
+                for (int i = 0; i < pts.length(); i++) {                       // copia todos los numeros (las cascadas llevan 4)
+                    JSONArray q = pts.getJSONArray(i);
+                    v[i] = new int[q.length()];
+                    for (int j = 0; j < q.length(); j++) v[i][j] = q.getInt(j);
+                }
                 fx.put(k, v);
             }
         } catch (Exception ignored) { }
@@ -147,7 +151,7 @@ final class WorldMapView extends View {
         c.save();
         c.translate(offX, offY);
         Data.draw(c, world, new RectF(0, 0, mw * s, mh * s), px);
-        drawParticles(c, s, now);
+        try { drawParticles(c, s, now); } catch (RuntimeException ignored) { }   // un dato raro de particulas nunca debe cerrar la app
         Game g = a.game;
         int unlocked = g.areaUnlocked, cur = g.areaCur;
         for (int i = 0; i < nodes.length; i++) {
@@ -230,6 +234,7 @@ final class WorldMapView extends View {
             }
         }
         if ((e = fx.get("fall")) != null) for (int i = 0; i < e.length; i++) {           // cascadas: chorros que bajan por la pared
+            if (e[i].length < 4) continue;
             boolean lava = e[i][3] == 1;
             int x = e[i][0], top = e[i][1], len = e[i][2];
             for (int k = 0; k < 3; k++) {
