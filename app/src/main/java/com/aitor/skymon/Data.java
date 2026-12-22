@@ -153,10 +153,16 @@ final class Data {
     }
 
     /** Dibuja un sprite ocupando dst; si hay version en alta usa esa (suavizado ligero, porque ya no cae en pixeles enteros). */
+    private static final android.graphics.Paint crisp = new android.graphics.Paint();
     static void draw(android.graphics.Canvas c, Bitmap b, android.graphics.RectF dst, android.graphics.Paint p) {
         if (b == null) return;
         Bitmap h = hd(b);
-        if (h == b) { c.drawBitmap(b, null, dst, p); return; }
+        if (h == b) {                                  // pixel art: siempre sin suavizar (desde Android 9 Paint() suaviza por defecto y emborrona)
+            crisp.set(p);
+            crisp.setFilterBitmap(false); crisp.setAntiAlias(false); crisp.setDither(false);
+            c.drawBitmap(b, null, dst, crisp);
+            return;
+        }
         hdPaint.set(p);
         hdPaint.setFilterBitmap(true);
         c.drawBitmap(h, null, dst, hdPaint);

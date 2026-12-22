@@ -1038,7 +1038,7 @@ public class MainActivity extends Activity {
     private void buildMapList() {
         if (worldMap == null) return;
         worldMap.sel = Math.min(game.areaCur, Data.areas.size() - 1);
-        worldMap.focusOn(worldMap.sel, 2.4f);                             // se abre ampliado en tu nivel
+        worldMap.focusOn(worldMap.sel, 2.0f);                             // se abre ampliado en tu nivel
         showMapInfo(worldMap.sel);
         if (!Cloud.on(this)) return;
         Social.call(this, "GET", "/api/social/friends", null, (ok, err) -> {
@@ -1091,7 +1091,7 @@ public class MainActivity extends Activity {
             game.areaCur = idx; game.areaWins = 0; game.save(this);
             Sfx.ok(this);
             worldMap.sel = idx;
-            worldMap.focusOn(idx, 2.4f);
+            worldMap.focusOn(idx, 2.0f);
             showMapInfo(idx);
         }), wrap());
     }

@@ -28,13 +28,14 @@ final class WorldMapView extends View {
     private final Bitmap world;
     private final float[][] nodes;
     private final java.util.Map<String, int[][]> fx = new java.util.HashMap<>();   // emisores de particulas por tipo
+    private final java.util.List<int[][]> flows = new java.util.ArrayList<>();       // rios (pixeles en orden) para animar la corriente
     private final int mw, mh;
     private final Paint px = new Paint(), p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG);
     final List<Friend> friends = new ArrayList<>();
     int sel = -1;
     OnNode onNode;
     // camara: zoom (1 = el mapa entero cabe a lo ancho) y centro en coordenadas del mapa
-    private float zoom = 2.4f, camX = -1, camY = -1;
+    private float zoom = 2.0f, camX = -1, camY = -1;
     private float offX, offY;                                       // desplazamiento en pantalla del mapa ya escalado
     private final android.view.ScaleGestureDetector pinch;
     private final android.view.GestureDetector gest;
@@ -58,6 +59,15 @@ final class WorldMapView extends View {
             if (f != null) for (java.util.Iterator<String> it = f.keys(); it.hasNext(); ) {
                 String k = it.next();
                 JSONArray pts = f.getJSONArray(k);
+                if (k.equals("flow")) {                                      // lista de rios
+                    for (int r = 0; r < pts.length(); r++) {
+                        JSONArray line = pts.getJSONArray(r);
+                        int[][] l = new int[line.length()][];
+                        for (int i = 0; i < line.length(); i++) { JSONArray q = line.getJSONArray(i); l[i] = new int[]{q.getInt(0), q.getInt(1), q.getInt(2)}; }
+                        flows.add(l);
+                    }
+                    continue;
+                }
                 int[][] v = new int[pts.length()][];
                 for (int i = 0; i < pts.length(); i++) { JSONArray q = pts.getJSONArray(i); v[i] = q.length() > 2 ? new int[]{q.getInt(0), q.getInt(1), q.getInt(2)} : new int[]{q.getInt(0), q.getInt(1)}; }
                 fx.put(k, v);
@@ -68,7 +78,7 @@ final class WorldMapView extends View {
         pinch = new android.view.ScaleGestureDetector(a, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(android.view.ScaleGestureDetector d) {
                 float fx = (d.getFocusX() - offX) / sc(), fy = (d.getFocusY() - offY) / sc();   // punto del mapa bajo los dedos
-                zoom = Math.max(1f, Math.min(5f, zoom * d.getScaleFactor()));
+                zoom = Math.max(1f, Math.min(6f, zoom * d.getScaleFactor()));
                 camX = fx - (d.getFocusX() - getWidth() / 2f) / sc();
                 camY = fy - (d.getFocusY() - getHeight() / 2f) / sc();
                 invalidate();
@@ -129,7 +139,7 @@ final class WorldMapView extends View {
     @Override protected void onDraw(Canvas c) {
         if (world == null) return;
         long now = SystemClock.uptimeMillis();
-        if (camX < 0 && a.game != null) focusOn(Math.max(0, a.game.areaCur), 2.4f);
+        if (camX < 0 && a.game != null) focusOn(Math.max(0, a.game.areaCur), 2.0f);
         float s = sc();
         clampCam();
         p.setColor(0xFF2F5058);                                         // mar fuera del mapa (cuando se aleja del todo)
@@ -144,7 +154,7 @@ final class WorldMapView extends View {
             float x = nodes[i][0] * s, y = nodes[i][1] * s;
             int fill = i < unlocked && i != cur ? 0xFFFFD23F : i <= unlocked ? 0xFFFFFFFF : 0xFF6B7280;
             if (i == cur) fill = Theme.mix(0xFFFFFFFF, Theme.ACCENT, 0.5f + 0.5f * (float) Math.sin(now / 220.0));
-            float u = s * (i == sel ? 1.6f : 1.3f);
+            float u = s * (i == sel ? 1.8f : 1.5f);
             if (i == sel) {                                            // marco de seleccion
                 p.setColor(0xCCFFFFFF);
                 float r = 5.0f * u;
@@ -195,6 +205,43 @@ final class WorldMapView extends View {
     /** Particulas animadas: nieve, brasas, humo, brillos del rio, luciernagas, arena, estrellas y espuma. */
     private void drawParticles(Canvas c, float s, long now) {
         int[][] e;
+        // corriente de los rios: destellos que avanzan cauce abajo (el agua deprisa, la lava despacio y burbujeando)
+        for (int r = 0; r < flows.size(); r++) {
+            int[][] l = flows.get(r);
+            int n = l.length;
+            for (int k = 0; k < n; k += 7) {
+                int[] q0 = l[k];
+                boolean lava = q0[2] == 1;
+                float speed = lava ? 0.004f : 0.012f;                         // pixeles por ms
+                int idx = (int) ((k + now * speed) % n);
+                int[] q = l[idx];
+                boolean lv = q[2] == 1;
+                pix(c, s, q[0], q[1], 1, lv ? 0xFFFFF2A0 : 0xFFFFFFFF);
+                int[] q1 = l[(idx - 1 + n) % n];
+                pix(c, s, q1[0], q1[1], 1, lv ? 0xFFFFD23F : 0xFFCFE4E8);
+                int[] q2 = l[(idx - 2 + n) % n];
+                pix(c, s, q2[0], q2[1], 1, lv ? 0xFFFF9A2A : 0xFF9CC2CA);
+                if (lv && k % 21 == 0) {                                      // burbuja de lava que crece y revienta
+                    float t = cyc(now, r * 131 + k, 1600);
+                    int[] b = l[(k * 13) % n];
+                    if (t < 0.5f) pix(c, s, b[0], b[1] - (t > 0.3f ? 1 : 0), 1, 0xFFFFF2A0);
+                    else if (t < 0.62f) { pix(c, s, b[0] - 1, b[1] - 1, 1, 0xFFFFD23F); pix(c, s, b[0] + 1, b[1] - 1, 1, 0xFFFFD23F); pix(c, s, b[0], b[1] - 2, 1, 0xFFFFD23F); }
+                }
+            }
+        }
+        if ((e = fx.get("fall")) != null) for (int i = 0; i < e.length; i++) {           // cascadas: chorros que bajan por la pared
+            boolean lava = e[i][3] == 1;
+            int x = e[i][0], top = e[i][1], len = e[i][2];
+            for (int k = 0; k < 3; k++) {
+                int y = top + (int) (((now * (lava ? 0.012f : 0.03f)) + k * len / 3f + i * 5) % len);
+                pix(c, s, x, y, 1, lava ? 0xFFFFF2A0 : 0xFFFFFFFF);
+                pix(c, s, x, y - 1, 1, lava ? 0xFFFFD23F : 0xFFDCEEF2);
+            }
+        }
+        if ((e = fx.get("lavaglow")) != null) for (int i = 0; i < e.length; i++) {      // juntas de lava que laten
+            float t = cyc(now, i, 2200);
+            if (t < 0.25f) pix(c, s, e[i][0], e[i][1], 1, t < 0.12f ? 0xFFFFF2A0 : 0xFFFFD23F);
+        }
         if ((e = fx.get("snow")) != null) for (int i = 0; i < e.length; i++) {           // nieve que cae meciendose
             float t = cyc(now, i, 5200);
             int x = e[i][0] + Math.round((float) Math.sin(t * 9.4f + i) * 1.5f), y = e[i][1] - 14 + Math.round(t * 18);

@@ -17,8 +17,8 @@ from PIL import Image
 from scipy import ndimage
 
 SRC = sys.argv[1]
-W = 384
-OX, OY, SW = 12, 13, 360                    # donde cae la provincia en el lienzo y su ancho
+W = 512
+OX, OY, SW = 16, 17, 480                    # donde cae la provincia en el lienzo y su ancho
 rng = np.random.default_rng(11)
 
 def hexc(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
@@ -30,8 +30,10 @@ m = ~((src[..., 0] > 232) & (src[..., 1] > 232) & (src[..., 2] > 232))
 m = ndimage.binary_closing(m, iterations=3); m = ndimage.binary_fill_holes(m)
 lab, n = ndimage.label(m); sz = ndimage.sum(m, lab, range(1, n + 1)); m = lab == 1 + int(np.argmax(sz))
 TILT = 0.80                                  # vista desde un angulo: el terreno se achata en vertical
-CLIFF = 13                                   # alto del acantilado de delante (grosor de la isla)
+CLIFF = 17                                   # alto del acantilado de delante (grosor de la isla)
 SH = round(sh * SW / sw * TILT)
+KL = SW / 360.0                               # escala lineal respecto al mapa de 384
+KA = KL * KL                                  # escala de superficie (cuantos objetos caben)
 H = OY + SH + CLIFF + 18                     # alto del lienzo segun lo que ocupa la isla vista de lado
 small = np.array(Image.fromarray((m * 255).astype(np.uint8)).resize((SW, SH), Image.BILINEAR)) > 127
 land = np.zeros((H, W), bool); land[OY:OY + SH, OX:OX + SW] = small[:H - OY, :W - OX]
@@ -798,10 +800,10 @@ def water(x, y, d2, w):
 EBRO = [(0.30, 0.41), (0.36, 0.44), (0.41, 0.47), (0.45, 0.54), (0.46, 0.59), (0.53, 0.63), (0.60, 0.68),
         (0.66, 0.72), (0.72, 0.76), (0.77, 0.80), (0.83, 0.83), (0.90, 0.84), (0.99, 0.86)]
 JALON = [(0.08, 0.70), (0.16, 0.66), (0.24, 0.63), (0.31, 0.60), (0.38, 0.58), (0.45, 0.57)]
-ebro_pts = polyline(EBRO, 2, water)
+ebro_pts = polyline(EBRO, 3, water)
 # rios que bajan del hielo y se ramifican por la llanura y el bosque (como en un mapa de fantasia)
 BRANCHES = [
-    ([(0.36, 0.40), (0.35, 0.46), (0.31, 0.52)], 2),
+    ([(0.36, 0.40), (0.35, 0.46), (0.31, 0.52)], 3),
     ([(0.31, 0.52), (0.22, 0.55), (0.13, 0.57)], 1),
     ([(0.31, 0.52), (0.27, 0.60), (0.24, 0.70)], 1),
     ([(0.31, 0.52), (0.36, 0.59), (0.39, 0.68)], 1),
@@ -809,7 +811,9 @@ BRANCHES = [
     ([(0.27, 0.60), (0.20, 0.64), (0.15, 0.72)], 1),
 ]
 jalon_pts = []
-for pts, wd in BRANCHES: jalon_pts += polyline(pts, wd, water)
+branch_lines = []
+for pts, wd in BRANCHES:
+    _l = polyline(pts, wd, water); branch_lines.append(_l); jalon_pts += _l
 
 # ------------------------------------------------------------------ zonas (22) y camino curvo
 NODES_UV = [
@@ -846,6 +850,7 @@ deco = []
 used = []
 def free(x, y, r): return all((x - a) ** 2 + (y - b) ** 2 >= (r + c) ** 2 for a, b, c in used)
 def scatter(b, count, make, pad=4, rad=5, need=0.55):
+    count = int(round(count * KA))
     tries = 0; got = 0
     while got < count and tries < count * 150:
         tries += 1
@@ -877,6 +882,7 @@ def tree_at(x, y, species=None):
         spr = tree_spr(kind, species, float(rng.choice([0.75, 0.85, 1.0, 1.0])))
     return lambda: (shadow(x + 3, y, max(4, spr.shape[1] // 3), 2), blit(x, y, spr))
 def grove(b, count, n_rng, R, mix, need=0.5):
+    count = int(round(count * KA))
     """arboledas: grupos apretados de arboles de varias especies (en vez de arboles sueltos por todo)"""
     made = 0; tries = 0
     while made < count and tries < 1500:
@@ -956,7 +962,7 @@ VOLC = make_volcano2()
 vol_tops = []
 lava_in = ndimage.distance_transform_edt(land & (biome == LAVA) & ~river)
 for _ in range(1):                                                        # con un volcan basta, en el extremo derecho
-    cand = np.where(lava_in >= min(12, lava_in.max() * 0.75))             # lejos del borde para que no se salga
+    cand = np.where(lava_in >= min(15 * KL, lava_in.max() * 0.8))         # lejos del borde para que no se salga
     k_ = int(np.argmax(cand[1]))
     y, x = int(cand[0][k_]), int(cand[1][k_])
     if lava_in[y, x] < 6: break
@@ -1081,6 +1087,7 @@ def mountain_range(pts_uv, n, rock=None, snow=0.32, big=1.0, seed=0):
         deco.append((y, x, (lambda X, Y, S: (lambda: blit(X, Y, S)))(x, y, spr)))
 def grow_range(b, n_peaks, rock=None, snow=0.32, big=1.0, seed=0, need=0.5, tries=300):
     """cordillera: empieza en un sitio libre del bioma y va encadenando picos solapados (cada 9-11 px) en una direccion"""
+    n_peaks = int(round(n_peaks * KL))
     block = ndimage.binary_dilation(road_thin, iterations=2) | river_core
     best = []
     for _ in range(tries):
@@ -1179,7 +1186,7 @@ if 'VOLC_POS' in globals():
         y_ += 1.0; x_ += 0.35 + math.sin(y_ * 0.25) * 0.6
         pts.append((x_, y_))
     pts.append((x_, y_ + 1))
-    polyline([((px_ - OX) / SW, (py_ - OY) / SH) for px_, py_ in pts[::3]], 2, water)
+    lava_pts = polyline([((px_ - OX) / SW, (py_ - OY) / SH) for px_, py_ in pts[::3]], 3, water)
 
 # lagos: helados al norte, oasis en el desierto, de lava en el este
 def lake(u, v, r, cols):
@@ -1255,6 +1262,7 @@ img[outer] = hexc('#1e3238')
 
 # cascadas: donde un rio llega al borde de abajo cae por la pared (de lava en la zona de lava)
 falls = []
+fall_cols = []
 for x in range(W):
     for y in range(H - 1):
         if land[y, x] and not land[y + 1, x] and below[y + 1, x] and river_core[y, x]:
@@ -1265,6 +1273,7 @@ for x in range(W):
                 else: c = '#ffffff' if (x * 3 + k) % 5 == 0 else '#cfe4e8' if x % 2 else '#9cc2ca'
                 img[y + k, x] = hexc(c)
             falls.append([int(x), int(y + CLIFF + 1), int(lava_)])
+            fall_cols.append([int(x), int(y + 1), int(CLIFF), int(lava_)])
 
 # halo claro en el agua al pie de los acantilados
 dsea = ndimage.distance_transform_edt(~foot)
@@ -1307,9 +1316,9 @@ for y, x, fn in sorted(deco, key=lambda t: t[0]):
 
 # ------------------------------------------------------------------ mundo de nubes (arriba a la derecha, fuera del mapa)
 puffs = []
-for _ in range(60):
+for _ in range(80):
     u, v = rng.uniform(0.66, 0.97), rng.uniform(0.04, 0.34)
-    puffs.append((*to_px(u, v), rng.uniform(7.0, 13.0)))
+    puffs.append((*to_px(u, v), rng.uniform(7.0, 13.0) * KL))
 cloud = np.zeros((H, W), bool)
 for cx, cy, r in puffs:
     cloud |= (xx - cx) ** 2 + ((yy - cy) * 1.15) ** 2 < r * r
@@ -1444,17 +1453,29 @@ def sample(mask, k):
     if len(ys) == 0: return []
     idx = rng.choice(len(ys), size=min(k, len(ys)), replace=False)
     return [[int(xs[i]), int(ys[i])] for i in idx]
+def to_line(pts):
+    """trazado de un rio como lista de pixeles en orden (x, y, 1 si es lava) para animar la corriente"""
+    out, last = [], None
+    for x, y in pts:
+        xi, yi = int(x), int(y)
+        if (xi, yi) == last or not (0 <= xi < W and 0 <= yi < H) or not land[yi, xi]: continue
+        out.append([xi, yi, int(biome[yi, xi] == LAVA)]); last = (xi, yi)
+    return out
+flows = [to_line(ebro_pts)] + [to_line(l) for l in branch_lines] + ([to_line(lava_pts)] if 'lava_pts' in globals() else [])
 fx = {
-    "snow":    sample(land & (biome == ICE), 80),                                  # nieve que cae
-    "ember":   sample((crack | (land & (biome == LAVA) & (bay > 0.95))) & ~road, 60),  # brasas que suben
+    "snow":    sample(land & (biome == ICE), int(80 * KA)),                                  # nieve que cae
+    "ember":   sample((crack | (land & (biome == LAVA) & (bay > 0.95))) & ~road, int(60 * KA)),  # brasas que suben
     "smoke":   vol_tops,                                                          # humo de los volcanes
     "glint":   [[int(x), int(y)] for x, y in (ebro_pts + jalon_pts)[::10]
                 if 0 <= int(y) < H and 0 <= int(x) < W and land[int(y), int(x)] and biome[int(y), int(x)] != LAVA],
-    "firefly": sample(land & (biome == FOREST) & ~road, 34),                      # luciernagas
-    "sand":    sample(land & (biome == DESERT), 34),                              # arena con viento
-    "star":    sample(cloud & (ndimage.distance_transform_edt(cloud) > 3), 24),   # estrellitas en las nubes
-    "wave":    sample(foam2 & (bay > 0.5), 50),                                   # brillos en la orilla
+    "firefly": sample(land & (biome == FOREST) & ~road, int(34 * KA)),                      # luciernagas
+    "sand":    sample(land & (biome == DESERT), int(34 * KA)),                              # arena con viento
+    "star":    sample(cloud & (ndimage.distance_transform_edt(cloud) > 3), int(24 * KA)),   # estrellitas en las nubes
+    "wave":    sample(foam2 & (bay > 0.5), int(50 * KA)),                                   # brillos en la orilla
     "splash":  falls,                                                             # espuma al pie de las cascadas
+    "fall":    fall_cols,                                                         # cascadas: chorros que bajan
+    "lavaglow": sample(joint & ~road, int(140 * KA)),                             # juntas de lava que laten
+    "flow":    [f for f in flows if len(f) > 5],                                  # rios: la corriente avanza
 }
 
 Image.fromarray(img).save('app/src/main/assets/map/world.png')
