@@ -1492,6 +1492,143 @@ def make_stairs(n=7):
             for j in range(y0 + 2, min(h, y0 + 4)): pp(spr, i, j, MARBLE[2] if i < x0 + 7 else MARBLE[3])
     return outline_of(spr, '#6a74a8')
 
+def make_sky_palace(seed=1, W_=66, H_=70):
+    """castillo celestial complejo: terraza y escalinata, muralla almenada con puerta y estandartes, torres
+    redondas de varias alturas con tejados conicos de tejas, torre del homenaje con ventanas en arco,
+    torrecillas, cupula con nervios de oro, puentes entre torres y banderolas. Luz desde la izquierda."""
+    r_ = np.random.default_rng(seed)
+    spr = canvas(W_, H_)
+    M = ['#ffffff', '#f0f2fa', '#dce2f2', '#c2cae4', '#a2acd0']           # marmol (de luz a sombra)
+    ROOF_G = ['#fff4b0', '#ffd24a', '#e8aa28', '#b47a14', '#7a4e0a']
+    ROOF_B = ['#e0ecff', '#a8c4f4', '#7096e0', '#4a6ac0', '#2e4690']
+    GLOW = ['#ffffff', '#d8f2ff', '#8ed0f8', '#4a90d8']
+    def P(x, y, c):
+        x, y = int(x), int(y)
+        if 0 <= x < W_ and 0 <= y < H_: spr[y, x, :3] = hexc(c); spr[y, x, 3] = 255
+    def window(x, y, h=4):                                               # ventana en arco iluminada con marco
+        for j in range(h):
+            for i in range(3):
+                if j == 0 and i != 1: continue
+                P(x + i, y + j, GLOW[0] if (i == 0 and j < 2) else GLOW[1] if j < h - 1 else GLOW[2])
+        for j in range(1, h): P(x - 1, y + j, M[3]); P(x + 3, y + j, M[4])
+        P(x + 1, y - 1, M[3])
+    def cone(cx, base_y, half, height, ramp, flag=None):               # tejado conico con filas de tejas, remate y banderola
+        for k in range(height):
+            hw = half * (k + 1) / height
+            y = base_y - height + k
+            for x in range(int(cx - hw), int(cx + hw) + 1):
+                rel = (x - (cx - hw)) / max(1, 2 * hw)
+                idx = 0 if rel < 0.18 else 1 if rel < 0.45 else 2 if rel < 0.75 else 3
+                if k % 3 == 2: idx = min(4, idx + 1)                       # filas de tejas
+                P(x, y, ramp[idx])
+        for x in range(int(cx - half) - 1, int(cx + half) + 2): P(x, base_y, ramp[3])   # alero
+        P(cx, base_y - height - 1, GOLD[1]); P(cx, base_y - height - 2, GOLD[0])
+        if flag:
+            for k in range(3, 6): P(cx, base_y - height - k, '#8a7aa0')
+            for i in range(1, 5):
+                for j in range(2): P(cx + i, base_y - height - 5 + j + (i // 3), flag if i < 4 else GOLD[1])
+    def tower(cx, half, top, bottom, ramp, flag=None, windows=True):    # torre redonda: sombreado de cilindro
+        for x in range(int(cx - half), int(cx + half) + 1):
+            rel = (x - (cx - half)) / max(1, 2 * half)
+            idx = 0 if rel < 0.2 else 1 if rel < 0.45 else 2 if rel < 0.7 else 3 if rel < 0.88 else 4
+            for y in range(top, bottom): P(x, y, M[idx])
+            if int(x - cx) % 3 == 0 and rel > 0.25: 
+                for y in range(top + 1, bottom, 4): P(x, y, M[min(4, idx + 1)])   # juntas de sillares
+        for x in range(int(cx - half) - 1, int(cx + half) + 2):         # anillo de almenas
+            P(x, top, M[2]); P(x, top - 1, M[1])
+            if (x - int(cx)) % 2 == 0: P(x, top - 2, M[0] if x < cx else M[2])
+        for x in range(int(cx - half), int(cx + half) + 1): P(x, top + 1, GOLD[2] if (x % 2) else GOLD[1])   # cenefa dorada
+        if windows:
+            for y in range(top + 4, bottom - 5, 8): window(cx - 1, y)
+        cone(cx, top - 2, half + 2, int((half + 2) * 2.2), ramp, flag)
+    def keep(x0, x1, top, bottom):                                       # torre del homenaje: fachada y lateral
+        for x in range(x0, x1 + 1):
+            rel = (x - x0) / max(1, x1 - x0)
+            idx = 1 if rel < 0.7 else 3
+            if rel < 0.08: idx = 0
+            for y in range(top, bottom): P(x, y, M[idx])
+            if (x - x0) % 4 == 0 and rel < 0.7:
+                for y in range(top + 3, bottom, 5): P(x, y, M[2])
+        for x in range(x0 - 1, x1 + 2):
+            P(x, top, M[2]); P(x, top - 1, M[0] if x < (x0 + x1) * 0.6 else M[2])
+            if (x - x0) % 2 == 0: P(x, top - 2, M[1])
+            P(x, top + 2, GOLD[1] if x % 3 else GOLD[2])
+        for row, y in enumerate(range(top + 5, bottom - 6, 7)):
+            for x in range(x0 + 3, int(x0 + (x1 - x0) * 0.68), 6): window(x, y, 5 if row == 0 else 4)
+        # balcon dorado a media altura
+        yb = top + (bottom - top) // 2
+        for x in range(x0 + 2, int(x0 + (x1 - x0) * 0.7)):
+            P(x, yb, GOLD[1]); P(x, yb + 1, GOLD[3])
+            if x % 2 == 0: P(x, yb - 1, GOLD[2])
+    def dome(cx, base_y, half):                                          # cupula con nervios y aguja
+        for k in range(int(half) + 2):
+            hw = math.sqrt(max(0, 1 - ((half + 1 - k) / (half + 1)) ** 2)) * half
+            y = base_y - (int(half) + 1) + k
+            for x in range(int(cx - hw), int(cx + hw) + 1):
+                rel = (x - (cx - hw)) / max(1, 2 * hw)
+                idx = 0 if rel < 0.2 else 1 if rel < 0.45 else 2 if rel < 0.72 else 3
+                P(x, y, ROOF_B[idx])
+            for rib in (-0.55, 0.0, 0.55):                                 # nervios dorados
+                P(cx + rib * hw, y, GOLD[1] if rib <= 0 else GOLD[2])
+        for x in range(int(cx - half) - 1, int(cx + half) + 2): P(x, base_y, GOLD[2]); P(x, base_y + 1, M[2])
+        for k in range(1, 9): P(cx, base_y - half - 1 - k, GOLD[0] if k % 3 else GOLD[1])
+        P(cx - 1, base_y - half - 6, GOLD[2]); P(cx + 1, base_y - half - 6, GOLD[2])
+        P(cx, base_y - half - 11, '#ffffff')
+    def bridge(xa, xb, y):                                                # puente en arco entre torres
+        for x in range(xa, xb + 1):
+            t = (x - xa) / max(1, xb - xa)
+            sag = int(math.sin(t * math.pi) * 2)
+            P(x, y, M[1]); P(x, y + 1, M[2]); P(x, y + 2 + sag, M[3])
+            if x % 2 == 0: P(x, y - 1, M[1])
+            if 0.15 < t < 0.85: P(x, y + 3 + sag, GOLD[2] if x % 3 == 0 else M[4])
+    cx = W_ / 2
+    base = H_ - 8
+    # --- detras: torres altas del fondo y puente entre ellas
+    tower(cx - 18, 3, 14, base - 14, ROOF_B, '#ff9ac8')
+    tower(cx + 18, 3, 12, base - 14, ROOF_B, '#9ad0ff')
+    bridge(int(cx - 14), int(cx - 9), 24); bridge(int(cx + 9), int(cx + 14), 22)
+    # --- torre del homenaje con cupula y torrecillas
+    keep(int(cx - 9), int(cx + 9), 26, base - 6)
+    dome(cx, 24, 7.5)
+    tower(cx - 9, 2, 22, 27, ROOF_G, '#ff9ac8', windows=False)
+    tower(cx + 9, 2, 22, 27, ROOF_G, '#9ad0ff', windows=False)
+    # --- muralla delantera con almenas, puerta y estandartes
+    wall_top = base - 14
+    for x in range(4, W_ - 4):
+        rel = x / W_
+        for y in range(wall_top, base):
+            P(x, y, M[1] if rel < 0.62 else M[2])
+            if (x + (y // 3) * 2) % 6 == 0 and y > wall_top + 2: P(x, y, M[2] if rel < 0.62 else M[3])   # sillares
+        P(x, wall_top, M[0]); P(x, wall_top + 1, GOLD[1] if x % 4 else GOLD[2])
+        if x % 3 != 0: P(x, wall_top - 1, M[1]); P(x, wall_top - 2, M[0] if rel < 0.62 else M[2])
+    gx0 = int(cx - 4)                                                     # puerta: arco grande que brilla
+    for j in range(10):
+        for i in range(9):
+            dx = i - 4
+            if j == 0 and abs(dx) > 1: continue
+            if j == 1 and abs(dx) > 3: continue
+            P(gx0 + i, base - 10 + j, GLOW[0] if abs(dx) < 2 and j < 6 else GLOW[1] if abs(dx) < 3 else GLOW[2])
+    for j in range(11): P(gx0 - 1, base - 11 + j, GOLD[2]); P(gx0 + 9, base - 11 + j, GOLD[3])
+    for i in range(-1, 10): P(gx0 + i, base - 11, GOLD[1])
+    for bx_ in (int(cx - 15), int(cx + 13)):                               # estandartes colgando
+        for j in range(7):
+            for i in range(3): P(bx_ + i, wall_top + 3 + j, '#4a6ac0' if i < 2 else '#2e4690')
+        P(bx_ + 1, wall_top + 5, GOLD[1]); P(bx_, wall_top + 10, '#4a6ac0'); P(bx_ + 2, wall_top + 10, '#2e4690')
+    # --- torres delanteras de las esquinas (las mas grandes)
+    tower(7, 5, wall_top - 10, base, ROOF_G, '#ff9ac8')
+    tower(W_ - 8, 5, wall_top - 12, base, ROOF_G, '#9ad0ff')
+    tower(cx - 21, 3, wall_top - 4, base, ROOF_B)
+    tower(cx + 21, 3, wall_top - 5, base, ROOF_B)
+    # --- terraza de marmol y escalinata delante de la puerta
+    for y in range(base, H_):
+        for x in range(1, W_ - 1):
+            P(x, y, M[0] if y == base else M[2] if x > W_ * 0.62 else M[1])
+            if y == H_ - 1: P(x, y, M[3])
+    for k in range(4):
+        for x in range(int(cx - 6 - k * 2), int(cx + 6 + k * 2)): P(x, base + 1 + k * 2, M[0]); P(x, base + 2 + k * 2, M[3])
+    for x in range(1, W_ - 1, 3): P(x, base, GOLD[1])                     # barandilla dorada
+    return outline_of(spr, '#5a64a0')
+
 def place_on_cloud(spr, min_d=16, tries=500):
     dist_c = ndimage.distance_transform_edt(cloud)
     cys, cxs = np.where(cloud & (dist_c > 3))
@@ -1503,11 +1640,15 @@ def place_on_cloud(spr, min_d=16, tries=500):
         if xa < 0 or ya < 0 or xa + w_ >= W or y >= H: continue
         if not cloud[max(0, y - 3):y + 1, xa:xa + w_].all() or road_thin[ya:y + 1, xa:xa + w_].any(): continue
         if any((x - a_) ** 2 + (y - b_) ** 2 < min_d ** 2 for a_, b_ in sky_spots): continue
+        if sky_occ[max(0, ya - 2):y + 3, max(0, xa - 2):xa + w_ + 2].any(): continue   # nada pegado a lo ya puesto (el castillo entero)
+        sky_occ[ya:y + 1, xa:xa + w_] |= spr[..., 3] > 0
         sky_spots.append((x, y)); return (x, y)
     return None
+sky_occ = np.zeros((H, W), bool)
 sky_spots = [tuple(map(int, n_)) for n_ in nodes[-3:]]                     # no tapar los puntos de las nubes
 sky_items = []
-for spr, md in [(make_gazebo(), 26), (make_fountain(), 18), (make_arch(), 18), (make_stairs(), 20), (make_orb(), 12), (make_orb(), 12),
+PALACE = make_sky_palace()
+for spr, md in [(PALACE, 44), (make_fountain(), 18), (make_arch(), 18), (make_orb(), 12), (make_orb(), 12),
                 (make_column(16), 10), (make_column(16, broken=True), 10), (make_column(14), 10), (make_blossom(5, 'rosa'), 14),
                 (make_blossom(6, 'blanco'), 14), (make_blossom(7, 'oro'), 14), (make_arch(), 18)]:
     r = place_on_cloud(spr, md)
