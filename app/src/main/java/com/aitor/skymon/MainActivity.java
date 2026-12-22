@@ -1638,10 +1638,11 @@ public class MainActivity extends Activity {
                 @Override protected void onDraw(Canvas c) {
                     float w = getWidth(), h = getHeight(), s = h * 0.42f;
                     Paint px = new Paint();                               // sin suavizar: pixel art nitido
-                    if (navOf(currentTab) == idx) {                       // pestana elegida: la casilla naranja
-                        android.graphics.Bitmap tile = Data.item(getContext(), "nav_tile");
-                        float ts = Math.min(w * 0.9f, h * 0.94f);
-                        if (tile != null) Data.draw(c, tile, new RectF(w / 2 - ts / 2, h / 2 - ts / 2, w / 2 + ts / 2, h / 2 + ts / 2), px);
+                    if (navOf(currentTab) == idx) {                       // pestana elegida: caja pixel con el color del tema
+                        Theme.Box sel = new Theme.Box(Theme.mix(CARD, ACCENT, 0.22f), d, false);
+                        sel.setStroke(1, ACCENT);
+                        sel.setBounds((int) (w * 0.08f), (int) (h * 0.05f), (int) (w * 0.92f), (int) (h * 0.95f));
+                        sel.draw(c);
                     }
                     android.graphics.Bitmap ib = Data.item(getContext(), "nav_" + ic);
                     RectF ir = new RectF(w / 2 - s / 2, h * 0.1f, w / 2 + s / 2, h * 0.1f + s);
@@ -1753,7 +1754,7 @@ public class MainActivity extends Activity {
             segGuild.setText(Icons.guildAlert && i != 4 ? "🛡 Guild  ●" : "🛡 Guild");
         }
         for (int k = 0; k < 8; k++) {
-            tabs[k].setTextColor(k == navOf(i) ? 0xFF3A1C0C : TEXT2);   // sobre la casilla naranja, letra oscura
+            tabs[k].setTextColor(k == navOf(i) ? ACCENT : TEXT2);
             tabs[k].invalidate();
         }
     }

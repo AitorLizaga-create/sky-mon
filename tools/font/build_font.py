@@ -29,6 +29,9 @@ for r, chars in enumerate(ROWS):
 g = cell(6, len(ROWS[6])); cols = np.where(g.any(0))[0]
 notdef = g[:, cols.min():cols.max() + 1]
 SPACE = 4
+EM = float(sys.argv[2]) if len(sys.argv) > 2 else 11     # pixels de fuente por em: menos = letra mas grande
+BOLD = (sys.argv[3] if len(sys.argv) > 3 else '1') == '1'
+OUT = sys.argv[4] if len(sys.argv) > 4 else None
 
 # signos que la hoja no trae y la app usa: dibujados a mano con el mismo grosor (fila_superior, filas)
 EXTRA = {
@@ -44,6 +47,19 @@ for ch, (top, rows) in EXTRA.items():
     glyphs[ch] = g
 dot = glyphs['.']; ys = np.where(dot.any(1))[0]
 mid = np.zeros_like(dot); mid[ys - 4] = dot[ys]; glyphs['\u00b7'] = mid                         # punto medio
+
+# ---------- negrita pixel: cada pixel se ensancha uno a la derecha, salvo si cerraria un hueco de 1 pixel
+def embolden(g):
+    g = np.pad(g, ((0, 0), (0, 1)))
+    out = g.copy()
+    for y in range(g.shape[0]):
+        for x in range(g.shape[1] - 1):
+            if g[y, x] and not g[y, x + 1] and (x + 2 >= g.shape[1] or not g[y, x + 2]):
+                out[y, x + 1] = True
+    return out
+if BOLD:
+    for ch in list(glyphs): glyphs[ch] = embolden(glyphs[ch])
+    notdef = embolden(notdef); SPACE += 1
 
 # ---------- TTF
 def rects(g):
@@ -69,7 +85,7 @@ def ttglyph(g):
     return pen.glyph()
 
 order = ['.notdef', 'space'] + ['uni%04X' % ord(ch) for ch in glyphs]
-fb = FontBuilder(13 * U, isTTF=True)
+fb = FontBuilder(int(EM * U), isTTF=True)
 fb.setupGlyphOrder(order)
 cmap = {32: 'space', 0xA0: 'space'}; cmap.update({ord(ch): 'uni%04X' % ord(ch) for ch in glyphs})
 fb.setupCharacterMap(cmap)
@@ -84,7 +100,8 @@ fb.setupNameTable({'familyName': 'SkyMon Pixel', 'styleName': 'Regular'})
 fb.setupOS2(sTypoAscender=13 * U, sTypoDescender=-3 * U, sTypoLineGap=0, usWinAscent=13 * U, usWinDescent=3 * U,
             sxHeight=6 * U, sCapHeight=9 * U, fsType=0)
 fb.setupPost()
-for p in ('app/src/main/res/font/skymon_pixel.ttf', 'web/skymon_pixel.ttf'): fb.save(p)
+for p in ([OUT] if OUT else ('app/src/main/res/font/skymon_pixel.ttf', 'web/skymon_pixel.ttf')): fb.save(p)
+if OUT: sys.exit(0)
 
 # ---------- PixelFont.java (bocadillos): filas 1..15 de la celda
 def rowstr(g): return '{' + ','.join('"' + ''.join('#' if v else '.' for v in row) + '"' for row in g[1:16]) + '}'
