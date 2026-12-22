@@ -27,6 +27,7 @@ final class WorldMapView extends View {
     private final MainActivity a;
     private final Bitmap world;
     private final float[][] nodes;
+    private final java.util.Map<String, int[][]> fx = new java.util.HashMap<>();   // emisores de particulas por tipo
     private final int mw, mh;
     private final Paint px = new Paint(), p = new Paint(), t = new Paint(Paint.ANTI_ALIAS_FLAG);
     final List<Friend> friends = new ArrayList<>();
@@ -48,6 +49,14 @@ final class WorldMapView extends View {
             JSONArray arr = o.getJSONArray("nodes");
             n = new float[arr.length()][];
             for (int i = 0; i < arr.length(); i++) n[i] = new float[]{(float) arr.getJSONArray(i).getDouble(0), (float) arr.getJSONArray(i).getDouble(1)};
+            JSONObject f = o.optJSONObject("fx");
+            if (f != null) for (java.util.Iterator<String> it = f.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONArray pts = f.getJSONArray(k);
+                int[][] v = new int[pts.length()][];
+                for (int i = 0; i < pts.length(); i++) v[i] = new int[]{pts.getJSONArray(i).getInt(0), pts.getJSONArray(i).getInt(1)};
+                fx.put(k, v);
+            }
         } catch (Exception ignored) { }
         nodes = n; mw = w; mh = h;
         t.setTypeface(Theme.font());
@@ -79,6 +88,7 @@ final class WorldMapView extends View {
         long now = SystemClock.uptimeMillis();
         float s = sc();
         Data.draw(c, world, new RectF(0, 0, mw * s, mh * s), px);
+        drawParticles(c, s, now);
         Game g = a.game;
         int unlocked = g.areaUnlocked, cur = g.areaCur;
         for (int i = 0; i < nodes.length; i++) {
@@ -122,6 +132,66 @@ final class WorldMapView extends View {
         }
         if (bubble != null && now < bubUntil) drawBubble(c, s);
         postInvalidateOnAnimation();
+    }
+
+    /** Un pixel del mapa (alineado a su rejilla: nada de posiciones a medias). */
+    private void pix(Canvas c, float s, int x, int y, int size, int col) {
+        p.setColor(col);
+        c.drawRect(x * s, y * s, (x + size) * s, (y + size) * s, p);
+    }
+
+    private static float cyc(long now, int i, int period) { return ((now + i * 7919L) % period) / (float) period; }
+
+    /** Particulas animadas: nieve, brasas, humo, brillos del rio, luciernagas, arena, estrellas y espuma. */
+    private void drawParticles(Canvas c, float s, long now) {
+        int[][] e;
+        if ((e = fx.get("snow")) != null) for (int i = 0; i < e.length; i++) {           // nieve que cae meciendose
+            float t = cyc(now, i, 5200);
+            int x = e[i][0] + Math.round((float) Math.sin(t * 9.4f + i) * 1.5f), y = e[i][1] - 14 + Math.round(t * 18);
+            pix(c, s, x, y, 1, t > 0.85f ? 0xFFC6D9EA : 0xFFFFFFFF);
+        }
+        if ((e = fx.get("ember")) != null) for (int i = 0; i < e.length; i++) {          // brasas que suben y se apagan
+            float t = cyc(now, i, 1900);
+            int x = e[i][0] + Math.round((float) Math.sin(t * 7 + i) * 1.2f), y = e[i][1] - Math.round(t * 13);
+            pix(c, s, x, y, 1, t < 0.35f ? 0xFFFFE066 : t < 0.7f ? 0xFFFF8A00 : 0xFFC23A00);
+        }
+        if ((e = fx.get("smoke")) != null) for (int[] v : e) for (int k = 0; k < 7; k++) {   // humo del volcan
+            float t = cyc(now, k * 3 + v[0], 3400);
+            int size = t < 0.3f ? 1 : t < 0.65f ? 2 : 3;
+            int x = v[0] + Math.round(t * 7 + (float) Math.sin(t * 6 + k) * 1.5f) - size / 2, y = v[1] - Math.round(t * 24);
+            pix(c, s, x, y, size, t < 0.3f ? 0xFF9A9AA8 : t < 0.65f ? 0xFF6E6E7C : 0xFF4A4A58);
+        }
+        if ((e = fx.get("glint")) != null) for (int i = 0; i < e.length; i++) {          // destellos en el agua
+            float t = cyc(now, i, 2600);
+            if (t < 0.08f) { pix(c, s, e[i][0], e[i][1], 1, 0xFFFFFFFF); }
+            else if (t < 0.14f) { pix(c, s, e[i][0] - 1, e[i][1], 1, 0xFFDFF3FF); pix(c, s, e[i][0] + 1, e[i][1], 1, 0xFFDFF3FF); }
+        }
+        if ((e = fx.get("firefly")) != null) for (int i = 0; i < e.length; i++) {        // luciernagas que revolotean
+            if (Math.sin(now / 420.0 + i * 1.7) < 0.2) continue;
+            int x = e[i][0] + (int) Math.round(Math.sin(now / 900.0 + i) * 3), y = e[i][1] - 4 + (int) Math.round(Math.cos(now / 1300.0 + i * 2) * 2);
+            pix(c, s, x, y, 1, 0xFFEAFF7A);
+        }
+        if ((e = fx.get("sand")) != null) for (int i = 0; i < e.length; i++) {           // granos de arena con el viento
+            float t = cyc(now, i, 2600);
+            if (t > 0.8f) continue;
+            int x = e[i][0] + Math.round(t * 18), y = e[i][1] + Math.round((float) Math.sin(t * 9) * 1.2f);
+            pix(c, s, x, y, 1, 0xFFFBECC0);
+            if (t > 0.1f) pix(c, s, x - 1, y, 1, 0xFFE2BB74);
+        }
+        if ((e = fx.get("star")) != null) for (int i = 0; i < e.length; i++) {           // estrellitas que titilan en las nubes
+            float t = cyc(now, i, 1800);
+            if (t > 0.5f) continue;
+            int x = e[i][0], y = e[i][1];
+            pix(c, s, x, y, 1, 0xFFFFE066);
+            if (t > 0.12f && t < 0.38f) {
+                pix(c, s, x - 1, y, 1, 0xFFFFF1A8); pix(c, s, x + 1, y, 1, 0xFFFFF1A8);
+                pix(c, s, x, y - 1, 1, 0xFFFFF1A8); pix(c, s, x, y + 1, 1, 0xFFFFF1A8);
+            }
+        }
+        if ((e = fx.get("wave")) != null) for (int i = 0; i < e.length; i++) {           // espuma que brilla en la orilla
+            float t = cyc(now, i, 3200);
+            if (t < 0.1f) pix(c, s, e[i][0], e[i][1], 1, 0xFFCFE6FF);
+        }
     }
 
     private void drawBubble(Canvas c, float s) {

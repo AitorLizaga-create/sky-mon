@@ -2,7 +2,12 @@
 
 Biomas: hielo al norte (Cinco Villas), bosque a la izquierda, llanura en el centro con el Ebro y la ciudad,
 desierto abajo, lava a la derecha, y un mundo de nubes fuera del mapa arriba a la derecha.
-Saca assets/map/world.png (resolucion nativa, se amplia sin suavizar) y assets/map/nodes.json (un punto por zona).
+Todo son colores de paleta (sin mezclas difuminadas): los cambios entre biomas van con tramado de pixeles.
+Los objetos (arboles, pinos, montanas, cactus, rocas, volcanes) se dibujan grandes y sombreados pixel a pixel
+con luz de arriba a la izquierda y contorno oscuro.
+
+Saca assets/map/world.png (resolucion nativa, se amplia sin suavizar) y assets/map/nodes.json
+(un punto por zona + emisores de particulas animadas que pinta la app).
 
 Uso: python3 tools/worldmap/build.py mapa_zaragoza.png
 """
@@ -12,9 +17,11 @@ from PIL import Image
 from scipy import ndimage
 
 SRC = sys.argv[1]
-W, H = 320, 300
-OX, OY, SW = 10, 11, 300                      # donde cae la provincia en el lienzo y su ancho
-rng = np.random.default_rng(7)
+W, H = 384, 360
+OX, OY, SW = 12, 13, 360                    # donde cae la provincia en el lienzo y su ancho
+rng = np.random.default_rng(11)
+
+def hexc(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 # ------------------------------------------------------------------ silueta
 src = np.array(Image.open(SRC).convert('RGB')).astype(int)
@@ -27,8 +34,7 @@ small = np.array(Image.fromarray((m * 255).astype(np.uint8)).resize((SW, SH), Im
 land = np.zeros((H, W), bool); land[OY:OY + SH, OX:OX + SW] = small[:H - OY, :W - OX]
 land = ndimage.binary_opening(land, iterations=1)
 
-def to_px(u, v):                            # coordenadas de la imagen original (0..1) -> lienzo
-    return OX + u * SW, OY + v * SH
+def to_px(u, v): return OX + u * SW, OY + v * SH
 
 # ------------------------------------------------------------------ ruido
 def noise(scale, octaves=3, seed=0):
@@ -42,135 +48,384 @@ def noise(scale, octaves=3, seed=0):
     out /= tot
     return (out - out.min()) / (out.max() - out.min())
 
-n1, n2, n3, n4 = noise(5, 3, 1), noise(5, 3, 2), noise(12, 3, 3), noise(24, 2, 4)
+n1, n2, n3, n4 = noise(5, 3, 1), noise(5, 3, 2), noise(12, 3, 3), noise(28, 2, 4)
 yy, xx = np.mgrid[0:H, 0:W]
 U = (xx - OX) / SW + (n1 - 0.5) * 0.07
 V = (yy - OY) / SH + (n2 - 0.5) * 0.07
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 + 1 / 32
+bay = BAYER[yy % 4, xx % 4]
 
+# ------------------------------------------------------------------ biomas (pesos suaves -> eleccion tramada por pixel)
 ICE, FOREST, PLAIN, DESERT, LAVA = range(5)
-# pesos suaves de cada bioma: la franja de cambio mide ~0.09 del mapa (unos 25 pixeles), nada de cortes de golpe
 def sstep(x, e, wdt):
     t = np.clip((x - e) / wdt + 0.5, 0, 1)
     return t * t * (3 - 2 * t)
-BW = 0.09
+BW = 0.10
 w_ice = 1 - sstep(V, 0.41, BW)
 w_lava = sstep(U, 0.60, BW) * (1 - w_ice)
 w_des = sstep(V, 0.73, BW) * (1 - w_lava) * (1 - w_ice)
 rest = (1 - w_ice) * (1 - w_lava) * (1 - sstep(V, 0.73, BW))
 w_for = (1 - sstep(U, 0.37, BW)) * rest
 w_pla = rest - w_for
-WEIGHTS = np.stack([w_ice, w_for, w_pla, w_des, w_lava])          # en el orden de los biomas
+WEIGHTS = np.stack([w_ice, w_for, w_pla, w_des, w_lava])
 WEIGHTS /= WEIGHTS.sum(0, keepdims=True)
-biome = WEIGHTS.argmax(0)
+biome = WEIGHTS.argmax(0)                    # bioma "de verdad" (para el decorado)
+# bioma pintado: cada pixel elige bioma por pesos con el umbral Bayer -> tramado limpio en las franjas de cambio
+cum = np.cumsum(WEIGHTS, 0)
+paint = (cum < bay[None]).sum(0).clip(0, 4)
 
-def hexc(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 PAL = {
-    ICE:    [hexc(c) for c in ('#9fbad3', '#bcd3e6', '#d6e6f2', '#eaf3fa', '#ffffff')],
-    FOREST: [hexc(c) for c in ('#24552a', '#2e6b30', '#3c8538', '#4d9c44', '#62b153')],
-    PLAIN:  [hexc(c) for c in ('#4f8f3c', '#62a347', '#78b753', '#8fc862', '#a8d673')],
-    DESERT: [hexc(c) for c in ('#c99a55', '#d9ae66', '#e6c27a', '#f0d38f', '#f8e4ad')],
-    LAVA:   [hexc(c) for c in ('#1d1213', '#2b1a19', '#3a221f', '#4a2b25', '#5c352b')],
+    ICE:    ['#8fa9c4', '#aac2d8', '#c6d9ea', '#e2edf6', '#ffffff'],
+    FOREST: ['#234f29', '#2d6630', '#397d37', '#4a9442', '#5fa94f'],
+    PLAIN:  ['#4b8a3a', '#5d9e45', '#73b350', '#89c45d', '#a3d26c'],
+    DESERT: ['#c2914f', '#d3a660', '#e2bb74', '#eecd88', '#f7e0a6'],
+    LAVA:   ['#1b1112', '#291818', '#37201d', '#462922', '#573229'],
 }
-img = np.zeros((H, W, 3), np.uint8)
+# paletas de paso (franjas entre biomas): hierba seca, nieve sobre hierba, ceniza, arena roja
+TRANS = {
+    'dry':   ['#6f7a34', '#86903e', '#9ea44a', '#b5b558', '#c9c46a'],
+    'slush': ['#6f8f78', '#88a690', '#a3bdaa', '#c1d4c6', '#dde9df'],
+    'ash':   ['#2c2422', '#3b302c', '#4b3d37', '#5c4c44', '#6e5c52'],
+    'red':   ['#8e4a2e', '#a65a36', '#bc6c40', '#cf814e', '#df9a63'],
+}
+def band(a, b): return np.clip(4 * WEIGHTS[a] * WEIGHTS[b], 0, 1)
 
-# ------------------------------------------------------------------ mar digital alrededor
-sea = np.array(hexc('#0b1a33'))
-img[:] = sea
+img = np.zeros((H, W, 3), np.uint8)
+# ---- mar digital
+img[:] = hexc('#0b1a33')
 wave = noise(16, 2, 9)
-img[(wave > 0.62)] = hexc('#0f2242')
-img[(wave > 0.74)] = hexc('#132a50')
-img[(yy % 16 == 0) | (xx % 16 == 0)] = hexc('#0e2140')          # cuadricula del mundo digital
-for _ in range(220):                                             # destellos de datos
+img[wave > 0.62] = hexc('#0f2242'); img[wave > 0.74] = hexc('#132a50')
+img[(yy % 16 == 0) | (xx % 16 == 0)] = hexc('#0e2140')
+for _ in range(260):
     x, y = rng.integers(0, W), rng.integers(0, H)
     img[y, x] = hexc('#2b5a9a') if rng.random() < 0.7 else hexc('#5fa0ff')
 
-# ------------------------------------------------------------------ suelo con tonos por bioma
-shade = np.clip((n3 * 0.65 + n4 * 0.35) * 5, 0, 4.999).astype(int)
-# dither en los saltos de tono para que no se vean escalones duros
-dith = ((xx + yy) % 2 == 0) & (((n3 * 0.65 + n4 * 0.35) * 5) % 1 > 0.8)
-shade = np.clip(shade + dith, 0, 4)
-# color del suelo = mezcla de los biomas por su peso, con un tramado Bayer que deja la transicion en pixel art
-BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
-bay = BAYER[yy % 4, xx % 4]
-wd = np.clip(WEIGHTS + (bay - 0.5) * 0.45 * (WEIGHTS * (1 - WEIGHTS) * 4), 0, 1)
-wd /= wd.sum(0, keepdims=True) + 1e-9
-ground = np.zeros((H, W, 3))
+# ---- suelo: tono por ruido (tramado entre tonos) y paleta del bioma pintado
+tone = (n3 * 0.65 + n4 * 0.35) * 4.0
+shade = np.clip(np.floor(tone + (bay - 0.5) * 0.9 + 0.5), 0, 4).astype(int)
 for b, pal in PAL.items():
-    ground += wd[b][..., None] * np.array(pal)[shade]
-# en las franjas de cambio, colores de transicion propios: hierba seca, nieve sucia, ceniza, arena roja
-def band(a, b): return np.clip(4 * WEIGHTS[a] * WEIGHTS[b], 0, 1)[..., None]
-dry = np.array(hexc('#a7a14d')); slush = np.array(hexc('#a9bfa9')); ash = np.array(hexc('#5d4a40')); redsand = np.array(hexc('#c7744a'))
-ground = ground * (1 - 0.35 * band(FOREST, DESERT)) + dry * 0.35 * band(FOREST, DESERT)
-ground = ground * (1 - 0.30 * band(PLAIN, DESERT)) + dry * 0.30 * band(PLAIN, DESERT)
-ground = ground * (1 - 0.30 * band(ICE, FOREST)) + slush * 0.30 * band(ICE, FOREST)
-ground = ground * (1 - 0.30 * band(ICE, PLAIN)) + slush * 0.30 * band(ICE, PLAIN)
-ground = ground * (1 - 0.40 * band(PLAIN, LAVA)) + ash * 0.40 * band(PLAIN, LAVA)
-ground = ground * (1 - 0.40 * band(DESERT, LAVA)) + redsand * 0.40 * band(DESERT, LAVA)
-# cuantiza a 4 bits por canal: tonos de pixel art, no degradado de foto
-ground = (np.round(ground / 12) * 12).clip(0, 255)
-img[land] = ground[land].astype(np.uint8)
-# matojos de hierba (2 pixeles claros) por todo lo verde
-tuft = land & ((WEIGHTS[FOREST] + WEIGHTS[PLAIN]) > 0.5) & (noise(40, 1, 41) > 0.72) & ((xx * 7 + yy * 13) % 11 == 0)
+    cols = np.array([hexc(c) for c in pal])
+    sel = land & (paint == b)
+    img[sel] = cols[shade[sel]]
+for key, a, b in [('dry', FOREST, DESERT), ('dry', PLAIN, DESERT), ('slush', ICE, FOREST), ('slush', ICE, PLAIN),
+                  ('ash', PLAIN, LAVA), ('ash', FOREST, LAVA), ('red', DESERT, LAVA)]:
+    cols = np.array([hexc(c) for c in TRANS[key]])
+    sel = land & (band(a, b) * 0.85 > bay) & ((paint == a) | (paint == b))
+    img[sel] = cols[shade[sel]]
+# hebras de hierba (2 pixeles claros) y vetas de nieve / arena: siempre colores de la paleta
+tuft = land & np.isin(paint, [FOREST, PLAIN]) & (noise(50, 1, 41) > 0.68) & ((xx * 7 + yy * 13) % 9 == 0)
 for y, x in zip(*np.where(tuft)):
-    c = np.clip(img[y, x].astype(int) + 34, 0, 255).astype(np.uint8)
-    img[y, x] = c
-    if y > 0 and land[y - 1, x]: img[y - 1, x] = c
-# ventisqueros: vetas blancas en el hielo; dunas: vetas claras en el desierto
-streak = land & (np.sin((xx * 0.55 + yy * 0.9) + n1 * 9) > 0.93)
-img[streak & (WEIGHTS[ICE] > 0.6)] = hexc('#ffffff')
-img[streak & (WEIGHTS[DESERT] > 0.6)] = hexc('#fbe9bd')
+    pal = PAL[int(paint[y, x])]
+    img[y, x] = hexc(pal[4])
+    if y > 0 and land[y - 1, x]: img[y - 1, x] = hexc(pal[3])
+streak = land & (np.sin((xx * 0.42 + yy * 0.8) + n1 * 11) > 0.94)
+img[streak & (paint == ICE)] = hexc('#ffffff')
+img[streak & (paint == DESERT)] = hexc(PAL[DESERT][4])
+img[streak & (paint == DESERT) & np.roll(streak, 1, 0)] = hexc(PAL[DESERT][1])
 
 def put(x, y, c):
     x, y = int(round(x)), int(round(y))
     if 0 <= x < W and 0 <= y < H: img[y, x] = c if isinstance(c, tuple) else hexc(c)
 
-def onland(x, y, b=None, pad=0):
+def onland(x, y, pad=0):
     x, y = int(round(x)), int(round(y))
     if not (pad <= x < W - pad and pad <= y < H - pad): return False
-    if not land[y - pad:y + pad + 1, x - pad:x + pad + 1].all(): return False
-    return b is None or biome[y, x] == b
+    return bool(land[y - pad:y + pad + 1, x - pad:x + pad + 1].all())
 
 def sprite(x, y, rows, cols):
-    """rows: lista de cadenas; cada letra es un color de cols, '.' transparente. (x,y) = pie del sprite"""
+    """rows: cadenas; cada letra es un color de cols, '.' transparente. (x,y) = pie del sprite"""
     h = len(rows); w = len(rows[0])
     for j, r in enumerate(rows):
         for i, ch in enumerate(r):
             if ch != '.': put(x - w // 2 + i, y - h + 1 + j, cols[ch])
 
-# ------------------------------------------------------------------ rio Ebro (y el Jalon), cambia a lava en el este
+def blit(x, y, spr):
+    """spr: array HxWx4 (alfa 0/255). (x,y) = centro abajo"""
+    h, w = spr.shape[:2]
+    x0, y0 = int(x) - w // 2, int(y) - h + 1
+    for j in range(h):
+        for i in range(w):
+            if spr[j, i, 3]:
+                X, Y = x0 + i, y0 + j
+                if 0 <= X < W and 0 <= Y < H: img[Y, X] = spr[j, i, :3]
+
+def shadow(x, y, rx, ry):
+    """sombra tramada en el suelo (oscurece lo que haya debajo)"""
+    for j in range(-ry, ry + 1):
+        for i in range(-rx, rx + 1):
+            if (i / rx) ** 2 + (j / ry) ** 2 <= 1 and (i + j) % 2 == 0:
+                X, Y = int(x + i), int(y + j)
+                if 0 <= X < W and 0 <= Y < H and land[Y, X]:
+                    img[Y, X] = (img[Y, X].astype(int) * 0.72).astype(np.uint8)
+
+def outline_of(spr, col):
+    edge = ndimage.binary_dilation(spr[..., 3] > 0) & (spr[..., 3] == 0)
+    spr[edge, :3] = hexc(col); spr[edge, 3] = 255
+    return spr
+
+# ------------------------------------------------------------------ sprites grandes sombreados (luz arriba-izquierda)
+LIGHT = np.array([-0.55, -0.65, 0.53]); LIGHT /= np.linalg.norm(LIGHT)
+
+def shade_spheres(w, h, balls, ramp, outline, tex=0.0, seed=0):
+    """union de esferas (cx,cy,r) -> sprite con los tonos de ramp tramados y contorno"""
+    r_ = np.random.default_rng(seed)
+    spr = np.zeros((h, w, 4), np.uint8)
+    lev = np.full((h, w), -1.0)
+    for j in range(h):
+        for i in range(w):
+            best = None
+            for cx, cy, r in balls:
+                dx, dy = (i + 0.5 - cx) / r, (j + 0.5 - cy) / r
+                d2 = dx * dx + dy * dy
+                if d2 <= 1:
+                    z = math.sqrt(1 - d2)
+                    if best is None or z * r + cy * 0.3 > best[0]:
+                        best = (z * r + cy * 0.3, dx, dy, z)
+            if best:
+                _, dx, dy, z = best
+                l = max(0, dx * LIGHT[0] + dy * LIGHT[1] + z * LIGHT[2])
+                lev[j, i] = l + (r_.random() - 0.5) * tex
+    mask = lev >= 0
+    by = BAYER[np.arange(h)[:, None] % 4, np.arange(w)[None] % 4]
+    q = np.round(np.clip(lev * (len(ramp) - 1) + (by - 0.5) * 0.8, 0, len(ramp) - 1)).astype(int)
+    for j, i in zip(*np.where(mask)):
+        spr[j, i, :3] = hexc(ramp[q[j, i]]); spr[j, i, 3] = 255
+    return outline_of(spr, outline)
+
+def make_tree(seed, kind='green'):
+    r_ = np.random.default_rng(seed)
+    ramps = {'green': ['#1f4a24', '#2f6a2e', '#438c3b', '#5eab4d', '#8fd16b'],
+             'autumn': ['#6a2e14', '#9a4520', '#c8642c', '#e88a3a', '#ffc06a'],
+             'dry': ['#4f4a1e', '#6e6a2a', '#8f8a36', '#b0a845', '#d6c96a'],
+             'snow': ['#2a5a40', '#3f7a52', '#a9c6d6', '#dfeef7', '#ffffff'],
+             'burnt': ['#140c0c', '#241615', '#3a2420', '#57382d', '#7a5040']}
+    w, h = 19, 23
+    balls = [(9.5, 8.5, 6.2)]
+    for _ in range(5):
+        balls.append((9.5 + r_.uniform(-4.5, 4.5), 9.0 + r_.uniform(-4, 2.5), r_.uniform(3.4, 4.8)))
+    canopy = shade_spheres(w, h, balls, ramps[kind], '#10240f' if kind != 'burnt' else '#080505', tex=0.3, seed=seed)
+    spr = np.zeros((h, w, 4), np.uint8)
+    for j in range(13, 22):                                               # tronco con corteza
+        for i, c in ((8, '#3a2414'), (9, '#7a5030'), (10, '#5a3a20'), (11, '#2a1a0e')):
+            spr[j, i, :3] = hexc(c); spr[j, i, 3] = 255
+    for i, c in ((7, '#2a1a0e'), (12, '#2a1a0e')):                        # raices
+        spr[21, i, :3] = hexc(c); spr[21, i, 3] = 255
+    spr = outline_of(spr, '#140c06')
+    a = canopy[..., 3] > 0
+    spr[a] = canopy[a]
+    if kind == 'green' and r_.random() < 0.35:                            # fruta en algunos
+        for _ in range(5):
+            j, i = r_.integers(3, 14), r_.integers(3, 16)
+            if canopy[j, i, 3] and tuple(canopy[j, i, :3]) != hexc('#10240f'):
+                spr[j, i, :3] = hexc('#e2483f' if r_.random() < 0.6 else '#ffd23f')
+    return spr
+
+def make_pine(seed, snowy=True):
+    r_ = np.random.default_rng(seed)
+    w, h = 15, 25
+    spr = np.zeros((h, w, 4), np.uint8)
+    body = np.zeros((h, w), bool)
+    tiers = [(1, 7, 2.4), (5, 12, 3.8), (9, 17, 5.2), (13, 22, 6.6)]
+    tier_top = np.full((h, w), False)
+    for top, bot, half in tiers:
+        for j in range(top, bot):
+            t = (j - top) / max(1, bot - top - 1)
+            hw = 0.6 + t * half
+            for i in range(w):
+                if abs(i + 0.5 - w / 2) <= hw:
+                    if not body[j, i] and (j == top or not body[j - 1, i]): tier_top[j, i] = True
+                    body[j, i] = True
+    ramp = ['#0f3330', '#1a4a44', '#27645a', '#378270']
+    for j, i in zip(*np.where(body)):
+        side = (i + 0.5 - w / 2) / (w / 2)
+        l = 0.62 - side * 0.6 + (BAYER[j % 4, i % 4] - 0.5) * 0.45
+        spr[j, i, :3] = hexc(ramp[int(np.clip(round(l * 3), 0, 3))]); spr[j, i, 3] = 255
+    if snowy:                                                             # nieve en el borde de cada piso
+        for j, i in zip(*np.where(body)):
+            near_top = tier_top[j, i] or (j > 0 and tier_top[j - 1, i] and r_.random() < 0.6)
+            if near_top: spr[j, i, :3] = hexc('#ffffff' if i < w / 2 + 1 else '#cfe2ef')
+    for j in range(22, 25):
+        for i, c in ((6, '#3a2414'), (7, '#5a3a22'), (8, '#3a2414')):
+            spr[j, i, :3] = hexc(c); spr[j, i, 3] = 255
+    return outline_of(spr, '#081c1a')
+
+def make_mountain(seed, w=35, h=25):
+    spr = np.zeros((h, w, 4), np.uint8)
+    r_ = np.random.default_rng(seed)
+    peak = w / 2 + r_.uniform(-4, 4)
+    ridge = [h * (0.04 + (abs(i + 0.5 - peak) / (w / 2)) * 0.96) + math.sin(i * 1.3 + seed) * 1.3 for i in range(w)]
+    rock = ['#34404f', '#4a5a70', '#66788f', '#8a9db2']
+    for i in range(w):
+        for j in range(h):
+            if j >= ridge[i]:
+                left = i + 0.5 < peak + (j - ridge[i]) * 0.18
+                d = BAYER[j % 4, i % 4]
+                snowline = h * 0.42 + math.sin(i * 0.9 + seed) * 2.2
+                if j < snowline + (d - 0.5) * 3:
+                    col = '#ffffff' if left else '#bcd2e4'
+                else:
+                    k = (3 if left else 1) - int((j / h) * 1.6 + d * 0.8)
+                    col = rock[int(np.clip(k, 0, 3))]
+                spr[j, i, :3] = hexc(col); spr[j, i, 3] = 255
+    # grietas de la ladera en sombra
+    for k in range(3):
+        x = peak + 2 + k * 3
+        for j in range(int(h * 0.5), h - 2):
+            x += 0.35
+            i = int(x)
+            if 0 <= i < w and spr[j, i, 3]: spr[j, i, :3] = hexc('#2a3442')
+    return outline_of(spr, '#141b26')
+
+def make_cactus(seed):
+    r_ = np.random.default_rng(seed)
+    w, h = 13, 19
+    spr = np.zeros((h, w, 4), np.uint8)
+    body = np.zeros((h, w), bool)
+    body[2:18, 5:8] = True; body[1, 6] = True
+    la, ra = int(r_.integers(7, 11)), int(r_.integers(5, 10))
+    body[la:la + 2, 2:5] = True; body[la - 4:la + 1, 2:4] = True; body[la - 5, 3] = True
+    if r_.random() < 0.8:
+        body[ra:ra + 2, 8:11] = True; body[ra - 3:ra + 1, 9:11] = True; body[ra - 4, 10] = True
+    ramp = ['#1f5a2a', '#2f7a36', '#45983f', '#6cbc55']
+    for j, i in zip(*np.where(body)):
+        lit = not body[j, max(0, i - 1)]                                 # borde izquierdo: luz
+        dark = not body[j, min(w - 1, i + 1)]                             # borde derecho: sombra
+        l = 3 if lit else 0 if dark else 2
+        spr[j, i, :3] = hexc(ramp[l]); spr[j, i, 3] = 255
+        if l == 2 and (j + i) % 3 == 0: spr[j, i, :3] = hexc('#8fd16b')   # pinchos
+    if r_.random() < 0.5: spr[1, 6, :3] = hexc('#ff8ab3')                 # flor
+    return outline_of(spr, '#123018')
+
+def make_rock(seed, ramp, w=13, h=9):
+    r_ = np.random.default_rng(seed)
+    balls = [(w / 2, h - 3.2, 4.0)] + [(w / 2 + r_.uniform(-3, 3), h - 3.4 + r_.uniform(-1, 0.5), r_.uniform(2.4, 3.4)) for _ in range(2)]
+    return shade_spheres(w, h, balls, ramp, '#1a120c', tex=0.25, seed=seed)
+
+def make_bush(seed, ramp):
+    r_ = np.random.default_rng(seed)
+    balls = [(6.5 + r_.uniform(-2, 2), 5.0 + r_.uniform(-1, 1), r_.uniform(2.8, 3.6)) for _ in range(3)]
+    spr = shade_spheres(13, 9, balls, ramp, '#10240f', tex=0.3, seed=seed)
+    for _ in range(3):                                                    # florecillas
+        j, i = r_.integers(1, 6), r_.integers(2, 11)
+        if spr[j, i, 3] and tuple(spr[j, i, :3]) != hexc('#10240f'): spr[j, i, :3] = hexc('#ffe066' if r_.random() < 0.5 else '#ff8ab3')
+    return spr
+
+def make_palm(seed):
+    w, h = 19, 22
+    spr = np.zeros((h, w, 4), np.uint8)
+    for j in range(8, 22):
+        x = 9 + math.sin(j * 0.25 + seed) * 1.6
+        for k, c in ((0, '#a07a44'), (1, '#6b4e2a')):
+            i = int(x) + k
+            spr[j, i, :3] = hexc(c if j % 3 else '#5a3e20'); spr[j, i, 3] = 255
+    for ang in np.linspace(-2.7, -0.45, 6):
+        for t in range(1, 10):
+            x = 9.5 + math.cos(ang) * t; y = 8 + math.sin(ang) * t * 0.7 + (t * t) * 0.06
+            for c, dy in (('#5fb84f', 0), ('#2f7a36', 1)):
+                i, j = int(x), int(y + dy)
+                if 0 <= i < w and 0 <= j < h: spr[j, i, :3] = hexc(c); spr[j, i, 3] = 255
+    for ang in np.linspace(-0.25, 0.45, 2):
+        for t in range(1, 9):
+            x = 9.5 + math.cos(ang) * t; y = 8 + math.sin(ang) * t + t * t * 0.07
+            i, j = int(x), int(y)
+            if 0 <= i < w and 0 <= j < h: spr[j, i, :3] = hexc('#3f8a3a'); spr[j, i, 3] = 255
+    for i, j in ((9, 8), (10, 9), (8, 9)): spr[j, i, :3] = hexc('#7a5a32'); spr[j, i, 3] = 255
+    return outline_of(spr, '#14240f')
+
+def make_crystal(seed, ramp, outline):
+    r_ = np.random.default_rng(seed)
+    w, h = 13, 15
+    spr = np.zeros((h, w, 4), np.uint8)
+    for k in sorted(range(3), key=lambda _: r_.random()):
+        cx = 6 + int(r_.integers(-3, 4)); top = int(r_.integers(0, 6)); wd = 1 + int(r_.integers(0, 2))
+        lean = r_.uniform(-0.25, 0.25)                                   # algo inclinados
+        for j in range(top, h - 1):
+            half = min(wd + 0.3, (j - top) * 0.38)                       # punta afilada
+            c0 = cx + (h - 1 - j) * lean
+            for i in range(int(round(c0 - half)), int(round(c0 + half)) + 1):
+                if 0 <= i < w:
+                    if j - top < 2: l = 3                                # punta brillante
+                    elif abs(i - c0) < 0.5: l = 3 if (j % 5) else 2      # arista de luz con vetas
+                    else: l = 2 if i < c0 else 0                         # cara iluminada / cara en sombra
+                    spr[j, i, :3] = hexc(ramp[l]); spr[j, i, 3] = 255
+    return outline_of(spr, outline)
+
+def make_volcano(w=47, h=32):
+    spr = np.zeros((h, w, 4), np.uint8)
+    for i in range(w):
+        dist = abs(i + 0.5 - w / 2) / (w / 2)
+        top = int(4 + dist ** 0.8 * (h - 5))
+        for j in range(top, h):
+            left = i < w / 2
+            d = BAYER[j % 4, i % 4]
+            k = (3 if left else 1) - int((j / h) * 1.4 + d * 0.7)
+            spr[j, i, :3] = hexc(['#1b1112', '#2d1b18', '#462922', '#62382b'][int(np.clip(k, 0, 3))]); spr[j, i, 3] = 255
+    for i in range(w // 2 - 6, w // 2 + 7):                              # crater
+        for j in range(3, 7):
+            if abs(i - w / 2) < 6 - (j - 3):
+                spr[j, i, :3] = hexc('#ffd23f' if j == 3 else '#ff8a00' if j < 5 else '#c23a00'); spr[j, i, 3] = 255
+    rr = np.random.default_rng(3)
+    for k in (-1, 1, 0):                                                 # coladas de lava por las laderas
+        x = w / 2 + k * 2
+        for j in range(6, h - 1):
+            x += k * 0.4 + rr.uniform(-0.5, 0.5)
+            for dx in (0, 1):
+                i = int(x) + dx
+                if 0 <= i < w and spr[j, i, 3]:
+                    spr[j, i, :3] = hexc('#ffd23f' if dx == 0 and j % 4 == 0 else '#ff6a00' if dx == 0 else '#c23a00')
+    return outline_of(spr, '#0c0607')
+
+def make_house(roof):
+    K = '#1a120c'
+    rows = [['.', '.', '.', K, K, K, '.', '.', '.'],
+            ['.', '.', K, roof[2], roof[2], roof[1], K, '.', '.'],
+            ['.', K, roof[2], roof[2], roof[1], roof[1], roof[0], K, '.'],
+            [K, roof[2], roof[1], roof[1], roof[1], roof[0], roof[0], roof[0], K],
+            [K, K, K, K, K, K, K, K, K],
+            ['.', K, '#f6ead2', '#f6ead2', '#e3d2b2', '#e3d2b2', '#c9b593', K, '.'],
+            ['.', K, '#f6ead2', '#5fb7e8', '#e3d2b2', '#6b4526', '#c9b593', K, '.'],
+            ['.', K, '#f6ead2', '#f6ead2', '#e3d2b2', '#6b4526', '#c9b593', K, '.'],
+            ['.', K, K, K, K, K, K, K, '.']]
+    return np.array([[hexc(c) + (255,) if c != '.' else (0, 0, 0, 0) for c in row] for row in rows], np.uint8)
+
+# ------------------------------------------------------------------ rios (Ebro y Jalon), en el este se vuelven de lava
+river = np.zeros((H, W), bool)
+road = np.zeros((H, W), bool)
 def polyline(pts, width, col_fn):
+    out = []
     for (u0, v0), (u1, v1) in zip(pts, pts[1:]):
         x0, y0 = to_px(u0, v0); x1, y1 = to_px(u1, v1)
         steps = int(max(abs(x1 - x0), abs(y1 - y0)) * 3) + 1
         for s in range(steps + 1):
             t = s / steps
-            x = x0 + (x1 - x0) * t + math.sin((y0 + (y1 - y0) * t) * 0.45) * 1.2
-            y = y0 + (y1 - y0) * t + math.cos((x0 + (x1 - x0) * t) * 0.4) * 1.0
+            x = x0 + (x1 - x0) * t + math.sin((y0 + (y1 - y0) * t) * 0.35) * 1.6
+            y = y0 + (y1 - y0) * t + math.cos((x0 + (x1 - x0) * t) * 0.3) * 1.3
+            out.append((x, y))
             for dx in range(-width, width + 1):
                 for dy in range(-width, width + 1):
                     if dx * dx + dy * dy <= width * width:
                         xi, yi = int(x + dx), int(y + dy)
                         if 0 <= xi < W and 0 <= yi < H and land[yi, xi]:
-                            img[yi, xi] = col_fn(xi, yi, dx * dx + dy * dy < (width - 0.5) ** 2)
-                            river[max(0, yi - 1):yi + 2, max(0, xi - 1):xi + 2] = True
+                            img[yi, xi] = col_fn(xi, yi, dx * dx + dy * dy, width)
+                            river[max(0, yi - 2):yi + 3, max(0, xi - 2):xi + 3] = True
+    return out
 
-def water(x, y, core):
+def water(x, y, d2, w):
+    edge = d2 > (w - 0.7) ** 2
     if biome[y, x] == LAVA:
-        return hexc('#ffd23f') if core and (x + y) % 3 == 0 else hexc('#ff8a00') if core else hexc('#c23a00')
+        return hexc('#8a2a00') if edge else hexc('#ffd23f') if (x * 5 + y * 3) % 7 == 0 else hexc('#ff7a00')
     if biome[y, x] == ICE:
-        return hexc('#bfe8ff') if core else hexc('#7fb8de')
-    if core: return hexc('#7cc4ff') if (x * 3 + y) % 7 == 0 else hexc('#3f8fd8')
-    return hexc('#2b6cb0')
+        return hexc('#6f9fc4') if edge else hexc('#e8f6ff') if (x + y) % 5 == 0 else hexc('#b6dcf2')
+    if edge: return hexc('#1f5590')
+    return hexc('#9fd8ff') if (x * 3 + y * 7) % 11 == 0 else hexc('#3a86d0') if (x + y) % 2 else hexc('#3478c2')
 
-river = np.zeros((H, W), bool)
-road = np.zeros((H, W), bool)
 EBRO = [(0.30, 0.41), (0.36, 0.44), (0.41, 0.47), (0.45, 0.54), (0.46, 0.59), (0.53, 0.63), (0.60, 0.68),
         (0.66, 0.72), (0.72, 0.76), (0.77, 0.80), (0.83, 0.83), (0.90, 0.84), (0.99, 0.86)]
 JALON = [(0.08, 0.70), (0.16, 0.66), (0.24, 0.63), (0.31, 0.60), (0.38, 0.58), (0.45, 0.57)]
-polyline(EBRO, 2, water)
-polyline(JALON, 1, water)
+ebro_pts = polyline(EBRO, 3, water)
+jalon_pts = polyline(JALON, 2, water)
 
-# ------------------------------------------------------------------ camino: 22 zonas
+# ------------------------------------------------------------------ zonas (22) y camino curvo
 NODES_UV = [
     (0.09, 0.69), (0.17, 0.59), (0.14, 0.47), (0.25, 0.52), (0.31, 0.44),        # bosque (izquierda)
     (0.40, 0.37), (0.36, 0.25), (0.43, 0.14), (0.49, 0.045),                     # hielo (norte)
@@ -180,268 +435,265 @@ NODES_UV = [
     (0.92, 0.27), (0.82, 0.15), (0.70, 0.105),                                   # mundo de nubes: entra por la derecha, sale arriba a la izquierda
 ]
 nodes = [to_px(u, v) for u, v in NODES_UV]
-# camino curvo entre zonas: puntos de una curva suave (se arquea hacia un lado distinto en cada tramo)
-def path_points():
-    pts = []
-    for i, ((x0, y0), (x1, y1)) in enumerate(zip(nodes, nodes[1:])):
-        L = math.hypot(x1 - x0, y1 - y0)
-        nx, ny = -(y1 - y0) / max(L, 1), (x1 - x0) / max(L, 1)
-        bend = (0.16 if i % 2 == 0 else -0.16) * L
-        cx, cy = (x0 + x1) / 2 + nx * bend, (y0 + y1) / 2 + ny * bend
-        steps = int(L * 2.2) + 2
-        seg = []
-        for st in range(steps + 1):
-            t = st / steps
-            x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1
-            y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1
-            seg.append((x, y))
-        pts.append(seg)
-    return pts
-PATH = path_points()
+PATH = []
+for i, ((x0, y0), (x1, y1)) in enumerate(zip(nodes, nodes[1:])):
+    L = math.hypot(x1 - x0, y1 - y0)
+    nx, ny = -(y1 - y0) / max(L, 1), (x1 - x0) / max(L, 1)
+    bend = (0.16 if i % 2 == 0 else -0.16) * L
+    cx, cy = (x0 + x1) / 2 + nx * bend, (y0 + y1) / 2 + ny * bend
+    steps = int(L * 2.2) + 2
+    PATH.append([((1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1)
+                 for t in (st / steps for st in range(steps + 1))])
 for seg in PATH:
     for x, y in seg:
-        xi, yi = int(x), int(y)
-        road[max(0, yi - 3):yi + 4, max(0, xi - 3):xi + 4] = True
+        road[max(0, int(y) - 5):int(y) + 6, max(0, int(x) - 5):int(x) + 6] = True
+for x, y in nodes:
+    road[max(0, int(y) - 10):int(y) + 11, max(0, int(x) - 10):int(x) + 11] = True
 
-
-# ------------------------------------------------------------------ playas: franja de 2 pixeles en la costa segun el bioma
+# ------------------------------------------------------------------ playas en la costa segun bioma
 coast = land & ~ndimage.binary_erosion(land, iterations=3)
 beach_col = {ICE: ('#f4f9ff', '#dbe9f5'), FOREST: ('#e8d49a', '#d6bd7c'), PLAIN: ('#ecd8a0', '#d9c084'),
              DESERT: ('#f8e7b5', '#ecd398'), LAVA: ('#2a2328', '#3b3138')}
 for y, x in zip(*np.where(coast)):
     if river[y, x]: continue
     a_, b_ = beach_col[int(biome[y, x])]
-    img[y, x] = hexc(a_ if (x + y) % 3 else b_)
+    img[y, x] = hexc(a_ if bay[y, x] > 0.3 else b_)
 
-# ------------------------------------------------------------------ campos de cultivo junto al Ebro (llanura)
-for _ in range(260):
-    u, v = rng.uniform(0.38, 0.62), rng.uniform(0.42, 0.74)
+# ------------------------------------------------------------------ campos de cultivo en la llanura (surcos y setos)
+for _ in range(220):
+    u, v = rng.uniform(0.38, 0.64), rng.uniform(0.42, 0.75)
     x, y = to_px(u, v)
-    w_, h_ = rng.integers(4, 9), rng.integers(3, 6)
-    cols = [hexc('#c9b458'), hexc('#a98f45'), hexc('#d8c36a'), hexc('#7aa64a')][rng.integers(0, 4)]
-    ok = all(onland(x + i, y + j, PLAIN) for i in (0, w_) for j in (0, h_))
-    if not ok or road[int(y):int(y) + h_ + 1, int(x):int(x) + w_ + 1].any(): continue
+    w_, h_ = int(rng.integers(8, 17)), int(rng.integers(6, 11))
+    if not all(onland(x + i, y + j) and biome[int(y + j), int(x + i)] == PLAIN for i in (0, w_) for j in (0, h_)): continue
+    if road[int(y):int(y) + h_ + 1, int(x):int(x) + w_ + 1].any() or river[int(y):int(y) + h_ + 1, int(x):int(x) + w_ + 1].any(): continue
+    cols = [('#d8c36a', '#b8a24a'), ('#8c6a3e', '#6e5230'), ('#9bcf5f', '#78ad45'), ('#e0a94a', '#b98632')][int(rng.integers(0, 4))]
     for j in range(h_):
         for i in range(w_):
-            if img[int(y + j), int(x + i)].tolist() in ([63, 143, 216], [43, 108, 176], [124, 196, 255]): continue
-            put(x + i, y + j, cols if j % 2 == 0 else tuple(max(0, c - 22) for c in cols))
+            put(x + i, y + j, cols[1] if (j % 2 == 1) else cols[0])
+    for i in range(w_ + 1): put(x + i, y + h_, '#3f5f28')
+    for j in range(h_ + 1): put(x + w_, y + j, '#3f5f28')
+    river[int(y):int(y) + h_ + 1, int(x):int(x) + w_ + 1] = True               # nada encima de los campos
 
-# ------------------------------------------------------------------ decorado por bioma (ordenado de arriba abajo)
+# ------------------------------------------------------------------ decorado grande (pocos y detallados), ordenado de arriba abajo
 deco = []
-def scatter(b, count, spacing, fn, pad=2):
-    pts = []
-    tries = 0
-    while len(pts) < count and tries < count * 60:
+used = []
+def free(x, y, r): return all((x - a) ** 2 + (y - b) ** 2 >= (r + c) ** 2 for a, b, c in used)
+def scatter(b, count, make, pad=4, rad=5, need=0.55):
+    tries = 0; got = 0
+    while got < count and tries < count * 150:
         tries += 1
-        x, y = rng.integers(2, W - 2), rng.integers(4, H - 2)
-        if not onland(x, y, None, pad): continue
-        if rng.random() > WEIGHTS[b, y, x] ** 1.5: continue        # cuanto mas dentro del bioma, mas probable
-        if river[y, x] or road[y, x]: continue
-        if any((x - px) ** 2 + (y - py) ** 2 < spacing ** 2 for px, py in pts): continue
-        pts.append((x, y)); deco.append((y, x, fn))
+        x, y = int(rng.integers(6, W - 6)), int(rng.integers(12, H - 4))
+        if not onland(x, y, pad): continue
+        if WEIGHTS[b, y, x] < need or rng.random() > WEIGHTS[b, y, x] ** 2: continue
+        if river[y, x] or road[y, x] or not free(x, y, rad): continue
+        used.append((x, y, rad)); got += 1
+        deco.append((y, x, make(x, y)))
 
-TREE = ["..aab..", ".aabbc.", "aabbbcc", "abbbccd", ".bccdd.", "..cdd..", "...t...", "...t..."]
-TREE_COLS = {'green': {'a': '#8fd16b', 'b': '#5fae48', 'c': '#3f8a35', 'd': '#2a6427', 't': '#5a3a22'},
-             'snow':  {'a': '#ffffff', 'b': '#dfeef5', 'c': '#3f8a35', 'd': '#2a6427', 't': '#5a3a22'},   # con nieve encima
-             'dry':   {'a': '#d6c46a', 'b': '#b5a24a', 'c': '#8c7a36', 'd': '#665826', 't': '#5a3a22'},   # seco, cerca del desierto
-             'burnt': {'a': '#7a5a48', 'b': '#4e3a30', 'c': '#33241f', 'd': '#21171a', 't': '#2b1a19'},   # quemado, cerca de la lava
-             'autumn':{'a': '#ffb65c', 'b': '#e88a3a', 'c': '#b8622c', 'd': '#8a4522', 't': '#5a3a22'}}
-def tree(x, y):
-    sprite(x + 1, y + 1, ["...ss.."], {'s': '#1f3d1f'})
+TREE_CACHE = {}
+def tree_at(x, y):
     kind = 'green'
-    if WEIGHTS[ICE, y, x] > 0.18: kind = 'snow'
-    elif WEIGHTS[LAVA, y, x] > 0.15: kind = 'burnt'
-    elif WEIGHTS[DESERT, y, x] > 0.18: kind = 'dry'
-    elif rng.random() < 0.08: kind = 'autumn'
-    sprite(x, y, TREE, TREE_COLS[kind])
-BIG_TREE = ["...aab...", "..aabbc..", ".aabbbcc.", "aabbbbccd", "abbbbcccd", ".bbcccdd.", "..ccddd..", "....t....", "...ttt..."]
-def big_tree(x, y):
-    sprite(x + 1, y + 1, ["..sssss.."], {'s': '#1f3d1f'})
-    sprite(x, y, BIG_TREE, TREE_COLS['green'])
-PALM = ["aa..aa", ".aaaa.", "aabbaa", "a.t..a", "..t...", "..t...", "..t..."]
-def palm(x, y): sprite(x, y, PALM, {'a': '#4fa34a', 'b': '#7a5a32', 't': '#8a6a3a'})
-BUSH = [".ab.", "abbc", "bccd"]
-def bush(x, y): sprite(x, y, BUSH, {'a': '#9ad86f', 'b': '#64b04c', 'c': '#438d36', 'd': '#2c6628'})
-def flower(x, y): put(x, y, ['#ffe066', '#ffffff', '#ff8ab3', '#b48cff'][rng.integers(0, 4)])
-PINE = ["...w...", "..wbw..", "..bbb..", ".wbbbw.", ".bbcbb.", "wbbccbw", "bbccccb", "...t..."]
-def pine(x, y):
-    put(x + 2, y, '#9fbad3'); put(x + 3, y, '#9fbad3')
-    sprite(x, y, PINE, {'w': '#ffffff', 'b': '#2f6f6a', 'c': '#1f4d4c', 't': '#5a3a22'})
-MOUNT = ["....w....", "...wwb...", "..wwwbb..", "..wwbbc..", ".wbbbbcc.", ".bbbbccc.", "bbbbcccdd", "bbbccccdd"]
-def mount(x, y): sprite(x, y, MOUNT, {'w': '#ffffff', 'b': '#9db3c8', 'c': '#7d93ab', 'd': '#61768f'})
-def crystal(x, y): sprite(x, y, [".a.", "abc", "abc", ".c."], {'a': '#ffffff', 'b': '#9fe6ff', 'c': '#5cc3e8'})
-CACTUS = ["..g..", "..g.g", "g.ggg", "ggg..", "..g..", "..g.."]
-def cactus(x, y):
-    put(x + 1, y + 1, '#b88a48'); put(x + 2, y + 1, '#b88a48')
-    sprite(x, y, CACTUS, {'g': '#3f8a3a'})
-    put(x, y - 5, '#6cc25a')
-def rock(x, y): sprite(x, y, [".ab.", "abbc", "bccd"], {'a': '#e6d3b0', 'b': '#b49a74', 'c': '#8f7656', 'd': '#6b563e'})
-def dune(x, y):
-    for i in range(-4, 5): put(x + i, y + (abs(i) > 2), '#c99a55')
-    for i in range(-3, 4): put(x + i, y - 1, '#fbecc0')
-def lava_rock(x, y): sprite(x, y, [".ab.", "abbc", "bccc"], {'a': '#6e4434', 'b': '#4a2b25', 'c': '#2b1a19'})
-def ember(x, y): put(x, y, '#ffd23f' if rng.random() < 0.5 else '#ff8a00')
-def mushroom(x, y): sprite(x, y, [".rr.", "rwrr", ".ww."], {'r': '#e2483f', 'w': '#f2e6cf'})
-def hay(x, y): sprite(x, y, [".yyy.", "yybyy", "ybbby"], {'y': '#e8cc6a', 'b': '#b8963c'})
-def snowman_rock(x, y): sprite(x, y, [".ww.", "wwbb", "wbbc"], {'w': '#ffffff', 'b': '#8fa6bd', 'c': '#61768f'})
-def skull(x, y): sprite(x, y, ["www", "wdw", ".w."], {'w': '#f4ecd8', 'd': '#6b563e'})
-def obsidian(x, y): sprite(x, y, ["..a..", ".abc.", ".bbc.", "abbcc"], {'a': '#7a5ab8', 'b': '#3a2a5a', 'c': '#1d1430'})
+    if WEIGHTS[ICE, y, x] > 0.15: kind = 'snow'
+    elif WEIGHTS[LAVA, y, x] > 0.12: kind = 'burnt'
+    elif WEIGHTS[DESERT, y, x] > 0.15: kind = 'dry'
+    elif rng.random() < 0.12: kind = 'autumn'
+    key = (kind, int(rng.integers(0, 8)))
+    if key not in TREE_CACHE: TREE_CACHE[key] = make_tree(key[1] * 7 + len(kind), kind)
+    spr = TREE_CACHE[key]
+    return lambda: (shadow(x + 3, y, 7, 2), blit(x, y, spr))
+PINES = [make_pine(s) for s in range(6)]
+def pine_at(x, y):
+    spr = PINES[int(rng.integers(0, len(PINES)))]
+    return lambda: (shadow(x + 3, y, 6, 2), blit(x, y, spr))
+MOUNTS = [make_mountain(s) for s in range(5)] + [make_mountain(9, 27, 19), make_mountain(12, 29, 21)]
+def mount_at(x, y):
+    spr = MOUNTS[int(rng.integers(0, len(MOUNTS)))]
+    return lambda: blit(x, y, spr)
+CACTI = [make_cactus(s) for s in range(6)]
+def cactus_at(x, y):
+    spr = CACTI[int(rng.integers(0, len(CACTI)))]
+    return lambda: (shadow(x + 3, y, 4, 1), blit(x, y, spr))
+DROCKS = [make_rock(s, ['#6b563e', '#8f7656', '#b49a74', '#d3bd94', '#eedcb6']) for s in range(5)]
+SROCKS = [make_rock(s + 20, ['#4d5c70', '#6d7f94', '#94a6ba', '#c6d6e6', '#ffffff']) for s in range(4)]
+LROCKS = [make_rock(s + 40, ['#140c0c', '#241615', '#3a2420', '#57382d', '#7a5040']) for s in range(4)]
+def rock_at(lst):
+    def f(x, y):
+        spr = lst[int(rng.integers(0, len(lst)))]
+        return lambda: (shadow(x + 2, y, 5, 1), blit(x, y, spr))
+    return f
+BUSHES = [make_bush(s, ['#1f4a24', '#2f6a2e', '#438c3b', '#5eab4d', '#8fd16b']) for s in range(5)]
+def bush_at(x, y):
+    spr = BUSHES[int(rng.integers(0, len(BUSHES)))]
+    return lambda: blit(x, y, spr)
+PALMS = [make_palm(s) for s in range(2)]
+def palm_at(x, y):
+    spr = PALMS[int(rng.integers(0, len(PALMS)))]
+    return lambda: (shadow(x + 3, y, 6, 1), blit(x, y, spr))
+ICECR = [make_crystal(s, ['#3f86b8', '#6fb8e0', '#b6e6ff', '#ffffff'], '#123a5a') for s in range(4)]
+OBSID = [make_crystal(s + 9, ['#24183c', '#3e2a64', '#6a4aa8', '#b48cff'], '#0a0614') for s in range(4)]
+def crystal_at(lst):
+    def f(x, y):
+        spr = lst[int(rng.integers(0, len(lst)))]
+        return lambda: blit(x, y, spr)
+    return f
 
-scatter(FOREST, 40, 10, big_tree, pad=4)
-scatter(FOREST, 300, 5, tree, pad=3)
-scatter(FOREST, 110, 3, bush)
-scatter(FOREST, 200, 2, flower, pad=0)
-scatter(FOREST, 50, 4, mushroom, pad=1)
-scatter(PLAIN, 26, 10, tree, pad=3)
-scatter(PLAIN, 90, 4, bush)
-scatter(PLAIN, 260, 2, flower, pad=0)
-scatter(PLAIN, 10, 22, hay, pad=3)
-scatter(ICE, 120, 5, pine, pad=3)
-scatter(ICE, 40, 9, mount, pad=4)
-scatter(ICE, 50, 4, crystal, pad=2)
-scatter(ICE, 30, 6, snowman_rock, pad=2)
-scatter(DESERT, 55, 6, cactus, pad=3)
-scatter(DESERT, 60, 5, rock, pad=2)
-scatter(DESERT, 80, 6, dune, pad=4)
-scatter(DESERT, 16, 9, skull, pad=2)
-scatter(DESERT, 12, 9, palm, pad=3)
-scatter(LAVA, 80, 4, lava_rock, pad=2)
-scatter(LAVA, 120, 2, ember, pad=0)
-scatter(LAVA, 18, 8, obsidian, pad=3)
+# primero lo grande (reserva su sitio), luego lo pequeno
+VOLC = make_volcano()
+vol_tops = []
+lava_in = ndimage.distance_transform_edt(land & (biome == LAVA) & ~river)
+for _ in range(2):
+    y, x = np.unravel_index(np.argmax(lava_in), lava_in.shape)
+    if lava_in[y, x] < 6: break
+    used.append((x, y - 6, 18))
+    deco.append((y + 9, x, (lambda X, Y: (lambda: blit(X, Y, VOLC)))(x, y + 9)))
+    vol_tops.append([int(x), int(y + 9 - 31)])
+    lava_in[max(0, y - 60):y + 60, max(0, x - 60):x + 60] = 0
 
-# grietas de lava (crestas del ruido) en la zona de lava
-crack = land & (biome == LAVA) & (np.abs(noise(10, 3, 21) - 0.5) < 0.035)
+# ciudad (palacio con cupulas y casas) y aldeas
+ROOF_R = ['#8a2a22', '#c8463c', '#e8705e']; ROOF_B = ['#24427a', '#3d6bb8', '#6b9ae0']
+HOUSES = [make_house(ROOF_R), make_house(ROOF_B)]
+def town(u, v, spots):
+    x0, y0 = to_px(u, v)
+    for k, (dx, dy) in enumerate(spots):
+        X, Y = int(x0 + dx), int(y0 + dy)
+        if not onland(X, Y, 2): continue
+        used.append((X, Y, 5))
+        deco.append((Y, X, (lambda a, b, s: (lambda: blit(a, b, s)))(X, Y, HOUSES[k % 2])))
+def palace(u, v):
+    x, y = map(int, to_px(u, v))
+    used.append((x, y, 11))
+    rows = ["....y.....y.....y....", "...kgk...kgk...kgk...", "..kgGgk.kgGgk.kgGgk..", "..kggggk.kggggk.kgggk",
+            ".kkkkkkkkkkkkkkkkkkk.", ".kwwwwwwwwwwwwwwwwwk.", ".kwdwwdwwdwwdwwdwwdk.", ".kwdwwdwwdwwdwwdwwdk.",
+            ".kwwwwwwwwkkkwwwwwwk.", ".kwwwwwwwkdddkwwwwwk.", ".kkkkkkkkkkkkkkkkkkk."]
+    rows = [r[:21].ljust(21, '.') for r in rows]
+    deco.append((y, x, lambda: sprite(x, y, rows, {'y': '#ffd23f', 'g': '#3f9e8a', 'G': '#7fd6c0', 'w': '#efe2c6', 'd': '#7a5a3a', 'k': '#1a120c'})))
+palace(0.455, 0.605)
+town(0.455, 0.605, [(-17, 4), (-13, -5), (15, 3), (18, -6), (-6, 10), (8, 10), (-22, -4), (23, 7)])
+for uv in [(0.22, 0.645), (0.28, 0.475), (0.58, 0.52), (0.36, 0.70)]:
+    if onland(*to_px(*uv), pad=8): town(uv[0], uv[1], [(-7, 0), (6, -4), (1, 6)])
+def windmill(u, v):
+    x, y = map(int, to_px(u, v))
+    used.append((x, y, 6))
+    rows = ["w.....w", ".w...w.", "..wrw..", "...r...", "..wrw..", ".wkskw.", "w.kssk.", "..kssk.", "..kskk.", "..kdsk.", "..kkkk."]
+    deco.append((y, x, lambda: sprite(x, y, rows, {'w': '#f2e6cf', 'r': '#c8463c', 's': '#d9cfb8', 'd': '#6b4a2f', 'k': '#1a120c'})))
+for uv in [(0.50, 0.67), (0.57, 0.58), (0.43, 0.71)]:
+    windmill(*uv)
+def ice_castle(u, v):
+    x, y = map(int, to_px(u, v))
+    used.append((x, y, 9))
+    rows = ["c.....c.....c", "cc...ccc...cc", "bbb.bbbbb.bbb", "bbbbbbbbbbbbb", "bdbbbdbdbbbdb", "bbbbbbdbbbbbb", "bbbbbdddbbbbb", "kkkkkkkkkkkkk"]
+    deco.append((y, x, lambda: sprite(x, y, rows, {'c': '#bfe8ff', 'b': '#e6f4ff', 'd': '#5b8db8', 'k': '#3f6f98'})))
+ice_castle(0.47, 0.085)
+def ruin(u, v):
+    x, y = map(int, to_px(u, v))
+    used.append((x, y, 8))
+    rows = ["a.......a...", "a..a....a..a", "aa.a.a..aa.a", "abaaaaa.abaa", "abbbaaaaabba", "bbbbbbbbbbbb"]
+    deco.append((y, x, lambda: sprite(x, y, rows, {'a': '#d9c28e', 'b': '#a88d5c'})))
+ruin(0.20, 0.80); ruin(0.43, 0.83)
+
+scatter(ICE, 12, mount_at, pad=6, rad=14, need=0.8)
+scatter(ICE, 30, pine_at, pad=4, rad=7, need=0.45)
+scatter(ICE, 8, crystal_at(ICECR), pad=3, rad=6, need=0.7)
+scatter(ICE, 6, rock_at(SROCKS), pad=3, rad=5, need=0.7)
+scatter(FOREST, 52, tree_at, pad=4, rad=7.5, need=0.4)
+scatter(FOREST, 14, bush_at, pad=3, rad=5, need=0.5)
+scatter(PLAIN, 9, tree_at, pad=4, rad=7.5, need=0.5)
+scatter(PLAIN, 10, bush_at, pad=3, rad=5, need=0.5)
+scatter(DESERT, 15, cactus_at, pad=4, rad=6, need=0.55)
+scatter(DESERT, 5, palm_at, pad=4, rad=6, need=0.75)
+scatter(DESERT, 14, rock_at(DROCKS), pad=3, rad=5, need=0.55)
+scatter(LAVA, 7, crystal_at(OBSID), pad=3, rad=7, need=0.65)
+scatter(LAVA, 12, rock_at(LROCKS), pad=3, rad=5, need=0.55)
+
+# grietas de lava (crestas de ruido), con brillo en el centro
+crack_n = noise(10, 3, 21)
+crack_n2 = noise(22, 2, 23)
+crack = land & (biome == LAVA) & ((np.abs(crack_n - 0.5) < 0.03) | (np.abs(crack_n2 - 0.5) < 0.018)) & ~road
+img[ndimage.binary_dilation(crack) & land & (biome == LAVA) & ~road] = hexc('#8a2a00')
 img[crack] = hexc('#ff6a00')
-img[crack & (noise(30, 1, 22) > 0.6)] = hexc('#ffd23f')
-# lagos: helado en el norte, oasis en el desierto, de lava en el este
+img[crack & (np.abs(crack_n - 0.5) < 0.012)] = hexc('#ffd23f')
+
+# lagos: helados al norte, oasis en el desierto, de lava en el este
 def lake(u, v, r, cols):
     cx, cy = to_px(u, v)
     for y in range(int(cy - r - 2), int(cy + r + 3)):
         for x in range(int(cx - r * 1.5 - 2), int(cx + r * 1.5 + 3)):
-            d = ((x - cx) / 1.5) ** 2 + (y - cy) ** 2 + (n4[y % H, x % W] - 0.5) * 10
-            if d < r * r and onland(x, y): img[y, x] = cols[0] if d > (r - 1.2) ** 2 else cols[1] if (x + 2 * y) % 5 else cols[2]
-lake(0.47, 0.22, 4.5, [hexc('#7fb8de'), hexc('#bfe8ff'), hexc('#ffffff')])
-lake(0.40, 0.33, 3.2, [hexc('#7fb8de'), hexc('#bfe8ff'), hexc('#ffffff')])
-lake(0.33, 0.83, 2.6, [hexc('#2b6cb0'), hexc('#3f8fd8'), hexc('#7cc4ff')])
-lake(0.86, 0.72, 3.4, [hexc('#c23a00'), hexc('#ff8a00'), hexc('#ffd23f')])
-lake(0.69, 0.55, 2.5, [hexc('#c23a00'), hexc('#ff8a00'), hexc('#ffd23f')])
-
-# volcan en la zona de lava
-VOLC = ["......yyy......", ".....oyoyo.....", "....dorrrod....", "....drrrrrd....", "...ddbrrrbdd...", "...dbbbbbbbd...",
-        "..ddbbbbbbbcd..", "..dbbbbbbbccd..", ".ddbbbbbbbcccd.", ".dbbbbbbbccccd.", "ddbbbbbbbbccccd", "dbbbbbbbbcccccd"]
-def volcano(u, v):
-    x, y = to_px(u, v)
-    sprite(x, y, VOLC, {'y': '#ffd23f', 'o': '#ff8a00', 'r': '#ff4d00', 'd': '#1d1213', 'b': '#5c352b', 'c': '#3a221f'})
-    for k in range(5): put(x - 1 + (k % 2), y - 13 - k * 2, '#6b6b78' if k < 3 else '#8d8d99')   # humo
-# volcanes donde la zona de lava es mas ancha (lejos de la costa) y separados entre si
-lava_in = ndimage.distance_transform_edt(land & (biome == LAVA))
-for _ in range(2):
-    y, x = np.unravel_index(np.argmax(lava_in), lava_in.shape)
-    u, v = (x - OX) / SW, (y + 6 - OY) / SH
-    deco.append((y + 6, 0, (lambda uu, vv: (lambda x_, y_: volcano(uu, vv)))(u, v)))
-    lava_in[max(0, y - 22):y + 22, max(0, x - 22):x + 22] = 0
-
-# pequena ciudad en el centro (Zaragoza): casas y un palacio con cupulas
-def city(u, v):
-    x, y = to_px(u, v)
-    for dx, dy in [(-9, 2), (-6, -2), (7, 1), (10, -3), (-3, 5), (4, 5), (-11, -3)]:
-        sprite(x + dx, y + dy, [".rr.", "rrrr", "wwww", "wdww"], {'r': '#c8463c', 'w': '#f2e6cf', 'd': '#6b4a2f'})
-    sprite(x, y, ["..y...y...y..", ".ggg.ggg.ggg.", ".ggg.ggg.ggg.", "wwwwwwwwwwwww", "wwdwwwwwwwdww", "wwwwwdddwwwww", "wwdwwdddwwdww"],
-           {'y': '#ffd23f', 'g': '#3f9e8a', 'w': '#efe2c6', 'd': '#7a5a3a'})
-deco.append((to_px(0.455, 0.60)[1] + 1, 0, lambda x, y: city(0.455, 0.60)))
-def village(u, v):
-    x, y = to_px(u, v)
-    for dx, dy in [(-4, 0), (3, -2), (1, 3)]:
-        sprite(x + dx, y + dy, [".rr.", "rrrr", "wwww", "wdww"], {'r': '#c8463c' if dx < 0 else '#3d6bb8', 'w': '#f2e6cf', 'd': '#6b4a2f'})
-for uv in [(0.22, 0.64), (0.27, 0.47), (0.58, 0.52), (0.36, 0.69)]:
-    if onland(*to_px(*uv), pad=4): deco.append((to_px(*uv)[1] + 3, 0, (lambda q: (lambda x_, y_: village(*q)))(uv)))
-# ruinas en el desierto y molinos en la llanura
-def ruin(u, v):
-    x, y = to_px(u, v)
-    sprite(x, y, ["a...a..a", "a.a.a..a", "aaaaa.aa", "abbbaaab"], {'a': '#d9c28e', 'b': '#a88d5c'})
-deco.append((to_px(0.20, 0.80)[1], 0, lambda x, y: ruin(0.20, 0.80)))
-def windmill(u, v):
-    x, y = to_px(u, v)
-    sprite(x, y, ["w...w", ".w.w.", "..r..", ".w.w.", "w.s.w", "..s..", ".sss.", ".sds."], {'w': '#f2e6cf', 'r': '#c8463c', 's': '#d9cfb8', 'd': '#6b4a2f'})
-for uv in [(0.50, 0.66), (0.56, 0.58)]:
-    deco.append((to_px(*uv)[1], 0, (lambda q: (lambda x_, y_: windmill(*q)))(uv)))
-
-# castillo de hielo arriba del todo
-def ice_castle(u, v):
-    x, y = to_px(u, v)
-    sprite(x, y, ["c...c...c", "c.c.c.c.c", "bbbbbbbbb", "bbdbbbdbb", "bbbbdbbbb", "bbbbdbbbb"], {'c': '#bfe8ff', 'b': '#e6f4ff', 'd': '#5b8db8'})
-deco.append((to_px(0.50, 0.075)[1], 0, lambda x, y: ice_castle(0.50, 0.075)))
+            d = ((x - cx) / 1.5) ** 2 + (y - cy) ** 2 + (n4[y % H, x % W] - 0.5) * 12
+            if d < r * r and onland(x, y):
+                img[y, x] = hexc(cols[0] if d > (r - 1.3) ** 2 else cols[2] if (bay[y, x] > 0.9 and (x + y) % 3 == 0) else cols[1])
+lake(0.47, 0.22, 6, ['#5d8fb8', '#b6dcf2', '#ffffff'])
+lake(0.40, 0.33, 4, ['#5d8fb8', '#b6dcf2', '#ffffff'])
+lake(0.33, 0.83, 3.4, ['#1f5590', '#3a86d0', '#9fd8ff'])
+lake(0.86, 0.72, 4.2, ['#8a2a00', '#ff7a00', '#ffd23f'])
+lake(0.69, 0.55, 3.2, ['#8a2a00', '#ff7a00', '#ffd23f'])
 
 for y, x, fn in sorted(deco, key=lambda t: t[0]):
-    fn(x, y)
+    fn()
 
 # ------------------------------------------------------------------ costa: borde oscuro, espuma y acantilado (isla flotante)
 inner_edge = land & ~ndimage.binary_erosion(land)
 for y, x in zip(*np.where(inner_edge)):
-    c = img[y, x].astype(int)
-    img[y, x] = np.clip(c * 0.62, 0, 255).astype(np.uint8)
-cliff_col = {ICE: '#5d7690', FOREST: '#5a3f26', PLAIN: '#6b4a2c', DESERT: '#8a6136', LAVA: '#120a0a'}
+    img[y, x] = (img[y, x].astype(int) * 0.6).astype(np.uint8)
+cliff_col = {ICE: ['#7f99b3', '#5d7690', '#435a73', '#2f4257'], FOREST: ['#7a5a36', '#5a3f26', '#43301e', '#2e2015'],
+             PLAIN: ['#8a6a3e', '#6b4a2c', '#4f3720', '#352516'], DESERT: ['#a87a46', '#8a6136', '#6b4a28', '#4d351c'],
+             LAVA: ['#2a1a18', '#1b1112', '#120a0a', '#0a0606']}
 below = np.zeros_like(land)
-for k in range(1, 4):
+for k in range(1, 6):
     sh_ = np.zeros_like(land); sh_[k:] = land[:-k]
     edge_k = sh_ & ~land & ~below
     for y, x in zip(*np.where(edge_k)):
-        b = biome[y - k, x]
-        c = np.array(hexc(cliff_col[b]))
-        img[y, x] = np.clip(c * (1.0 - 0.18 * (k - 1)), 0, 255).astype(np.uint8)
+        ramp = cliff_col[int(biome[y - k, x])]
+        idx = min(3, (k - 1) * 3 // 4 + (1 if bay[y, x] > 0.75 else 0))
+        img[y, x] = hexc(ramp[idx])
+        if k == 1 and x % 5 == 0: img[y, x] = hexc(ramp[0])                 # vetas de roca
     below |= edge_k
-foam = ndimage.binary_dilation(land | below, iterations=2) & ~(land | below)
-img[foam & ((xx + yy) % 3 != 0)] = hexc('#24477a')
+foam2 = ndimage.binary_dilation(land | below, iterations=2) & ~(land | below)
+img[foam2 & (bay > 0.45)] = hexc('#24477a')
 foam1 = ndimage.binary_dilation(land | below, iterations=1) & ~(land | below)
 img[foam1] = hexc('#3d6aa6')
+img[foam1 & (bay > 0.8)] = hexc('#8fc2ff')
 
 # ------------------------------------------------------------------ mundo de nubes (arriba a la derecha, fuera del mapa)
-cloud = np.zeros((H, W), bool)
 puffs = []
-for _ in range(46):
-    u, v = rng.uniform(0.66, 0.96), rng.uniform(0.04, 0.34)
-    r = rng.uniform(6.0, 11.0)
-    puffs.append((*to_px(u, v), r))
+for _ in range(60):
+    u, v = rng.uniform(0.66, 0.97), rng.uniform(0.04, 0.34)
+    puffs.append((*to_px(u, v), rng.uniform(7.0, 13.0)))
+cloud = np.zeros((H, W), bool)
 for cx, cy, r in puffs:
     cloud |= (xx - cx) ** 2 + ((yy - cy) * 1.15) ** 2 < r * r
-cloud &= ~ndimage.binary_dilation(land, iterations=3)
+cloud &= ~ndimage.binary_dilation(land | below, iterations=4)
 cloud = ndimage.binary_opening(cloud, iterations=1)
-lab, n = ndimage.label(cloud); sz = ndimage.sum(cloud, lab, range(1, n + 1)); cloud = ndimage.binary_fill_holes(lab == 1 + int(np.argmax(sz)))
-# sombra de la isla de nubes sobre el mar
-shadow = np.zeros_like(cloud); shadow[5:, 3:] = cloud[:-5, :-3]
-img[shadow & ~cloud & ~land] = hexc('#081428')
-cl = noise(8, 2, 31)
-dist = ndimage.distance_transform_edt(cloud)
-top_light = np.zeros_like(cloud); top_light[:-2] = cloud[:-2] & ~cloud[2:]   # parte de abajo de cada nube: mas oscura
-img[cloud] = hexc('#e9ecff')
-img[cloud & (cl > 0.55)] = hexc('#f6f7ff')
-img[cloud & (dist > 4) & (cl < 0.35)] = hexc('#dfe3fb')
-bottom = cloud & ~np.roll(cloud, -2, axis=0)
-img[bottom] = hexc('#b9bfe6')
-bottom1 = cloud & ~np.roll(cloud, -1, axis=0)
-img[bottom1] = hexc('#9aa1d4')
-for cx, cy, r in puffs:                                           # curvas de cada bocanada
-    for ang in np.linspace(math.pi * 1.05, math.pi * 1.75, 10):
-        x, y = cx + math.cos(ang) * (r - 1.5), cy + math.sin(ang) * (r - 1.5) / 1.15
-        if cloud[int(y) % H, int(x) % W]: put(x, y, '#ffffff')
-c_edge = cloud & ~ndimage.binary_erosion(cloud)
-img[c_edge] = hexc('#7f86c4')
-# arcoiris y estrellas en las nubes
-rcx, rcy = to_px(0.80, 0.24)
+lab, n = ndimage.label(cloud); sz = ndimage.sum(cloud, lab, range(1, n + 1))
+cloud = ndimage.binary_fill_holes(lab == 1 + int(np.argmax(sz)))
+shadow_c = np.zeros_like(cloud); shadow_c[7:, 4:] = cloud[:-7, :-4]
+img[shadow_c & ~cloud & ~land & ~below] = hexc('#081428')
+# cada bocanada sombreada como esfera (luz arriba-izquierda), tramado entre 5 tonos
+cl_ramp = np.array([hexc(c) for c in ['#8f96cc', '#b4bae6', '#d9ddf7', '#f1f2ff', '#ffffff']])
+lev = np.full((H, W), -1.0)
+for cx, cy, r in puffs:
+    y0, y1 = int(max(0, cy - r - 1)), int(min(H, cy + r + 2)); x0, x1 = int(max(0, cx - r - 1)), int(min(W, cx + r + 2))
+    dx = (xx[y0:y1, x0:x1] + 0.5 - cx) / r; dy = (yy[y0:y1, x0:x1] + 0.5 - cy) * 1.15 / r
+    d2 = dx * dx + dy * dy
+    z = np.sqrt(np.clip(1 - d2, 0, 1))
+    l = np.clip(dx * LIGHT[0] + dy * LIGHT[1] + z * LIGHT[2], 0, 1)
+    l[d2 > 1] = -1
+    lev[y0:y1, x0:x1] = np.maximum(lev[y0:y1, x0:x1], l)
+q = np.clip(np.round(lev * 4 + (bay - 0.5) * 1.0), 0, 4).astype(int)
+img[cloud] = cl_ramp[q[cloud]]
+img[cloud & ~ndimage.binary_erosion(cloud)] = hexc('#6e74b0')
+rcx, rcy = to_px(0.80, 0.235)
 for i, col in enumerate(['#ff6b6b', '#ffb347', '#ffe066', '#7be37b', '#6bb8ff', '#b48cff']):
-    r = 13 - i
-    for ang in np.linspace(math.pi * 1.08, math.pi * 1.92, 60):
+    r = 17 - i
+    for ang in np.linspace(math.pi * 1.06, math.pi * 1.94, 90):
         x, y = rcx + math.cos(ang) * r, rcy + math.sin(ang) * r * 0.8
         if cloud[int(y), int(x)]: put(x, y, col)
-for _ in range(14):
-    x, y = rng.integers(0, W), rng.integers(0, H)
-    if cloud[y, x] and dist[y, x] > 2:
-        put(x, y, '#ffd23f'); put(x - 1, y, '#fff1a8'); put(x + 1, y, '#fff1a8'); put(x, y - 1, '#fff1a8'); put(x, y + 1, '#fff1a8')
-# templo del cielo al final del camino (arriba a la izquierda del mundo de nubes)
-tx, ty = to_px(0.70, 0.105)
-sprite(tx, ty + 3, ["...yyy...", "..wwwww..", ".wwwwwww.", "ddddddddd", ".w.w.w.w.", ".w.w.w.w.", ".w.w.w.w.", "ddddddddd"],
-       {'y': '#ffd23f', 'w': '#ffffff', 'd': '#c7cbe8'})
-
+for uv in [(0.88, 0.12), (0.76, 0.30)]:                                     # islitas flotantes con hierba
+    x, y = map(int, to_px(*uv))
+    sprite(x, y, [".gggggg.", "gGgggGgg", "dddddddd", ".bbbbbb.", "..bbbb..", "...bb..."],
+           {'g': '#5fa94f', 'G': '#8fd16b', 'd': '#6b4a2c', 'b': '#4f3720'})
+tx, ty = map(int, to_px(0.70, 0.105))                                       # templo del cielo, al final del camino
+sprite(tx, ty + 4, ["......yyy......", "....wwwwwww....", "..wwwwwwwwwww..", ".kkkkkkkkkkkkk.", ".w.w.w.w.w.w.w.",
+                    ".w.w.w.w.w.w.w.", ".w.w.w.w.w.w.w.", ".w.w.w.w.w.w.w.", "kkkkkkkkkkkkkkk", "ddddddddddddddd"],
+       {'y': '#ffd23f', 'w': '#ffffff', 'k': '#c7cbe8', 'd': '#9aa1d4'})
 
 # ------------------------------------------------------------------ camino: rayas gruesas con borde, brillantes sobre el mar
 def onsea(x, y):
@@ -452,8 +704,8 @@ for seg in PATH:
     acc = 0.0
     for (x0, y0), (x1, y1) in zip(seg, seg[1:]):
         acc += math.hypot(x1 - x0, y1 - y0)
-        if acc % 8.0 > 3.6: continue                              # raya de ~4 px y hueco de ~4 px
-        if min(math.hypot(x0 - a_, y0 - b_) for a_, b_ in nodes) < 5.5: continue
+        if acc % 9.0 > 4.6: continue                               # raya de ~5 px y hueco de ~4 px
+        if min(math.hypot(x0 - a_, y0 - b_) for a_, b_ in nodes) < 7: continue
         xi, yi = int(x0), int(y0)
         for dx in (0, 1):
             for dy in (0, 1):
@@ -468,13 +720,30 @@ img[outline & ~sea_out] = hexc('#4a1f0a')
 img[outline & sea_out] = hexc('#0a2a4a')
 land_dash = dash & ~dash_sea
 img[land_dash] = hexc('#ffbf2e')
-top = land_dash & ~np.roll(land_dash, 1, axis=0)                  # luz arriba en cada raya
-img[top] = hexc('#ffe9a0')
+img[land_dash & ~np.roll(land_dash, 1, axis=0)] = hexc('#ffe9a0')
 img[dash_sea] = hexc('#57c8ff')
 img[dash_sea & ~np.roll(dash_sea, 1, axis=0)] = hexc('#c8f4ff')
 
+# ------------------------------------------------------------------ emisores de particulas (las anima la app)
+def sample(mask, k):
+    ys, xs = np.where(mask)
+    if len(ys) == 0: return []
+    idx = rng.choice(len(ys), size=min(k, len(ys)), replace=False)
+    return [[int(xs[i]), int(ys[i])] for i in idx]
+fx = {
+    "snow":    sample(land & (biome == ICE), 80),                                  # nieve que cae
+    "ember":   sample((crack | (land & (biome == LAVA) & (bay > 0.95))) & ~road, 60),  # brasas que suben
+    "smoke":   vol_tops,                                                          # humo de los volcanes
+    "glint":   [[int(x), int(y)] for x, y in (ebro_pts + jalon_pts)[::10]
+                if 0 <= int(y) < H and 0 <= int(x) < W and land[int(y), int(x)] and biome[int(y), int(x)] != LAVA],
+    "firefly": sample(land & (biome == FOREST) & ~road, 34),                      # luciernagas
+    "sand":    sample(land & (biome == DESERT), 34),                              # arena con viento
+    "star":    sample(cloud & (ndimage.distance_transform_edt(cloud) > 3), 24),   # estrellitas en las nubes
+    "wave":    sample(foam2 & (bay > 0.6), 50),                                   # brillos de la espuma
+}
+
 Image.fromarray(img).save('app/src/main/assets/map/world.png')
-json.dump({"w": W, "h": H, "nodes": [[round(x, 1), round(y, 1)] for x, y in nodes]},
+json.dump({"w": W, "h": H, "nodes": [[round(x, 1), round(y, 1)] for x, y in nodes], "fx": fx},
           open('app/src/main/assets/map/nodes.json', 'w'))
-Image.fromarray(img).resize((W * 4, H * 4), Image.NEAREST).save('/tmp/map/world_x4.png')
-print('ok', W, H, len(nodes))
+Image.fromarray(img).resize((W * 3, H * 3), Image.NEAREST).save('/tmp/map/world_x3.png')
+print('ok', W, H, len(nodes), {k: len(v) for k, v in fx.items()})
