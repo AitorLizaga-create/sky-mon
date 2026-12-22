@@ -448,6 +448,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Escribe en una linea y, si no cabe en maxW, reduce la letra lo justo (nada de frases cortadas). */
+    private static void fitText(Canvas c, String s, float x, float y, float maxW, Paint t) {
+        float size = t.getTextSize();
+        float tw = t.measureText(s);
+        if (tw > maxW) t.setTextSize(size * maxW / tw);
+        c.drawText(s, x, y, t);
+        t.setTextSize(size);
+    }
+
     private void drawStats(Canvas c, View v) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTypeface(Theme.font());
@@ -472,7 +481,7 @@ public class MainActivity extends Activity {
         for (int r = 0; r < 5; r++) {
             float y = (34 + r * 36) * d;
             t.setColor(Theme.TEXT); t.setTextSize(14 * d); t.setTextAlign(Paint.Align.LEFT);
-            c.drawText(names[r], 28 * d, y + 6 * d, t);
+            fitText(c, names[r], 28 * d, y + 6 * d, bx - 34 * d, t);
             if (r < 2) {                    // hambre (amarillos) y fuerza (rojos) en corazones, como en el vpet
                 android.graphics.Bitmap full = r == 0 ? hFull0 : hFull1;
                 float hs = 24 * d;
@@ -493,9 +502,9 @@ public class MainActivity extends Activity {
         int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
         String tn = Game.TIER_NAME[Game.tier(game.id)];
         t.setTextSize(13 * d); t.setColor(TEXT2);
-        c.drawText("Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap() + (tn.isEmpty() ? "" : "  ·  " + tn)
-                + "  ·  " + (game.atLevelCap() ? "nivel máximo" : "Exp " + game.xp + "/" + game.xpForNext()), 28 * d, h - 50 * d, t);
-        c.drawText(game.weight + " g  ·  " + game.age + " días  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + "  ·  " + game.battlesTotal + " combates (" + winPct + "%)", 28 * d, h - 26 * d, t);
+        fitText(c, "Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap() + (tn.isEmpty() ? "" : "  ·  " + tn)
+                + "  ·  " + (game.atLevelCap() ? "nivel máximo" : "Exp " + game.xp + "/" + game.xpForNext()), 28 * d, h - 50 * d, w - 56 * d, t);
+        fitText(c, game.weight + " g  ·  " + game.age + " días  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + "  ·  " + game.battlesTotal + " combates (" + winPct + "%)", 28 * d, h - 26 * d, w - 56 * d, t);
     }
 
     void refresh() {
@@ -1486,12 +1495,12 @@ public class MainActivity extends Activity {
             n.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
             cell.addView(n, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             cell.setOnClickListener(v -> { guideFilter = true; guideFocus = g.id; buildGuideList(); select(2); });
-            GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
-            gp.width = (int) (50 * d); gp.height = (int) (58 * d);
+            GridLayout.LayoutParams gp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            gp.width = 0; gp.height = (int) (58 * d);                       // las 6 columnas se reparten el ancho (antes se salian por la derecha)
             gp.setMargins((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
             lib.addView(cell, gp);
         }
-        l.addView(lib);
+        l.addView(lib, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // Backup
         l = fold(root, "💾 Backup (2 huecos)", "bk", true);
         for (int s = 0; s < 2; s++) {
