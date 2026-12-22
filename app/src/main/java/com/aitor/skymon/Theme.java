@@ -258,7 +258,7 @@ final class Theme {
      */
     static long shine(Canvas c, android.graphics.Path clip, float L, float T, float R, float B, float u, int seed, Paint p) {
         long now = android.os.SystemClock.uptimeMillis();
-        int period = 4200 + Math.abs(seed % 1700), dur = 650;
+        int period = 10000 + Math.abs(seed % 1500), dur = 650;            // un destello cada ~10 s
         long t = (now + Math.abs(seed) * 37L) % period;
         if (t >= dur) return period - t;
         float h = B - T, x = L - h + (R - L + 2 * h) * t / (float) dur;
@@ -301,7 +301,7 @@ final class Theme {
             } else { p.setColor(mix(shade(BG, 0.2f), color, 0.12f)); c.drawRect(x0, y0, x1, y1, p); }
         }
         // destello que recorre los segmentos encendidos
-        long t = android.os.SystemClock.uptimeMillis() % 3000;
+        long t = android.os.SystemClock.uptimeMillis() % 10000;           // cada 10 s
         if (t < 900 && on > 0) {
             float pos = t / 900f * (on + 2) - 1;
             for (int i = 0; i < (int) Math.ceil(on); i++) {
@@ -316,8 +316,8 @@ final class Theme {
 
     /** ms hasta el proximo destello de las barras (para redibujar solo cuando hace falta). */
     static long barShineDelay() {
-        long t = android.os.SystemClock.uptimeMillis() % 3000;
-        return t < 900 ? 32 : 3000 - t;
+        long t = android.os.SystemClock.uptimeMillis() % 10000;
+        return t < 900 ? 32 : 10000 - t;
     }
 
     /** Boton "Señal": esquinas cortadas, borde de acento de 2 px, raya de luz arriba, muesca a la izquierda,
