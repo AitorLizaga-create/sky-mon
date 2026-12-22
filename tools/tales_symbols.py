@@ -29,4 +29,4 @@ for li, ((sy, sx), name) in enumerate(zip(boxes, names), 1):
     sq.paste(Image.fromarray(crop, 'RGBA'), (x0 - (cx - half), y0 - (cy - half)))
     sq.resize((160, 160), Image.LANCZOS).save(out + name + '.png')
     print(name, sq.size)
-Image.open(boom).convert('RGB').resize((160, 160), Image.LANCZOS).save(out + 'ataque.png')
+pass  # (el simbolo de ataque se dibuja en codigo)

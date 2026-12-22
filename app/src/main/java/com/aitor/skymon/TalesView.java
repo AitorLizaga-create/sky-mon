@@ -45,16 +45,16 @@ public class TalesView extends View {
     static final class Num { float x, y; String s; long t0; }
 
     /** Un ataque: el atacante y el defensor se lanzan al centro, frenan, chocan y vuelven. */
-    static final class Atk { U a, b; int dmg; long start; boolean hit; }
+    static final class Atk { U a, b; int dmg; long start, fire; boolean hit, ownAnim; }
 
-    private static final long DASH = 360, HOLD = 300, BACK = 320;
+    private static final long DASH = 360, HOLD = 300, BACK = 320, BURST = 420;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG), num = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint px = new Paint(), smooth = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float d;
     private final Random rnd = new Random();
     private final U[] al = new U[3], en = new U[3];
-    private final Bitmap bg, boom;
+    private final Bitmap bg;
     private final Bitmap[] crestBmp = new Bitmap[8];
     private final List<Num> nums = new ArrayList<>();
     private Listener listener;
@@ -91,7 +91,6 @@ public class TalesView extends View {
         num.setTextAlign(Paint.Align.CENTER);
         num.setStrokeJoin(Paint.Join.ROUND);
         for (int i = 0; i < 8; i++) crestBmp[i] = load(c, "tales/" + CREST[i] + ".png");
-        boom = load(c, "tales/ataque.png");
         for (int i = 0; i < 3; i++) { al[i] = make(allies[i], true); en[i] = make(enemies[i], false); }
         startTurn();
     }
@@ -229,6 +228,11 @@ public class TalesView extends View {
             k.b = foes[ti];
             if (k.a.ally) k.dmg = Math.max(1, Math.round(damage(k.a, fired, 4, k.b) * (0.9f + rnd.nextFloat() * 0.2f)));
             else k.dmg = Math.round((6 + rnd.nextInt(10)) * advMult(k.a, k.b));
+            // su ataque de siempre: si el sprite trae animacion de ataque se usa entera; si no, sale su icono volando
+            k.ownAnim = Data.facesRight(k.a.id) && Data.hasAnim(k.a.id, "attack");
+            int tot = 0; for (int v : Data.durations(k.a.id, "attack")) tot += v;
+            k.fire = k.ownAnim ? Math.max(450, Math.min(1100, tot)) : 360;
+            k.hit = false;
             k.start = now;
             return;
         }
@@ -316,7 +320,7 @@ public class TalesView extends View {
         Atk cur = (phase == ALLY || phase == FOE) && qi < queue.size() ? queue.get(qi) : null;
         if (cur != null && cur.b == null) cur = null;
         for (int i = 0; i < 3; i++) for (U u : new U[]{al[i], en[i]}) if (cur == null || (u != cur.a && u != cur.b)) drawUnit(c, u, i, now, false);
-        if (cur != null) { drawUnit(c, cur.b, 0, now, false); drawUnit(c, cur.a, 0, now, true); drawImpact(c, cur, now); }
+        if (cur != null) { drawUnit(c, cur.b, 0, now, false); drawActor(c, cur, now); drawShot(c, cur, now); drawImpact(c, cur, now); }
         drawNums(c, now);
         drawBanner(c, W, now);
         c.restore();
@@ -341,10 +345,62 @@ public class TalesView extends View {
         c.drawLine(rClose.right - 8 * d, rClose.top + 8 * d, rClose.left + 8 * d, rClose.bottom - 8 * d, p);
     }
 
-    private void drawUnit(Canvas c, U u, int i, long now, boolean acting) {
+    /** El atacante: idle mientras corre y su animacion de ataque (una vez) al lanzar. */
+    private void drawActor(Canvas c, Atk k, long now) {
+        long e = now - k.start - DASH;
+        Bitmap b = null;
+        if (e >= 0 && Data.hasAnim(k.a.id, "attack")) {
+            if (k.ownAnim) { int tot = 0; for (int v : Data.durations(k.a.id, "attack")) tot += v; b = Data.frameOnce(getContext(), k.a.id, "attack", Math.min(e, k.fire) * Math.max(1, tot) / k.fire); }
+            else if (e < k.fire + 150) b = Data.frame(getContext(), k.a.id, "attack", e);
+        }
+        drawUnit(c, k.a, 0, now, b);
+    }
+
+    /** Su icono de ataque de siempre (el de los combates normales) cruzando hasta el rival. */
+    private void drawShot(Canvas c, Atk k, long now) {
+        if (k.ownAnim) return;
+        long e = now - k.start - DASH - 70;
+        if (e < 0 || e >= k.fire - 70) return;
+        float f = e / (float) (k.fire - 70), ease = f * f;
+        float fromX = k.a.x + (k.a.ally ? 22 : -22) * d, toX = k.b.x;
+        float y = k.a.y - (arenaBot - arenaTop) * 0.09f;
+        drawAttackIcon(c, k.a.id, fromX + (toX - fromX) * ease, y, 3.2f * d, !k.a.ally);
+    }
+
+    private void drawAttackIcon(Canvas c, int id, float cx, float cy, float sc, boolean mirror) {
+        if (id < 0 || id >= Data.digiAttack.length || Data.attackIcons.length == 0) return;
+        int[] icon = Data.attackIcons[Data.digiAttack[id][0]];
+        int[] col = Data.elemColors[Data.digiAttack[id][1]];
+        float x0 = cx - 8 * sc, y0 = cy - 8 * sc;
+        p.setStyle(Paint.Style.FILL);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            if (!on(icon, x, y)) continue;
+            int color;
+            if (!on(icon, x - 1, y) || !on(icon, x + 1, y) || !on(icon, x, y - 1) || !on(icon, x, y + 1)) color = col[0];
+            else if (!on(icon, x - 1, y - 1) || !on(icon, x - 2, y) || !on(icon, x, y - 2)) color = col[2];
+            else color = col[1];
+            p.setColor(color);
+            int dx = mirror ? 15 - x : x;
+            c.drawRect(x0 + dx * sc, y0 + y * sc, x0 + (dx + 1) * sc, y0 + (y + 1) * sc, p);
+        }
+    }
+
+    private static boolean on(int[] icon, int x, int y) {
+        return x >= 0 && y >= 0 && x < 16 && y < 16 && ((icon[y] >> (15 - x)) & 1) == 1;
+    }
+
+    /** Color del golpe: el emblema para los tuyos, el elemento de su ataque para los enemigos. */
+    private int hitColor(U u) {
+        if (u.ally) return CREST_COLOR[u.crest];
+        if (u.id >= 0 && u.id < Data.digiAttack.length && Data.elemColors.length > 0) return Data.elemColors[Data.digiAttack[u.id][1]][1] | 0xFF000000;
+        return 0xFFFF8A1E;
+    }
+
+    private void drawUnit(Canvas c, U u, int i, long now, boolean acting) { drawUnit(c, u, i, now, null); }
+
+    private void drawUnit(Canvas c, U u, int i, long now, Bitmap force) {
         if (u.dead() && now - u.deadAt > 700) { u.box.setEmpty(); return; }
-        String anim = acting && Data.hasAnim(u.id, "attack") ? "attack" : "idle";
-        Bitmap b = Data.frame(getContext(), u.id, anim, now + i * 333L);
+        Bitmap b = force != null ? force : Data.frame(getContext(), u.id, "idle", now + i * 333L);
         if (b == null) b = Data.sprite(getContext(), u.id);
         if (b == null) return;
         float ah = arenaBot - arenaTop;
@@ -378,11 +434,20 @@ public class TalesView extends View {
         }
     }
 
-    /** Chispazo en el punto de choque. */
+    /** Impacto: explosion (nube, nucleo blanco, rayos, anillo y chispas) del color del golpe, y chispazo. */
     private void drawImpact(Canvas c, Atk k, long now) {
-        long e = now - k.start - DASH;
+        long eb = now - k.start - DASH - k.fire;
+        if (eb >= 0 && eb < BURST) {
+            float f = eb / (float) BURST;
+            float grow = 0.55f + 0.6f * (1 - (1 - f) * (1 - f) * (1 - f));
+            float alpha = f < 0.6f ? 1 : 1 - (f - 0.6f) / 0.4f;
+            int ca = hitColor(k.a);
+            drawBurst(c, k.b.x - (k.a.ally ? 8 : -8) * d, k.b.y - (arenaBot - arenaTop) * 0.10f, (arenaBot - arenaTop) * 0.12f,
+                    ca, Theme.light(ca, 0.45f), grow, alpha, f * 0.6f, (int) (k.start % 1000));
+        }
+        long e = eb;
         if (e < 0 || e > 220) return;
-        float f = e / 220f, cx = (k.a.x + k.b.x) / 2, cy = Math.min(k.a.y, k.b.y) - (arenaBot - arenaTop) * 0.09f;
+        float f = e / 220f, cx = k.b.x - (k.a.ally ? 20 : -20) * d, cy = k.b.y - (arenaBot - arenaTop) * 0.10f;
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < 10; i++) {
             double ang = i * Math.PI / 5 + k.start % 7;
@@ -490,17 +555,13 @@ public class TalesView extends View {
             boolean dim = plan && chainLen > 0 && !picked && !reachable;
             drawCrestTile(c, colX(col), rowY(r), rad, k, picked, dim, now);
         }
-        // simbolo de ataque (cuadrado)
+        // simbolo de ataque: una explosion con la mezcla de los colores elegidos, que brilla mas cuanto mas llevas
         boolean ready = chainLen == 4;
-        float pulse = ready ? 0.5f + 0.5f * (float) Math.sin(now / 160.0) : 0;
-        if (ready) {
-            for (int g = 3; g >= 1; g--) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 5 * d); p.setColor(((int) ((30 + 40 * pulse) / g) << 24) | 0xFF8A1E);
-                c.drawRect(rAttack, p);
-            }
-        }
-        if (boom != null) { smooth.setAlpha(ready ? 255 : 90); c.drawBitmap(boom, null, rAttack, smooth); smooth.setAlpha(255); }
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor(ready ? 0xFFFFB266 : 0x55FF8A1E); c.drawRect(rAttack, p);
+        float pulse = 0.5f + 0.5f * (float) Math.sin(now / 170.0);
+        int[] mix = chainMix();
+        float grow = ready ? 1f + 0.06f * pulse : 0.82f + 0.04f * chainLen;
+        float alpha = ready ? 1f : 0.35f + 0.15f * chainLen;
+        drawBurst(c, rAttack.centerX(), rAttack.centerY(), rAttack.width() * 0.42f, mix[0], mix[1], grow, alpha, now / 4000f, 7);
         if (plan && chainLen == 0) {
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT2);
             c.drawText("Empieza por la izquierda", colX(1) + cell * 0.54f, boardTop - 2 * d, t);
@@ -535,6 +596,91 @@ public class TalesView extends View {
                 smooth.setXfermode(null);
             }
             smooth.setAlpha(255);
+        }
+    }
+
+    /** {color principal, color del nucleo}: media de los emblemas elegidos (bien saturada) y el que mas se repite. */
+    private int[] chainMix() {
+        if (chainLen == 0) return new int[]{0xFFFF8A1E, 0xFFFFD08A};
+        int r = 0, g = 0, b = 0; int[] cnt = new int[8]; int top = 0;
+        for (int i = 0; i < chainLen; i++) {
+            int k = board[chain[i]][i], col = CREST_COLOR[k];
+            r += Color.red(col); g += Color.green(col); b += Color.blue(col);
+            if (++cnt[k] > cnt[top] || (cnt[k] == cnt[top] && k == board[chain[i]][i])) top = k;
+        }
+        float[] hsv = new float[3];
+        Color.colorToHSV(Color.rgb(r / chainLen, g / chainLen, b / chainLen), hsv);
+        hsv[1] = Math.max(hsv[1], 0.7f); hsv[2] = Math.max(hsv[2], 0.95f);
+        return new int[]{Color.HSVToColor(hsv), Theme.light(CREST_COLOR[top], 0.4f)};
+    }
+
+    // forma fija de la nube (angulo, distancia y radio de cada bola), como las explosiones de la hoja de efectos
+    private static final float[][] PUFF = {
+            {0.0f, 0.50f, 0.40f}, {0.75f, 0.55f, 0.36f}, {1.5f, 0.42f, 0.42f}, {2.3f, 0.56f, 0.34f}, {3.1f, 0.50f, 0.40f},
+            {3.9f, 0.48f, 0.36f}, {4.6f, 0.40f, 0.44f}, {5.4f, 0.54f, 0.35f}, {0.4f, 0.20f, 0.46f}, {3.5f, 0.22f, 0.44f}};
+
+    /**
+     * Explosion brillante: halo, nube de bolas con borde oscuro, brillos claros, nucleo blanco, rayos, anillo y chispas.
+     * grow: tamaño (1 = normal); alpha 0..1; spin: giro de los rayos; seed: colocacion de las chispas.
+     */
+    private void drawBurst(Canvas c, float cx, float cy, float R, int ca, int cb, float grow, float alpha, float spin, int seed) {
+        float g = R * grow;
+        int A = (int) (255 * Math.max(0, Math.min(1, alpha)));
+        if (A <= 0) return;
+        // halo
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.RadialGradient(cx, cy, g * 1.7f, new int[]{(ca & 0xFFFFFF) | ((A * 140 / 255) << 24), (ca & 0xFFFFFF) | ((A * 50 / 255) << 24), ca & 0xFFFFFF},
+                new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, g * 1.7f, p);
+        p.setShader(null);
+        float pg = g * 1.22f;                               // la nube un poco mas grande que el nucleo
+        // borde oscuro de la nube
+        int rim = Theme.shade(ca, 0.6f);
+        for (float[] q : PUFF) {
+            p.setColor((rim & 0xFFFFFF) | ((A * 200 / 255) << 24));
+            c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f + g * 0.04f, q[2] * pg * 1.14f, p);
+        }
+        // nube
+        for (int i = 0; i < PUFF.length; i++) {
+            float[] q = PUFF[i];
+            int col = Theme.mix(ca, cb, i / (float) PUFF.length * 0.6f);
+            p.setColor((col & 0xFFFFFF) | (A << 24));
+            c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f, q[2] * pg, p);
+        }
+        // brillos claros arriba a la izquierda de algunas bolas
+        for (int i = 0; i < PUFF.length; i += 2) {
+            float[] q = PUFF[i];
+            p.setColor((Theme.light(cb, 0.5f) & 0xFFFFFF) | ((A * 150 / 255) << 24));
+            c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg - q[2] * pg * 0.3f, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f - q[2] * pg * 0.3f, q[2] * pg * 0.35f, p);
+        }
+        // nucleo blanco
+        p.setShader(new android.graphics.RadialGradient(cx, cy, g * 0.62f, new int[]{(A << 24) | 0xFFFFFF, (A << 24) | (Theme.light(cb, 0.6f) & 0xFFFFFF), cb & 0xFFFFFF},
+                new float[]{0f, 0.45f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, g * 0.62f, p);
+        p.setShader(null);
+        // rayos (4 largos y 4 cortos) que giran despacio
+        for (int i = 0; i < 8; i++) {
+            double ang = spin * Math.PI * 2 + i * Math.PI / 4;
+            float L = g * (i % 2 == 0 ? 1.35f : 0.9f), wdt = g * (i % 2 == 0 ? 0.09f : 0.06f);
+            float ex = cx + (float) Math.cos(ang) * L, ey = cy + (float) Math.sin(ang) * L;
+            float nx = (float) -Math.sin(ang) * wdt, ny = (float) Math.cos(ang) * wdt;
+            Path ray = new Path();
+            ray.moveTo(cx + nx, cy + ny); ray.lineTo(ex, ey); ray.lineTo(cx - nx, cy - ny); ray.close();
+            p.setColor(((A * (i % 2 == 0 ? 210 : 140) / 255) << 24) | 0xFFFFFF);
+            c.drawPath(ray, p);
+        }
+        // anillo
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f * d, g * 0.05f));
+        p.setColor(((A * 110 / 255) << 24) | (Theme.light(ca, 0.5f) & 0xFFFFFF));
+        c.drawCircle(cx, cy, g * 1.18f, p);
+        // chispas
+        p.setStyle(Paint.Style.FILL);
+        Random sr = new Random(seed);
+        for (int i = 0; i < 12; i++) {
+            double ang = sr.nextDouble() * Math.PI * 2;
+            float dist = g * (1.0f + sr.nextFloat() * 0.6f), sz = d * (1.2f + sr.nextFloat() * 1.6f);
+            p.setColor(((A * (150 + sr.nextInt(105)) / 255) << 24) | (i % 3 == 0 ? (cb & 0xFFFFFF) : 0xFFFFFF));
+            c.drawCircle(cx + (float) Math.cos(ang + spin) * dist, cy + (float) Math.sin(ang + spin) * dist * 0.85f, sz, p);
         }
     }
 
@@ -575,7 +721,7 @@ public class TalesView extends View {
         Atk k = queue.get(qi);
         if (k.b == null || now < k.start) return;
         long e = now - k.start;
-        float W = getWidth(), side = k.a.ally ? 1 : -1, gap = 30 * d;
+        float W = getWidth(), side = k.a.ally ? 1 : -1, gap = 52 * d;
         float my = (k.a.hy + k.b.hy) / 2, ax = W / 2 - side * gap, bx = W / 2 + side * gap;
         if (e < DASH) {
             // salen disparados y frenan un poco antes de chocar (el defensor arranca un pelin despues)
@@ -585,7 +731,13 @@ public class TalesView extends View {
             k.b.x = k.b.hx + (bx - k.b.hx) * eb; k.b.y = k.b.hy + (my - k.b.hy) * eb;
             k.a.lean = side * 12 * (1 - ea) * Math.min(1, f / 0.05f);         // se inclinan hacia delante al correr
             k.b.lean = -side * 10 * (1 - eb) * Math.min(1, fb / 0.05f);
-        } else if (e < DASH + HOLD) {
+        } else if (e < DASH + k.fire) {
+            // se plantan uno frente al otro y el atacante lanza su ataque
+            float f = (e - DASH) / (float) k.fire;
+            k.a.x = ax - side * 5 * d * (float) Math.sin(Math.min(1, f * 3) * Math.PI); k.a.y = my;   // pequeño retroceso al disparar
+            k.b.x = bx; k.b.y = my;
+            k.a.lean = 0; k.b.lean = 0;
+        } else if (e < DASH + k.fire + HOLD) {
             if (!k.hit) {
                 k.hit = true;
                 k.b.hp = Math.max(0, k.b.hp - k.dmg);
@@ -598,12 +750,12 @@ public class TalesView extends View {
                 nums.add(n);
                 Sfx.tap(getContext()); Fx.medium(getContext());
             }
-            float h = (e - DASH) / (float) HOLD, kb = (1 - h) * (1 - h);
+            float h = (e - DASH - k.fire) / (float) HOLD, kb = (1 - h) * (1 - h);
             k.a.x = ax - side * 6 * d * kb; k.a.y = my;                         // el que pega rebota un poco
             k.b.x = bx + side * 12 * d * (1 - kb) + side * 6 * d * kb; k.b.y = my;   // el que recibe sale despedido
             k.a.lean = -side * 4 * kb; k.b.lean = side * 14 * kb;
-        } else if (e < DASH + HOLD + BACK) {
-            float f = (e - DASH - HOLD) / (float) BACK, ee = f * f * (3 - 2 * f);
+        } else if (e < DASH + k.fire + HOLD + BACK) {
+            float f = (e - DASH - k.fire - HOLD) / (float) BACK, ee = f * f * (3 - 2 * f);
             float sb = bx + side * 12 * d;
             k.a.x = ax + (k.a.hx - ax) * ee; k.a.y = my + (k.a.hy - my) * ee;
             k.b.x = sb + (k.b.hx - sb) * ee; k.b.y = my + (k.b.hy - my) * ee;
