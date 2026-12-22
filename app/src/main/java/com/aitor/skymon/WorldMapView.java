@@ -33,6 +33,11 @@ final class WorldMapView extends View {
     final List<Friend> friends = new ArrayList<>();
     int sel = -1;
     OnNode onNode;
+    // camara: zoom (1 = el mapa entero cabe a lo ancho) y centro en coordenadas del mapa
+    private float zoom = 2.4f, camX = -1, camY = -1;
+    private float offX, offY;                                       // desplazamiento en pantalla del mapa ya escalado
+    private final android.view.ScaleGestureDetector pinch;
+    private final android.view.GestureDetector gest;
     private String bubble;
     private float bubX, bubY;
     private long bubUntil;
@@ -60,16 +65,54 @@ final class WorldMapView extends View {
         } catch (Exception ignored) { }
         nodes = n; mw = w; mh = h;
         t.setTypeface(Theme.font());
+        pinch = new android.view.ScaleGestureDetector(a, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                float fx = (d.getFocusX() - offX) / sc(), fy = (d.getFocusY() - offY) / sc();   // punto del mapa bajo los dedos
+                zoom = Math.max(1f, Math.min(5f, zoom * d.getScaleFactor()));
+                camX = fx - (d.getFocusX() - getWidth() / 2f) / sc();
+                camY = fy - (d.getFocusY() - getHeight() / 2f) / sc();
+                invalidate();
+                return true;
+            }
+        });
+        gest = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                camX += dx / sc(); camY += dy / sc(); invalidate(); return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) { tap(e.getX(), e.getY()); return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) {             // doble toque: acercar / alejar ahi
+                float fx = (e.getX() - offX) / sc(), fy = (e.getY() - offY) / sc();
+                zoom = zoom > 1.6f ? 1f : 2.6f;
+                camX = fx; camY = fy; invalidate(); return true;
+            }
+        });
+    }
+
+    /** Centra el mapa en una zona y lo amplia (al abrir el Mapa: tu zona actual). */
+    void focusOn(int i, float z) {
+        if (i < 0 || i >= nodes.length) return;
+        zoom = z; camX = nodes[i][0]; camY = nodes[i][1] - 6;
+        invalidate();
+    }
+
+    /** Mantiene el mapa dentro de la vista (si es mas pequeno que la vista, centrado). */
+    private void clampCam() {
+        float s = sc(), vw = getWidth() / s, vh = getHeight() / s;
+        camX = mw <= vw ? mw / 2f : Math.max(vw / 2f, Math.min(mw - vw / 2f, camX));
+        camY = mh <= vh ? mh / 2f : Math.max(vh / 2f, Math.min(mh - vh / 2f, camY));
+        offX = getWidth() / 2f - camX * s; offY = getHeight() / 2f - camY * s;
     }
 
     int nodeCount() { return nodes.length; }
 
     @Override protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws);
-        setMeasuredDimension(w, Math.round(w * mh / (float) mw));
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        setMeasuredDimension(w, Math.min(Math.round(w * 1.05f), Math.round(screenH * 0.58f)));   // ventana del mapa (con zoom dentro)
     }
 
-    private float sc() { return getWidth() / (float) mw; }
+    private float sc() { return getWidth() / (float) mw * zoom; }
 
     /** Punto pixelado de 7x7 pixeles del mapa: contorno oscuro, relleno y brillo. */
     private static final String[] DOT = {"..ooo..", ".offfo.", "offhffo", "offfffo", "offfffo", ".offfo.", "..ooo.."};
@@ -86,7 +129,13 @@ final class WorldMapView extends View {
     @Override protected void onDraw(Canvas c) {
         if (world == null) return;
         long now = SystemClock.uptimeMillis();
+        if (camX < 0 && a.game != null) focusOn(Math.max(0, a.game.areaCur), 2.4f);
         float s = sc();
+        clampCam();
+        p.setColor(0xFF2F5058);                                         // mar fuera del mapa (cuando se aleja del todo)
+        c.drawRect(0, 0, getWidth(), getHeight(), p);
+        c.save();
+        c.translate(offX, offY);
         Data.draw(c, world, new RectF(0, 0, mw * s, mh * s), px);
         drawParticles(c, s, now);
         Game g = a.game;
@@ -130,6 +179,7 @@ final class WorldMapView extends View {
                 Data.draw(c, ic, new RectF(x - ww / 2, y - hh - hop, x + ww / 2, y - hop), px);
             }
         }
+        c.restore();
         if (bubble != null && now < bubUntil) drawBubble(c, s);
         postInvalidateOnAnimation();
     }
@@ -209,11 +259,12 @@ final class WorldMapView extends View {
         float tw = 0;
         for (String l : lines) tw = Math.max(tw, t.measureText(l));
         float lh = 15 * d, bw = tw + 16 * d, bh = lines.length * lh + 10 * d;
-        float bx = Math.max(4 * d, Math.min(getWidth() - bw - 4 * d, bubX - bw / 2)), by = Math.max(4 * d, bubY - bh - 10 * d);
+        float sx = bubX + offX, sy = bubY + offY;
+        float bx = Math.max(4 * d, Math.min(getWidth() - bw - 4 * d, sx - bw / 2)), by = Math.max(4 * d, sy - bh - 10 * d);
         float u = Math.max(2, Math.round(2 * d));
         p.setColor(0xFF14182B);                                    // caja pixel con esquinas en escalon y piquito
         c.drawRect(bx + u, by, bx + bw - u, by + bh, p); c.drawRect(bx, by + u, bx + bw, by + bh - u, p);
-        float tipX = Math.max(bx + 3 * u, Math.min(bx + bw - 4 * u, bubX));
+        float tipX = Math.max(bx + 3 * u, Math.min(bx + bw - 4 * u, sx));
         c.drawRect(tipX - 2 * u, by + bh - u, tipX + 2 * u, by + bh + u, p); c.drawRect(tipX - u, by + bh + u, tipX + u, by + bh + 2 * u, p);
         p.setColor(0xFFFFFFFF);
         c.drawRect(bx + 2 * u, by + u, bx + bw - 2 * u, by + bh - u, p); c.drawRect(bx + u, by + 2 * u, bx + bw - u, by + bh - 2 * u, p);
@@ -223,9 +274,14 @@ final class WorldMapView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN) return true;
-        if (e.getAction() != MotionEvent.ACTION_UP) return true;
-        float s = sc(), x = e.getX(), y = e.getY();
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        pinch.onTouchEvent(e);
+        if (!pinch.isInProgress()) gest.onTouchEvent(e);
+        return true;
+    }
+
+    private void tap(float sx_, float sy_) {
+        float s = sc(), x = sx_ - offX, y = sy_ - offY;
         // primero los amigos (estan encima de los puntos)
         Friend best = null; float bd = (11 * s) * (11 * s);
         for (Friend f : friends) {
@@ -237,7 +293,7 @@ final class WorldMapView extends View {
             bubble = "Hey, soy el compañero de " + best.name + "\ny estamos luchando con dedicación";
             bubX = best.x; bubY = best.y - 6 * s; bubUntil = SystemClock.uptimeMillis() + 4000;
             Sfx.tab(a);
-            return true;
+            return;
         }
         int bi = -1; bd = (12 * s) * (12 * s);
         for (int i = 0; i < nodes.length; i++) {
@@ -245,6 +301,5 @@ final class WorldMapView extends View {
             if (dd < bd) { bd = dd; bi = i; }
         }
         if (bi >= 0) { sel = bi; bubble = null; if (onNode != null) onNode.picked(bi); }
-        return true;
     }
 }

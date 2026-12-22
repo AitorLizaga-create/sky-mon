@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
         mapList = new LinearLayout(this);
         mapList.setOrientation(LinearLayout.VERTICAL);
         l.addView(mapList);
-        l.addView(note("Toca un punto para ver la zona. Gana 3 combates en ella y aparecerá el jefe: si lo vences, se abre la siguiente. Toca a los Digimon de tus amigos para saludarlos."));
+        l.addView(note("Pellizca para acercar o alejar, arrastra para moverte y toca dos veces para cambiar el zoom. Toca un punto para ver la zona: gana 3 combates y aparecerá el jefe; si lo vences, se abre la siguiente. Toca a los Digimon de tus amigos para saludarlos."));
         sv.addView(l);
         return sv;
     }
@@ -1038,6 +1038,7 @@ public class MainActivity extends Activity {
     private void buildMapList() {
         if (worldMap == null) return;
         worldMap.sel = Math.min(game.areaCur, Data.areas.size() - 1);
+        worldMap.focusOn(worldMap.sel, 2.4f);                             // se abre ampliado en tu nivel
         showMapInfo(worldMap.sel);
         if (!Cloud.on(this)) return;
         Social.call(this, "GET", "/api/social/friends", null, (ok, err) -> {
@@ -1090,6 +1091,7 @@ public class MainActivity extends Activity {
             game.areaCur = idx; game.areaWins = 0; game.save(this);
             Sfx.ok(this);
             worldMap.sel = idx;
+            worldMap.focusOn(idx, 2.4f);
             showMapInfo(idx);
         }), wrap());
     }

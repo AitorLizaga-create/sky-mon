@@ -79,14 +79,14 @@ paint = (cum < bay[None]).sum(0).clip(0, 4)
 
 PAL = {
     ICE:    ['#aebfc8', '#c2d2da', '#d5e2e8', '#e6eff2', '#f5f9fa'],
-    FOREST: ['#4f5e26', '#5d6d2d', '#6c7c35', '#7b8b3d', '#8c9b47'],
-    PLAIN:  ['#77742b', '#868333', '#95923b', '#a4a044', '#b2ae4f'],
-    DESERT: ['#9c7f58', '#ab8d64', '#b99b71', '#c7a97e', '#d4b78c'],
+    FOREST: ['#2f5a2a', '#386a2e', '#427a34', '#4e8a3a', '#5c9a42'],
+    PLAIN:  ['#5a8432', '#669438', '#74a43e', '#82b246', '#92c050'],
+    DESERT: ['#c08a5a', '#cc9866', '#d8a874', '#e2b884', '#ecc896'],
     LAVA:   ['#2a1814', '#36201a', '#432a21', '#513329', '#5f3d31'],
 }
 # paletas de paso (franjas entre biomas): hierba seca, nieve sobre hierba, ceniza, arena roja
 TRANS = {
-    'dry':   ['#837246', '#92804e', '#a18e57', '#b09c61', '#bea96b'],
+    'dry':   ['#8a8a46', '#9a984e', '#aaa658', '#b8b262', '#c6be6e'],
     'slush': ['#8f9a7e', '#a1ab91', '#b4bea5', '#c8d0bb', '#dce2d2'],
     'ash':   ['#5a4630', '#664f36', '#72583c', '#7e6142', '#8a6a48'],
     'red':   ['#6e4232', '#7c4b39', '#8a5440', '#985d47', '#a6664e'],
@@ -472,6 +472,47 @@ def make_volcano(w=47, h=32):
                     spr[j, i, :3] = hexc('#ffd23f' if dx == 0 and j % 4 == 0 else '#ff6a00' if dx == 0 else '#c23a00')
     return outline_of(spr, '#0c0607')
 
+def make_volcano2(seed=3, w=35, h=26):
+    """volcan pequeno y detallado: laderas con facetas y estratos de ceniza, crater con borde que brilla,
+    coladas de lava que se ramifican y base tramada (sin contorno abajo, para que se funda con el suelo)"""
+    r_ = np.random.default_rng(seed)
+    spr = np.zeros((h, w, 4), np.uint8)
+    ramp = ['#1a0f0e', '#2a1816', '#3e2420', '#56342a', '#704636', '#8a5a44']
+    crater_y, crater_hw = 4, 4.5
+    for i in range(w):
+        dx = (i + 0.5 - w / 2) / (w / 2)
+        top = crater_y + abs(dx) ** 1.25 * (h - crater_y - 1) - (0 if abs(dx) > crater_hw / (w / 2) else 0)
+        for j in range(int(top), h):
+            if j == h - 1 and BAYER[j % 4, i % 4] < abs(dx): continue          # base deshilachada
+            lit = dx < 0
+            k = (4 if lit else 2) - int((j - top) / (h - top + 1) * 1.6 + BAYER[j % 4, i % 4] * 0.9)
+            if abs(dx) < 0.35 and lit: k += 1                                   # cara de la luz
+            if (j * 3 + int(abs(dx) * 40)) % 7 == 0: k -= 1                      # estratos de ceniza
+            if (i * 5 + j) % 11 == 0 and j > top + 2: k -= 1                     # piedras sueltas
+            spr[j, i, :3] = hexc(ramp[int(np.clip(k, 0, 5))]); spr[j, i, 3] = 255
+    cx = w / 2
+    for i in range(int(cx - crater_hw), int(cx + crater_hw) + 1):            # crater: borde claro, lava dentro
+        for j in (crater_y - 1, crater_y, crater_y + 1):
+            if 0 <= i < w and 0 <= j < h:
+                inner = abs(i + 0.5 - cx) < crater_hw - 1.2 and j >= crater_y
+                spr[j, i, :3] = hexc(('#fff2a0' if (i + j) % 3 == 0 else '#ffd23f') if inner and j == crater_y else '#ff7a1a' if inner else '#8a5a44' if i < cx else '#56342a')
+                spr[j, i, 3] = 255
+    def flow(x, y, dirx, life):                                           # coladas que bajan y se ramifican
+        for _ in range(life):
+            ix, iy = int(round(x)), int(round(y))
+            if not (0 <= ix < w and 0 <= iy < h) or not spr[iy, ix, 3]: return
+            spr[iy, ix, :3] = hexc('#ffd23f' if r_.random() < 0.35 else '#ff8a2a')
+            if 0 <= ix + 1 < w and spr[iy, ix + 1, 3]: spr[iy, ix + 1, :3] = hexc('#c23a10')
+            y += 1; x += dirx * r_.uniform(0.2, 0.8) + r_.uniform(-0.4, 0.4)
+            if r_.random() < 0.08 and life > 6: flow(x, y, -dirx, int(life * 0.5))
+    flow(cx - 2, crater_y + 2, -1, 18); flow(cx + 1.5, crater_y + 2, 1, 14); flow(cx - 0.5, crater_y + 2, 0.2, 20)
+    # contorno oscuro solo arriba y a los lados (abajo se funde con el suelo)
+    m = spr[..., 3] > 0
+    edge = ndimage.binary_dilation(m) & ~m
+    edge[h - 3:, :] = False
+    spr[edge, :3] = hexc('#0c0607'); spr[edge, 3] = 255
+    return spr
+
 # ------------------------------------------------------------------ nucleos urbanos (casas alrededor de una plaza, sin murallas)
 ROOFS = {'terracota': ['#4a1c12', '#7a3220', '#a84a30', '#cc6c48', '#e08c62'],
          'marron':    ['#34201a', '#523422', '#704a32', '#8e6446', '#ac7e5a'],
@@ -852,7 +893,7 @@ def grove(b, count, n_rng, R, mix, need=0.5):
             x, y = int(cx + math.cos(a) * r), int(cy + math.sin(a) * r * 0.7)
             if not onland(x, y, 3) or road[y, x] or river[y, x]: continue
             if any((x - px_) ** 2 + (y - py_) ** 2 < 25 for px_, py_ in placed): continue
-            if not all((x - a_) ** 2 + (y - b_) ** 2 >= (3 + c_) ** 2 for a_, b_, c_ in used if c_ >= 6.5 or True) and not placed: continue
+            if not free(x, y - 6, 3): continue                          # ni encima de picos, pueblos ni volcan
             sp = main if rng.random() < 0.6 else mix[int(rng.integers(0, len(mix)))]
             placed.append((x, y)); deco.append((y, x, tree_at(x, y, sp)))
         used.append((cx, cy, R * 0.8))
@@ -911,23 +952,32 @@ def hill_at(x, y):
     return lambda: (shadow(x + 2, y, 5, 1), blit(x, y, spr))
 
 # primero lo grande (reserva su sitio), luego lo pequeno
-VOLC = make_volcano(55, 38)
+VOLC = make_volcano2()
 vol_tops = []
 lava_in = ndimage.distance_transform_edt(land & (biome == LAVA) & ~river)
 for _ in range(1):                                                        # con un volcan basta, en el extremo derecho
-    cand = np.where(lava_in >= 9)
+    cand = np.where(lava_in >= min(12, lava_in.max() * 0.75))             # lejos del borde para que no se salga
     k_ = int(np.argmax(cand[1]))
     y, x = int(cand[0][k_]), int(cand[1][k_])
     if lava_in[y, x] < 6: break
     used.append((x, y - 6, 18))
-    deco.append((y + 9, x, (lambda X, Y: (lambda: blit(X, Y, VOLC)))(x, y + 9)))
-    vol_tops.append([int(x), int(y + 9 - 37)])
-    VOLC_POS = (int(x), int(y + 9))
+    deco.append((y + 2, x, (lambda X, Y: (lambda: (shadow(X + 4, Y, 15, 2), blit(X, Y, VOLC))))(x, y + 2)))
+    vol_tops.append([int(x), int(y + 2 - 25)])
+    VOLC_POS = (int(x), int(y + 2))
     lava_in[max(0, y - 60):y + 60, max(0, x - 60):x + 60] = 0
 
 # pueblos compactos amurallados (la ciudad grande en el centro y aldeas junto a algunas zonas)
 ALDEA = np.array(Image.open('tools/worldmap/aldea_pixel.png').convert('RGBA'))
 ALDEA[..., 3] = np.where(ALDEA[..., 3] > 127, 255, 0)
+# se le quita el bloque de tierra de debajo (el lateral del diorama) para que se asiente en el terreno
+_GROUND = {(0x77, 0xaa, 0x5b), (0x2c, 0x60, 0x58), (0xe6, 0xca, 0x97)}
+for _x in range(ALDEA.shape[1]):
+    _low = -1
+    for _y in range(ALDEA.shape[0] // 2, ALDEA.shape[0]):
+        if ALDEA[_y, _x, 3] and tuple(int(c) for c in ALDEA[_y, _x, :3]) in _GROUND: _low = _y
+    if _low >= 0: ALDEA[_low + 1:, _x, 3] = 0
+_ys = np.where(ALDEA[..., 3].any(1))[0]
+ALDEA = ALDEA[:_ys.max() + 1]
 def place_town(u, v, cols, nrows, big, seed, use_asset=True):
     spr = ALDEA if use_asset else make_village(seed, cols * nrows + (3 if big else 1), big)
     h_, w_ = spr.shape[:2]
@@ -942,7 +992,7 @@ def place_town(u, v, cols, nrows, big, seed, use_asset=True):
             if road_thin[ya:y + 1, xa:xa + w_][op].any(): continue
             if not big and river[ya:y + 1, xa:xa + w_][op].mean() > 0.04: continue   # la ciudad grande puede estar sobre el Ebro
             if not free(x, y - h_ // 2, max(w_, h_) * 0.42): continue
-            used.append((x, y - h_ // 2, max(w_, h_) * 0.32))
+            used.append((x, y - h_ // 2, max(w_, h_) * 0.48))
             river[max(0, ya - 4):y + 8, max(0, xa - 9):xa + w_ + 9] = True    # nada encima ni pegado (arboles incluidos)
             deco.append((y, x, (lambda X, Y: (lambda: (shadow(X + 3, Y + 1, w_ // 2, 2), blit(X, Y, spr))))(x, y)))
             return (x, y)
@@ -1036,19 +1086,19 @@ def grow_range(b, n_peaks, rock=None, snow=0.32, big=1.0, seed=0, need=0.5, trie
     for _ in range(tries):
         x0, y0 = int(rng.integers(10, W - 10)), int(rng.integers(20, H - 10))
         if not onland(x0, y0, 3) or WEIGHTS[b, y0, x0] < need or block[y0, x0]: continue
-        ang = rng.uniform(0, math.pi)
+        ang = rng.uniform(-0.45, 0.45)                                 # casi horizontal: asi se lee como sierra
         chain = []
         for sgn in (1, -1):                                            # crece hacia los dos lados
             x, y = float(x0), float(y0)
             for k in range(n_peaks):
                 if k or sgn == 1:
                     if not (0 <= int(y) < H and 0 <= int(x) < W): break
-                    ok = onland(x, y, 3) and WEIGHTS[b, int(y), int(x)] >= need * 0.8 and not block[max(0, int(y) - 8):int(y) + 2, max(0, int(x) - 6):int(x) + 7].any()
+                    ok = onland(x, y, 3) and WEIGHTS[b, int(y), int(x)] >= need * 0.8 and not block[max(0, int(y) - int(9 * big)):int(y) + 2, max(0, int(x) - int(6 * big)):int(x) + int(6 * big) + 1].any()
                     ok = ok and free(int(x), int(y), 6)
                     if not ok: break
                     chain.append((int(x), int(y)))
-                ang += rng.uniform(-0.35, 0.35)
-                x += math.cos(ang) * sgn * rng.uniform(8, 11); y += math.sin(ang) * sgn * rng.uniform(4, 6)
+                ang = float(np.clip(ang + rng.uniform(-0.3, 0.3), -0.6, 0.6))
+                x += math.cos(ang) * sgn * rng.uniform(9, 12) * big; y += math.sin(ang) * sgn * rng.uniform(5, 8) * big
         if len(chain) > len(best): best = chain
         if len(best) >= n_peaks: break
     if len(best) < 2: return 0
@@ -1058,11 +1108,11 @@ def grow_range(b, n_peaks, rock=None, snow=0.32, big=1.0, seed=0, need=0.5, trie
         sc = big * (0.6 + 0.5 * math.sin(t * math.pi))                   # mas altos en el centro de la cadena
         w_, h_ = int(31 * sc) | 1, int(26 * sc)
         spr = make_mountain(seed * 31 + k, w_, h_, rock=rock, snow=snow)
-        used.append((x, y - h_ // 3, 7))
+        used.append((x, y - h_ // 3, w_ * 0.42))
         deco.append((y, x, (lambda X, Y, S: (lambda: blit(X, Y, S)))(x, y, spr)))
     return len(best)
 # Pirineo en el hielo, sierras grises en el bosque y en el sur del desierto
-_ranges = (grow_range(ICE, 7, snow=0.45, big=1.0, seed=1, need=0.55), grow_range(ICE, 5, snow=0.45, big=0.85, seed=2, need=0.55),
+_ranges = (grow_range(ICE, 5, snow=0.45, big=0.7, seed=1, need=0.5), grow_range(ICE, 4, snow=0.45, big=0.65, seed=2, need=0.5), grow_range(ICE, 4, snow=0.45, big=0.6, seed=5, need=0.5),
       grow_range(FOREST, 5, rock=GREY_ROCK, snow=0.25, big=0.9, seed=3, need=0.45), grow_range(DESERT, 5, rock=GREY_ROCK, snow=0.0, big=0.85, seed=4, need=0.5))
 
 BUTTES = [make_butte(s, k) for s in range(2) for k in ('pillar', 'twin', 'mesa')]
