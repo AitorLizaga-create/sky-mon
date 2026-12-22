@@ -85,10 +85,10 @@ final class WorldMapView extends View {
             float x = nodes[i][0] * s, y = nodes[i][1] * s;
             int fill = i < unlocked && i != cur ? 0xFFFFD23F : i <= unlocked ? 0xFFFFFFFF : 0xFF6B7280;
             if (i == cur) fill = Theme.mix(0xFFFFFFFF, Theme.ACCENT, 0.5f + 0.5f * (float) Math.sin(now / 220.0));
-            float u = s * (i == sel ? 1.25f : 1f);
+            float u = s * (i == sel ? 1.6f : 1.3f);
             if (i == sel) {                                            // marco de seleccion
                 p.setColor(0xCCFFFFFF);
-                float r = 5.5f * u;
+                float r = 5.0f * u;
                 c.drawRect(x - r, y - r, x - r + u, y + r, p); c.drawRect(x + r - u, y - r, x + r, y + r, p);
                 c.drawRect(x - r, y - r, x + r, y - r + u, p); c.drawRect(x - r, y + r - u, x + r, y + r, p);
             }
@@ -102,8 +102,8 @@ final class WorldMapView extends View {
             if (ic == null) continue;
             int k = perNode[f.area]++;
             double ang = Math.PI * (0.15 + 0.7 * ((k * 0.37) % 1.0)) + Math.PI;     // repartidos por encima del punto
-            float fx = nodes[f.area][0] * s + (float) Math.cos(ang) * 10 * s, fy = nodes[f.area][1] * s + (float) Math.sin(ang) * 6 * s - 2 * s;
-            float hh = 11 * s, ww = hh * ic.getWidth() / ic.getHeight();
+            float fx = nodes[f.area][0] * s + (float) Math.cos(ang) * 13 * s, fy = nodes[f.area][1] * s + (float) Math.sin(ang) * 8 * s - 2 * s;
+            float hh = 14 * s, ww = hh * ic.getWidth() / ic.getHeight();
             float bob = (float) Math.sin(now / 300.0 + k) * 0.6f * s;
             f.x = fx; f.y = fy - hh / 2;
             p.setColor(0x55000000);
@@ -114,9 +114,9 @@ final class WorldMapView extends View {
         if (g.hasPet() && g.dead == 0 && cur >= 0 && cur < nodes.length) {
             Bitmap ic = Data.icon(a, g.id);
             if (ic != null) {
-                float hh = 16 * s, ww = hh * ic.getWidth() / ic.getHeight();
+                float hh = 21 * s, ww = hh * ic.getWidth() / ic.getHeight();
                 float hop = Math.abs((float) Math.sin(now / 260.0)) * 2.5f * s;
-                float x = nodes[cur][0] * s, y = nodes[cur][1] * s - 3 * s;
+                float x = nodes[cur][0] * s, y = nodes[cur][1] * s - 4 * s;
                 Data.draw(c, ic, new RectF(x - ww / 2, y - hh - hop, x + ww / 2, y - hop), px);
             }
         }
@@ -149,7 +149,7 @@ final class WorldMapView extends View {
         if (e.getAction() != MotionEvent.ACTION_UP) return true;
         float s = sc(), x = e.getX(), y = e.getY();
         // primero los amigos (estan encima de los puntos)
-        Friend best = null; float bd = (9 * s) * (9 * s);
+        Friend best = null; float bd = (11 * s) * (11 * s);
         for (Friend f : friends) {
             if (f.area < 0 || f.area >= nodes.length) continue;
             float dd = (f.x - x) * (f.x - x) + (f.y - y) * (f.y - y);
@@ -161,7 +161,7 @@ final class WorldMapView extends View {
             Sfx.tab(a);
             return true;
         }
-        int bi = -1; bd = (10 * s) * (10 * s);
+        int bi = -1; bd = (12 * s) * (12 * s);
         for (int i = 0; i < nodes.length; i++) {
             float dx = nodes[i][0] * s - x, dy = nodes[i][1] * s - y, dd = dx * dx + dy * dy;
             if (dd < bd) { bd = dd; bi = i; }
