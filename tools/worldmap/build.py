@@ -822,7 +822,7 @@ NODES_UV = [
     (0.53, 0.30), (0.53, 0.47), (0.40, 0.56), (0.455, 0.625),                    # llanura y ciudad (centro)
     (0.38, 0.77), (0.27, 0.88), (0.47, 0.89),                                    # desierto (abajo)
     (0.63, 0.75), (0.82, 0.86), (0.67, 0.58),                                    # lava (derecha)
-    (0.92, 0.27), (0.82, 0.15), (0.70, 0.105),                                   # mundo de nubes: entra por la derecha, sale arriba a la izquierda
+    (0.93, 0.25), (0.89, 0.07), (0.71, 0.06),                                    # mundo de nubes: entra por la derecha y bordea por arriba (el castillo queda en medio)
 ]
 nodes = [to_px(u, v) for u, v in NODES_UV]
 _areas = len(json.load(open('app/src/main/assets/data.json'))['areas'])
@@ -1740,11 +1740,15 @@ def make_gothic_castle(seed=2, W_=60, H_=76):
         for i in range(4): P(x + i, y, ST[0]); P(x + i, y + 1, RK[3])
     return outline_of(spr, '#262a4c')
 
-def place_on_cloud(spr, min_d=16, tries=500):
+def place_on_cloud(spr, min_d=16, tries=500, center=False):
     dist_c = ndimage.distance_transform_edt(cloud)
     cys, cxs = np.where(cloud & (dist_c > 3))
-    for _ in range(tries):
-        k = int(rng.integers(0, len(cys)))
+    if center:                                                            # lo mas cerca posible del centro del mundo de nubes
+        ccy, ccx = ndimage.center_of_mass(cloud)
+        order = np.argsort((cxs - ccx) ** 2 + (cys - (ccy + spr.shape[0] * 0.35)) ** 2)
+        tries = len(order)
+    for t_ in range(tries):
+        k = int(order[t_]) if center else int(rng.integers(0, len(cys)))
         x, y = int(cxs[k]), int(cys[k])
         w_, h_ = spr.shape[1], spr.shape[0]
         xa, ya = x - w_ // 2, y - h_ + 1
@@ -1760,7 +1764,9 @@ sky_occ = np.zeros((H, W), bool)
 sky_spots = [tuple(map(int, n_)) for n_ in nodes[-3:]]                     # no tapar los puntos de las nubes
 sky_items = []
 PALACE = make_gothic_castle()
-for spr, md in [(PALACE, 44), (make_fountain(), 18), (make_arch(), 18), (make_orb(), 12), (make_orb(), 12),
+_r = place_on_cloud(PALACE, 44, center=True)                             # el castillo, en medio
+if _r: sky_items.append((_r, PALACE))
+for spr, md in [ (make_fountain(), 18), (make_arch(), 18), (make_orb(), 12), (make_orb(), 12),
                 (make_column(16), 10), (make_column(16, broken=True), 10), (make_column(14), 10), (make_blossom(5, 'rosa'), 14),
                 (make_blossom(6, 'blanco'), 14), (make_blossom(7, 'oro'), 14), (make_arch(), 18)]:
     r = place_on_cloud(spr, md)
