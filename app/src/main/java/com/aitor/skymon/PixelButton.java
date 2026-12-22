@@ -50,6 +50,7 @@ public class PixelButton extends View {
         t.setLetterSpacing(0.05f);
         glow.setMaskFilter(new BlurMaskFilter(10 * d, BlurMaskFilter.Blur.NORMAL));
         setLayerType(LAYER_TYPE_SOFTWARE, null);
+        setContentDescription(label);      // el nombre ya no se pinta, pero lo leen los lectores de pantalla
     }
 
     void onPress(Runnable r) { action = r; }
@@ -90,16 +91,14 @@ public class PixelButton extends View {
         bx.setBounds((int) r.left, (int) r.top, (int) r.right, (int) r.bottom);
         bx.draw(c);
         // icono 16x16 pixel a pixel
-        float cell = Math.min((w - 20 * d) / 16f, (h - 26 * d) / 16f);
+        float cell = Math.min((w - 18 * d) / 16f, (h - 18 * d) / 16f);       // sin texto: el icono ocupa el boton
         cell = Math.max(1, (float) Math.floor(cell));
-        float ox = (w - cell * 16) / 2f, oy = 7 * d + (pressed ? 1.5f * d : 0);
+        float ox = (w - cell * 16) / 2f, oy = (h - cell * 16) / 2f + (pressed ? 1.5f * d : 0);
         px.setColor(fg);
         if (icon != null)
             for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
                 if (((icon[y] >> (15 - x)) & 1) == 1)
                     c.drawRect(ox + x * cell, oy + y * cell, ox + (x + 1) * cell + 0.5f, oy + (y + 1) * cell + 0.5f, px);
-        t.setColor(blink ? 0xFFFF8A8A : mix(0xFFB8C4E0, BLUE, blue));
-        c.drawText(label.toUpperCase(), w / 2f, h - 7 * d, t);
         if (blue > 0 && !pressed || alert) postInvalidateOnAnimation();
     }
 

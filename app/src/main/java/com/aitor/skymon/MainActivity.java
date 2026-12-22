@@ -391,7 +391,7 @@ public class MainActivity extends Activity {
         };
         LinearLayout row = null;
         for (int i = 0; i < acts.length; i++) {
-            if (i % 5 == 0) { row = new LinearLayout(this); grid.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (78 * d))); }
+            if (i % 5 == 0) { row = new LinearLayout(this); grid.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (64 * d))); }
             Object[] a = acts[i];
             PixelButton pb = new PixelButton(this, (String) a[0], (String) a[1]);
             pb.onPress(() -> { Sfx.tap(this); ((Runnable) a[2]).run(); });
