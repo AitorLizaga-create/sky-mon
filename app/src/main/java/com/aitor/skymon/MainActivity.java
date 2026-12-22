@@ -362,7 +362,7 @@ public class MainActivity extends Activity {
         statsText = new TextView(this) {
             @Override protected void onDraw(Canvas c) { drawStats(c, this); }
         };
-        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (250 * d)));
+        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (276 * d)));
         sv.addView(l);
         return sv;
     }
@@ -459,30 +459,43 @@ public class MainActivity extends Activity {
         // en Normal los errores de cuidado no se ven (como en el vpet): esa fila pasa a ser el % de victorias
         boolean ez = easy(this);
         int pct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
-        int[][] rows = {{game.hunger, 4, 0xFFFF9F1C, 0xFF4A3B2A}, {game.strength, 4, 0xFFFF3B5C, 0xFF4A2A2E},
-                ez ? new int[]{Math.min(game.careMistakes, 10), 10, 0xFFAB47BC, 0xFF3B2A4A} : new int[]{(pct + 5) / 10, 10, 0xFF66BB6A, 0xFF263B2A},
-                {Math.min(game.training / 10, 20), 20, 0xFF42A5F5, 0xFF243A55}};
-        String[] names = {"Hambre", "Fuerza", ez ? "Errores " + game.careMistakes : "Victorias " + pct + "%", "Entr. " + Game.trainingText(game.training)};
-        for (int r = 0; r < 4; r++) {
-            float y = (34 + r * 38) * d;
-            t.setColor(Color.WHITE); t.setTextSize(15 * d); t.setTextAlign(Paint.Align.LEFT);
+        int pw = game.power(), pwMax = Math.max(1, Game.power(game.id, game.levelCap()));
+        int[][] rows = {{game.hunger, 4, 0}, {game.strength, 4, 0},
+                ez ? new int[]{Math.min(game.careMistakes, 10), 10, 0xFFAB47BC} : new int[]{(pct + 5) / 10, 10, 0xFF66BB6A},
+                {Math.min(game.training / 10, 20), 20, 0xFF42A5F5},
+                {Math.min(pw, pwMax), pwMax, 0xFFFFC42E}};
+        String[] names = {"Hambre", "Fuerza", ez ? "Errores" : "Victorias", "Entreno", "Poder"};
+        String[] vals = {"", "", ez ? "" + game.careMistakes : pct + "%", Game.trainingText(game.training), "⚡" + pw};
+        float bx = 128 * d, vx = w - 28 * d;
+        android.graphics.Bitmap hFull0 = Data.item(this, "heart_yellow"), hFull1 = Data.item(this, "heart_red"), hEmpty = Data.item(this, "heart_empty");
+        Paint px = new Paint();                                    // corazones pixel art sin suavizar
+        for (int r = 0; r < 5; r++) {
+            float y = (34 + r * 36) * d;
+            t.setColor(Theme.TEXT); t.setTextSize(14 * d); t.setTextAlign(Paint.Align.LEFT);
             c.drawText(names[r], 28 * d, y + 6 * d, t);
-            int max = rows[r][1];
-            if (r < 2) {                    // hambre y fuerza en corazones, como en el vpet
-                for (int i = 0; i < 4; i++) drawHeart(c, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : 0xFF2C3650, p);
+            if (r < 2) {                    // hambre (amarillos) y fuerza (rojos) en corazones, como en el vpet
+                android.graphics.Bitmap full = r == 0 ? hFull0 : hFull1;
+                float hs = 24 * d;
+                for (int k = 0; k < 4; k++) {
+                    android.graphics.Bitmap hb = k < rows[r][0] ? full : hEmpty;
+                    if (hb == null) continue;
+                    float hw = hs * hb.getWidth() / hb.getHeight();
+                    Data.draw(c, hb, new RectF(bx + k * (hw + 8 * d), y - hs / 2 - 1 * d, bx + k * (hw + 8 * d) + hw, y + hs / 2 - 1 * d), px);
+                }
                 continue;
             }
-            // barra pixel art por bloques (con luz arriba)
-            Theme.pixelBar(c, new RectF(120 * d, y - 11 * d, w - 30 * d, y + 11 * d), rows[r][0] / (float) max, rows[r][2], d);
+            // barra pixel art por bloques (con luz arriba) y el valor a la derecha
+            Theme.pixelBar(c, new RectF(bx, y - 10 * d, vx - 52 * d, y + 10 * d), rows[r][0] / (float) rows[r][1], rows[r][2], d);
+            t.setTextSize(13 * d); t.setTextAlign(Paint.Align.RIGHT); t.setColor(r == 4 ? 0xFFFFE066 : Theme.TEXT);
+            c.drawText(vals[r], vx, y + 5 * d, t);
         }
+        t.setTextAlign(Paint.Align.LEFT);
         int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
-        t.setTextSize(13 * d); t.setColor(TEXT2);
         String tn = Game.TIER_NAME[Game.tier(game.id)];
-        t.setColor(0xFFFFE066);
-        c.drawText("⚡ Poder " + game.power() + (tn.isEmpty() ? "" : "  (" + tn + ")") + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap(), 28 * d, h - 68 * d, t);
-        t.setColor(TEXT2);
-        c.drawText((game.atLevelCap() ? "Nivel máximo de su etapa: digievoluciona para subir más" : "Exp " + game.xp + " / " + game.xpForNext()) + "  ·  " + game.weight + " g  ·  " + game.age + " días", 28 * d, h - 46 * d, t);
-        c.drawText("Combates " + game.battlesTotal + " (" + winPct + "% victorias)  ·  " + Data.STAGES[Math.min(game.stage(), 6)], 28 * d, h - 24 * d, t);
+        t.setTextSize(13 * d); t.setColor(TEXT2);
+        c.drawText("Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap() + (tn.isEmpty() ? "" : "  ·  " + tn)
+                + "  ·  " + (game.atLevelCap() ? "nivel máximo" : "Exp " + game.xp + "/" + game.xpForNext()), 28 * d, h - 50 * d, t);
+        c.drawText(game.weight + " g  ·  " + game.age + " días  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + "  ·  " + game.battlesTotal + " combates (" + winPct + "%)", 28 * d, h - 26 * d, t);
     }
 
     void refresh() {
@@ -1223,9 +1236,10 @@ public class MainActivity extends Activity {
         sp.setBackground(round(CARD, 14));
         sp.setPopupBackgroundDrawable(round(CARD, 14));
         sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            boolean first = true;
+            int cur = Math.max(0, sel);     // solo cuenta si cambia de verdad (antes se tragaba el primer cambio y no se guardaba)
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                if (first) { first = false; return; }
+                if (pos == cur) return;
+                cur = pos;
                 Sfx.tab(MainActivity.this); cb.picked(pos);
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
