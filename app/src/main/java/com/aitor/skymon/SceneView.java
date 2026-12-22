@@ -92,6 +92,11 @@ public class SceneView extends View {
 
     private long hopStart = -1, squishStart = -1;
 
+    // caras de estado (items/status_N): 0 feliz, 1 contento, 2 triste, 3 enfurruñado, 4 furioso
+    private int faceId = -1; private long faceUntil;
+    /** Ensena una cara de estado un rato sobre la cabeza. */
+    void face(int f, long ms) { faceId = f; faceUntil = SystemClock.uptimeMillis() + ms; invalidate(); }
+
     /** {elevacion, escalaX, escalaY}: salto con estirado en el aire y aplastado al caer; o "squish" al acariciarlo. */
     private float[] juice(long now, float h) {
         float lift = 0, sx = 1, sy = 1;
@@ -163,6 +168,7 @@ public class SceneView extends View {
         for (int i = 0; i < 3; i++) hearts.add(new float[]{x + (rnd.nextFloat() - 0.5f) * petRect.width() * 0.6f, petRect.top + petRect.height() * 0.3f, now + i * 120});
         pauseUntil = now + 1800;
         squishStart = now;
+        face(0, 1400);
         Sfx.tap(getContext());
         Fx.small(getContext());
         petCount++;
@@ -313,10 +319,13 @@ public class SceneView extends View {
                     }
                 }
             }
-            if (!dead && game.calling != 0 && game.calling != 3) bubble(c, cx + bw * 0.35f, head, "!", 0xFFE53935, now);
-            if (sleepy && !asleep) bubble(c, cx + bw * 0.35f, head, "Zz?", 0xFF3949AB, now);
+            // cara de estado: la de una reaccion reciente manda; si no, llamada (enfurruñado -> furioso si le haces esperar) o enfermo (triste)
+            int fc = now < faceUntil ? faceId
+                    : game.calling != 0 && game.calling != 3 ? (game.callTimer > Game.CALL_TIMEOUT / 2 ? 4 : 3)
+                    : game.sick != 0 ? 2 : -1;
+            if (!dead && fc >= 0 && !asleep) statusFace(c, fc, cx + bw * 0.35f, head, now);
+            if (sleepy && !asleep && fc < 0) bubble(c, cx + bw * 0.35f, head, "Zz?", 0xFF3949AB, now);
             if (asleep) zz(c, cx + bw * 0.3f, head, now);
-            if (game.sick != 0) bubble(c, cx - bw * 0.45f, head, "+", 0xFF2E7D32, now);
             if (dead) bubble(c, cx, head, "RIP", 0xFF555555, 0);
         }
         // corazones de los mimos
@@ -377,6 +386,16 @@ public class SceneView extends View {
         if (bg == null) return;
         int k = Math.max(1, Data.homeBgCount(getContext()));
         BgFx.draw(c, ((n % k) + k) % k, bg, left, top, sc, now);
+    }
+
+    private void statusFace(Canvas c, int f, float x, float y, long now) {
+        Bitmap b = Data.item(getContext(), "status_" + f);
+        if (b == null) return;
+        float sc = Math.max(2, Math.round(getHeight() * 0.13f / b.getHeight()));
+        float w = b.getWidth() * sc, hh = b.getHeight() * sc;
+        float bob = (float) Math.round(Math.abs(Math.sin(now / 220.0)) * 2) * sc;      // saltito en pixeles enteros
+        float l = Math.min(getWidth() - w - 4, Math.max(4, x - w / 2)), t0 = Math.max(4, y - hh - bob);
+        Data.draw(c, b, new RectF(l, t0, l + w, t0 + hh), px);
     }
 
     private void bubble(Canvas c, float x, float y, String s, int color, long now) {

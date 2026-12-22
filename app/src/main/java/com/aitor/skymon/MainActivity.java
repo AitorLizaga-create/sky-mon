@@ -551,21 +551,21 @@ public class MainActivity extends Activity {
 
     private void doMeat() {
         if (!alive()) return;
-        if (game.feedMeat()) { scene.react("eat", "meat", 2400); say("¡Ñam ñam!", true); }
-        else say(game.isAsleep() ? "Está durmiendo" : "Está lleno", false);
+        if (game.feedMeat()) { scene.react("eat", "meat", 2400); scene.face(0, 2400); say("¡Ñam ñam!", true); }
+        else { if (!game.isAsleep()) scene.face(3, 1500); say(game.isAsleep() ? "Está durmiendo" : "Está lleno", false); }
         game.save(this);
     }
 
     private void doProtein() {
         if (!alive()) return;
-        if (game.feedProtein()) { scene.react("eat", "protein", 2400); say("+ fuerza", true); }
-        else say(game.isAsleep() ? "Está durmiendo" : "Tiene la fuerza al máximo", false);
+        if (game.feedProtein()) { scene.react("eat", "protein", 2400); scene.face(0, 2400); say("+ fuerza", true); }
+        else { if (!game.isAsleep()) scene.face(3, 1500); say(game.isAsleep() ? "Está durmiendo" : "Tiene la fuerza al máximo", false); }
         game.save(this);
     }
 
     private void doHeal() {
         if (!alive()) return;
-        if (game.heal()) { scene.react("eat", "medicine", 2000); say("¡Curado!", true); } else say("No está enfermo", false);
+        if (game.heal()) { scene.react("eat", "medicine", 2000); scene.face(1, 2000); say("¡Curado!", true); } else say("No está enfermo", false);
         game.save(this);
     }
 
@@ -581,6 +581,7 @@ public class MainActivity extends Activity {
         if (game.poops == 0) { say("No hay cacas", false); return; }
         game.clean();
         scene.react("win", null, 1200);
+        scene.face(1, 1600);
         say("¡Limpio!", true);
         game.save(this);
     }
@@ -597,6 +598,7 @@ public class MainActivity extends Activity {
             closeOverlay();
             game.addTraining(power);
             scene.react(power >= 3 ? "win" : "attack", null, 1500);
+            scene.face(power >= 3 ? 0 : 1, 1500);
             String[] txt = {"", "Flojo… +0,2", "Regular +0,4", "¡Bien! +0,6", "¡PERFECTO! +1"};
             say(txt[power] + "  (entrenos " + Game.trainingText(game.training) + ")", power >= 2);
             game.save(this);
@@ -666,7 +668,7 @@ public class MainActivity extends Activity {
         bv.setLevels(game.level, level);
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
-        bv.setListener(this::closeOverlay);
+        bv.setListener(() -> { closeOverlay(); scene.face(win ? 0 : 2, 2200); });
     }
 
     // ================================================================== TALES (prototipo de combate)
