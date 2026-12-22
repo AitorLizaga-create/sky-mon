@@ -244,15 +244,21 @@ public class SceneView extends View {
 
         // muebles comprados en la tienda: pegados al fondo, se mueven con el
         Shop.drawDecor(ctx, c, left, top, zoomCur, bgW, bgH, px);
-        // cacas (sprite de caca del juego)
+        // cacas: ahora estan en un sitio fijo de la casa (se mueven con el fondo); si quedan fuera de la pantalla,
+        // un cartel de madera con flecha en ese borde avisa de que hay caca por ese lado
         Bitmap poop = Data.item(ctx, "poop");
-        float ps = Math.max(1, Math.round(h * 0.12f / 16));
+        int offL = 0, offR = 0;
+        float psz = bgH * 0.075f * zoomCur;                        // alto de una caca en pantalla
         for (int i = 0; i < Math.min(game.poops, 6); i++) {
             if (poop == null) break;
-            float x = w - (i + 1) * (16 * ps + 6) - 8;
+            float x = left + bgW * POOP_X[i] * zoomCur - psz / 2;
+            if (x + psz < 0) { offL++; continue; }
+            if (x > w) { offR++; continue; }
             float wob = (float) Math.sin(now / 300.0 + i) * 2;
-            Data.draw(c, poop, new RectF(x, ground - 16 * ps + wob, x + 16 * ps, ground + wob), px);
+            Data.draw(c, poop, new RectF(x, ground - psz + wob, x + psz, ground + wob), px);
         }
+        if (offL > 0) poopSign(c, false, offL, w, ground, now);
+        if (offR > 0) poopSign(c, true, offR, w, ground, now);
 
         // el Digimon
         boolean reacting = reaction != null && now < reactionUntil;
@@ -337,6 +343,31 @@ public class SceneView extends View {
         }
         if (dark) { p.setColor(0xB005081A); c.drawRect(0, 0, w, h, p); if (asleep) zz(c, cx + h * 0.1f, h * 0.45f, now); }
         postInvalidateOnAnimation();
+    }
+
+    // donde cae cada caca en la casa (fraccion del ancho del fondo), repartidas para que no se amontonen
+    private static final float[] POOP_X = {0.80f, 0.32f, 0.64f, 0.16f, 0.90f, 0.48f};
+
+    /** Cartel de madera con la caca dibujada y la flecha hacia el lado donde esta; con varias, un numero. */
+    private void poopSign(Canvas c, boolean right, int n, int w, float ground, long now) {
+        Bitmap sign = Data.item(getContext(), "poop_arrow");
+        if (sign == null) return;
+        float dens = getResources().getDisplayMetrics().density;
+        float sw = 64 * dens, sh = sw * sign.getHeight() / sign.getWidth();
+        float bob = (float) Math.sin(now / 220.0) * 4 * dens;            // empuja hacia su lado, como llamando
+        float x = right ? w - sw - 6 * dens + bob : 6 * dens - bob, y = ground - sh - 30 * dens;
+        Paint q = new Paint(Paint.FILTER_BITMAP_FLAG);
+        c.save();
+        if (!right) c.scale(-1, 1, x + sw / 2, 0);                       // al otro lado, el cartel mira a la izquierda
+        c.drawBitmap(sign, null, new RectF(x, y, x + sw, y + sh), q);
+        c.restore();
+        if (n > 1) {
+            Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+            t.setTextSize(13 * dens); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setColor(0xFFFFFFFF);
+            t.setShadowLayer(3 * dens, 0, 1 * dens, 0xFF000000);
+            t.setTextAlign(Paint.Align.CENTER);
+            c.drawText("×" + n, x + sw / 2, y - 3 * dens, t);
+        }
     }
 
     /** Fondo n animado con la camara (esquina en left/top, cada pixel del fondo mide sc). */
