@@ -30,6 +30,7 @@ final class Data {
     static final List<Area> areas = new ArrayList<>();
     static final List<int[]> armor = new ArrayList<>();
     static final List<int[]> jogress = new ArrayList<>();
+    static int[] eggs = new int[0];                // eggs[k] = bebe que nace del huevo k (assets/items/egg_kk.png)
     static int[][] attackIcons = new int[0][];
     static int[][] elemColors = new int[0][];      // ARGB oscuro, medio, claro
     static int[][] digiAttack = new int[0][];      // [icono, elemento] por Digimon
@@ -83,6 +84,9 @@ final class Data {
             }
             JSONArray am = root.getJSONArray("armor");
             for (int i = 0; i < am.length(); i++) { JSONArray x = am.getJSONArray(i); armor.add(new int[]{x.getInt(0), x.getInt(1), x.getInt(2)}); }
+            JSONArray eg = root.getJSONArray("eggs");
+            eggs = new int[eg.length()];
+            for (int i = 0; i < eg.length(); i++) eggs[i] = eg.getInt(i);
             JSONArray jg = root.getJSONArray("jogress");
             for (int i = 0; i < jg.length(); i++) { JSONArray x = jg.getJSONArray(i); jogress.add(new int[]{x.getInt(0), x.getInt(1), x.getInt(2)}); }
             JSONObject at = root.getJSONObject("attack");

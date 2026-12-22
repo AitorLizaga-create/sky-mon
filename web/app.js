@@ -516,7 +516,7 @@ function fx(kind, from, to, egg, title) {
         if (e < 2600) {
           const wob = Math.sin(e / (e > 1600 ? 40 : 120)) * (e / 2600) * 14;
           c.save(); c.translate(cx, cy + h * .1); c.rotate(wob * Math.PI / 180); c.translate(-cx, -cy - h * .1);
-          centered(c, img('items/egg_' + pad2(egg) + '.png'), cx, cy, h * .28, false); c.restore();
+          centered(c, img('items/egg_' + pad2(egg) + '.png?v=2'), cx, cy, h * .28, false); c.restore();
         } else {
           if (e < 2900) { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); }
           centered(c, frame(to, 'win', e), cx, cy, h * .24, false);
@@ -545,16 +545,16 @@ function showEggPicker() {
   const p = el('div', 'panel');
   p.appendChild(el('h1', '', game.dead ? esc(dname(game.id)) + ' se ha ido… Elige otro huevo' : 'Elige tu huevo'));
   const g = el('div', 'eggs');
-  for (let i = 0; i < 14; i++) {
-    const im = el('img'); im.src = 'assets/items/egg_' + pad2(i) + '.png';
+  D.eggs.forEach((baby, i) => {
+    const im = el('img'); im.src = 'assets/items/egg_' + pad2(i) + '.png?v=2';
     im.onclick = async () => {
-      Sfx.ok(); game.newEgg(i); save(); closeOverlay();
-      await fx('hatch', -1, i, i, ''); markGot(game.id); refreshAll();
+      Sfx.ok(); game.newEgg(baby); save(); closeOverlay();
+      await fx('hatch', -1, baby, i, ''); markGot(game.id); refreshAll();
     };
     g.appendChild(im);
-  }
+  });
   p.appendChild(g);
-  p.appendChild(el('div', 'note', 'Cada huevo da un Digimon distinto. ¡Cuídalo bien para que evolucione en algo fuerte!'));
+  p.appendChild(el('div', 'note', 'Cada huevo esconde un Digimon bebé. ¡Cuídalo bien para que evolucione en algo fuerte!'));
   openOverlay(p, false);
 }
 

@@ -948,33 +948,33 @@ public class MainActivity extends Activity {
         l.setBackground(round(BG, 0));
         l.addView(title(game.dead != 0 ? Data.name(game.id) + " se ha ido… Elige otro huevo" : "Elige tu huevo"));
         GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        for (int i = 0; i < 14; i++) {
-            final int egg = i;
+        grid.setColumnCount(5);
+        for (int i = 0; i < Data.eggs.length; i++) {
+            final int egg = i, baby = Data.eggs[i];
             ImageView iv = new ImageView(this);
             android.graphics.Bitmap b = Data.item(this, String.format("egg_%02d", i));
             if (b != null) iv.setImageDrawable(Data.crisp(this, b));
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setPadding((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
+            iv.setPadding((int) (10 * d), (int) (10 * d), (int) (10 * d), (int) (10 * d));
             iv.setBackground(round(CARD, 16));
             iv.setOnClickListener(v -> {
                 Sfx.ok(this);
                 Social.retirePet(this, game);
                 Social.add(this, "eggs", 1);
-                game.newEgg(egg);
+                game.newEgg(baby);
                 game.save(this);
                 closeOverlay();
-                FxView fx = new FxView(this, FxView.HATCH, -1, egg, egg, "");
+                FxView fx = new FxView(this, FxView.HATCH, -1, baby, egg, "");
                 openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
                 fx.setListener(() -> { closeOverlay(); refresh(); });
             });
             GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
-            gp.width = (int) (76 * d); gp.height = (int) (86 * d);
-            gp.setMargins((int) (5 * d), (int) (5 * d), (int) (5 * d), (int) (5 * d));
+            gp.width = (int) (60 * d); gp.height = (int) (70 * d);
+            gp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
             grid.addView(iv, gp);
         }
         l.addView(grid);
-        l.addView(note("Cada huevo da un Digimon distinto. ¡Cuídalo bien para que evolucione en algo fuerte!"));
+        l.addView(note("Cada huevo esconde un Digimon bebé. ¡Cuídalo bien para que evolucione en algo fuerte!"));
         sv.addView(l);
         openOverlay(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
     }

@@ -1444,7 +1444,7 @@ final class Social {
                     if (rnd.nextInt(300) == 0) m.pauseUntil = now + 1000 + rnd.nextInt(2500);
                 }
                 if (m.digi < 0) {                                   // huevo que se tambalea
-                    Bitmap egg = Data.item(getContext(), String.format("egg_%02d", Math.abs(m.name.hashCode()) % 14));
+                    Bitmap egg = Data.item(getContext(), String.format("egg_%02d", Math.abs(m.name.hashCode()) % Math.max(1, Data.eggs.length)));
                     float ex = w / 2f + (w * m.x - w / 2f) * Math.min(1f, zoom), eb = ground - i % 3 * h * 0.04f;
                     if (egg != null) {
                         float es = h * STAGE_H[0] * zoom / egg.getHeight();
