@@ -35,7 +35,7 @@ final class Theme {
             {"Rosa", "#1D0E19", "#FF7AB6", "#FFEAF4"},
             {"Digivice", "#0E0E12", "#E2483F", "#FFFFFF"},
     };
-    static final String[] FRAMES = {"Pixel", "Doble", "Remaches", "Digivice", "Suave"};
+    static final String[] FRAMES = {"Señal", "Pixel", "Doble", "Remaches", "Digivice", "Suave"};
 
     static int BG = 0xFF101828, CARD = 0xFF1E2A44, BORDER = 0xFF7FE3B0, TEXT = Color.WHITE, TEXT2 = 0xFF9FB3D9,
             ACCENT = 0xFF7FE3B0, DARK = 0xFF0B1222, BTN = 0xFF3B4A6B;
@@ -49,7 +49,9 @@ final class Theme {
             bg = p.getInt("th_bg", bg); border = p.getInt("th_border", border); text = autoText(bg);   // letras segun el fondo
         } else for (String[] t : PRESETS) if (t[0].equals(name)) { bg = Color.parseColor(t[1]); border = Color.parseColor(t[2]); text = Color.parseColor(t[3]); }
         set(bg, border, text);
-        frame = p.getString("frame", "Pixel");
+        // marco "Señal" por defecto (una vez se cambia para todos; luego cada uno elige el suyo)
+        if (!p.getBoolean("frame_v2", false)) { p.edit().putString("frame", "Señal").putBoolean("frame_v2", true).apply(); }
+        frame = p.getString("frame", "Señal");
     }
 
     static void set(int bg, int border, int text) {
@@ -121,7 +123,52 @@ final class Theme {
 
         private void rect(Canvas c, float l, float t, float r, float b, int col) { p.setColor(col); c.drawRect(l, t, r, b, p); }
 
+        // ---- marco "Señal": esquinas cortadas en diagonal, borde fino, escuadras y puntos de acento (inspirado en
+        //      interfaces de terminal pixel art; dibujado aqui, sin imagenes)
+        private final android.graphics.Path path = new android.graphics.Path();
+        private void chamfer(float L, float T, float R, float B, float k) {
+            path.reset();
+            path.moveTo(L + k, T); path.lineTo(R, T); path.lineTo(R, B - k); path.lineTo(R - k, B); path.lineTo(L, B); path.lineTo(L, T + k); path.close();
+        }
+        private void drawSignal(Canvas c, Rect bd) {
+            float L = bd.left, T = bd.top, R = bd.right, B = bd.bottom, w = R - L, h = B - T;
+            boolean small = w < 14 * u || h < 10 * u;
+            float k = small ? 2 * u : 3 * u;                                   // tamano del corte de las esquinas
+            boolean framed = card && strokeW < 0;                              // panel del tema
+            int accent = strokeW > 0 ? stroke : framed ? ACCENT : light(fill, 0.35f);
+            int edge = framed ? mix(BORDER, BG, 0.55f) : strokeW > 0 ? stroke : light(fill, 0.25f);
+            p.setAntiAlias(false);
+            // sombra dura abajo a la derecha
+            p.setColor(shade(BG, 0.45f) & 0x00FFFFFF | 0x99000000);
+            chamfer(L + u, T + u, R, B, k); c.drawPath(path, p);
+            // relleno
+            p.setStyle(Paint.Style.FILL); p.setColor(fill);
+            chamfer(L, T, R - u, B - u, k); c.drawPath(path, p);
+            if (Color.alpha(fill) > 40) {                                     // luz fina arriba (linea interior)
+                p.setColor(light(fill, 0.14f));
+                c.drawRect(L + k + u, T + 2 * u, R - 3 * u, T + 2.5f * u, p);
+            }
+            // borde fino siguiendo el corte
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(edge);
+            chamfer(L + u / 2, T + u / 2, R - u * 1.5f, B - u * 1.5f, k); c.drawPath(path, p);
+            p.setStyle(Paint.Style.FILL);
+            if (small) { rect(c, R - 3 * u, T + u * 1.5f, R - 2 * u, T + 2.5f * u, accent); return; }
+            // escuadras de acento en las esquinas sin cortar (arriba-derecha y abajo-izquierda)
+            float a = Math.min(4 * u, Math.min(w, h) * 0.18f), i = 2 * u;
+            rect(c, R - u - i - a, T + i, R - u - i, T + i + u, accent);
+            rect(c, R - u - i - u, T + i, R - u - i, T + i + a, accent);
+            rect(c, L + i, B - u - i - u, L + i + a, B - u - i, accent);
+            rect(c, L + i, B - u - i - a, L + i + u, B - u - i, accent);
+            // puntos de acento junto a los cortes
+            rect(c, L + k + u, T + u * 0.5f, L + k + 2.5f * u, T + 1.5f * u, accent);
+            rect(c, R - k - 3.5f * u, B - 2f * u, R - k - 2f * u, B - u, accent);
+        }
+
         @Override public void draw(Canvas c) {
+            if (!oval && "Señal".equals(frame)) {
+                Rect bd = getBounds();
+                if (bd.width() >= 4 * u && bd.height() >= 4 * u) { drawSignal(c, bd); return; }
+            }
             if (oval || "Suave".equals(frame)) { if (!oval && card && strokeW < 0) super.setStroke(Math.round(u * 0.8f), BORDER); super.draw(c); return; }
             Rect bd = getBounds();
             float L = bd.left, T = bd.top, R = bd.right, B = bd.bottom, w = R - L, h = B - T;
@@ -181,6 +228,12 @@ final class Theme {
 
     /** Boton: caja pixelada con borde del tema y, al pulsar, se ilumina. */
     static android.graphics.drawable.Drawable button(int fill, float d) {
+        if ("Señal".equals(frame)) {
+            android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+            s.addState(new int[]{android.R.attr.state_pressed}, new SignalButton(fill, d, true));
+            s.addState(new int[]{}, new SignalButton(fill, d, false));
+            return s;
+        }
         android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
         Box on = new Box(light(fill, 0.22f), d, false);
         on.setStroke(1, light(BORDER, 0.3f));
@@ -191,8 +244,64 @@ final class Theme {
         return s;
     }
 
+    /** Barra "Señal": marco fino con la esquina de abajo-derecha cortada y 6+ segmentos separados. */
+    static void signalBar(Canvas c, RectF r, float frac, int color, float d) {
+        Paint p = new Paint(); p.setAntiAlias(false);
+        float u = Math.max(2, Math.round(2 * d)), k = 2 * u;
+        android.graphics.Path path = new android.graphics.Path();
+        path.moveTo(r.left, r.top); path.lineTo(r.right, r.top); path.lineTo(r.right, r.bottom - k); path.lineTo(r.right - k, r.bottom); path.lineTo(r.left, r.bottom); path.close();
+        p.setColor(shade(BG, 0.35f)); c.drawPath(path, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u * 0.75f); p.setColor(mix(BORDER, BG, 0.5f)); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+        int n = Math.max(6, (int) ((r.width() - 4 * u) / (9 * d)));
+        float seg = (r.width() - 4 * u) / n, on = Math.max(0, Math.min(1, frac)) * n;
+        for (int i = 0; i < n; i++) {
+            float x0 = r.left + 2 * u + i * seg + u * 0.5f, x1 = r.left + 2 * u + (i + 1) * seg - u * 0.5f;
+            float y0 = r.top + 2 * u, y1 = r.bottom - 2 * u;
+            if (i + 1 <= on) {
+                p.setColor(color); c.drawRect(x0, y0, x1, y1, p);
+                p.setColor(light(color, 0.45f)); c.drawRect(x0, y0, x1, y0 + u * 0.6f, p);
+            } else if (i < on) {
+                p.setColor(mix(shade(BG, 0.2f), color, 0.25f)); c.drawRect(x0, y0, x1, y1, p);
+                p.setColor(color); c.drawRect(x0, y0, x0 + (x1 - x0) * (on - i), y1, p);
+            } else { p.setColor(mix(shade(BG, 0.2f), color, 0.12f)); c.drawRect(x0, y0, x1, y1, p); }
+        }
+    }
+
+    /** Boton "Señal": esquinas cortadas, borde de acento de 2 px, raya de luz arriba, muesca a la izquierda,
+     *  punto a la derecha; al pulsar se ilumina y aparece la raya de abajo. */
+    static final class SignalButton extends android.graphics.drawable.Drawable {
+        private final int fill; private final float u; private final boolean pressed;
+        private final Paint p = new Paint(); private final android.graphics.Path path = new android.graphics.Path();
+        SignalButton(int fill, float d, boolean pressed) { this.fill = fill; this.u = Math.max(2, Math.round(2.5f * d)); this.pressed = pressed; }
+        private void shape(float L, float T, float R, float B, float k) {
+            path.reset(); path.moveTo(L + k, T); path.lineTo(R, T); path.lineTo(R, B - k); path.lineTo(R - k, B); path.lineTo(L, B); path.lineTo(L, T + k); path.close();
+        }
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float L = b.left + u, T = b.top + u, R = b.right - u, B = b.bottom - u, k = 2.5f * u;
+            int accent = lum(fill) < 0.3f ? ACCENT : light(fill, 0.38f);
+            int body = pressed ? light(fill, 0.18f) : fill;
+            p.setAntiAlias(false); p.setStyle(Paint.Style.FILL);
+            p.setColor(0x88000000); shape(L + u, T + u, R + u, B + u, k); c.drawPath(path, p);      // sombra dura
+            p.setColor(body); shape(L, T, R, B, k); c.drawPath(path, p);
+            p.setColor(light(body, 0.12f)); c.drawRect(L + k, T + u, R - u, T + 2 * u, p);         // brillo arriba
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(pressed ? light(accent, 0.4f) : accent);
+            shape(L + u / 2, T + u / 2, R - u / 2, B - u / 2, k); c.drawPath(path, p);              // borde de acento
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(mix(accent, body, 0.45f)); c.drawRect(L + 2.5f * u, T + 2.2f * u, R - 3 * u, T + 2.6f * u, p);   // raya interior
+            p.setColor(accent); c.drawRect(L + 2 * u, T + (B - T) * 0.32f, L + 2.6f * u, B - (B - T) * 0.32f, p);       // muesca
+            if (pressed) { c.drawRect(L + 3 * u, B - 2.4f * u, R - k - u, B - 2f * u, p); c.drawRect(R - 3.2f * u, T + 2.2f * u, R - 2.2f * u, T + 3.2f * u, p); }
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public boolean getPadding(Rect r) { return false; }
+    }
+
     /** Barra pixel art por bloques, con brillo arriba (para perfiles y estados). */
     static void pixelBar(Canvas c, RectF r, float frac, int color, float d) {
+        if ("Señal".equals(frame)) { signalBar(c, r, frac, color, d); return; }
         Paint p = new Paint();
         float u = Math.max(2, Math.round(2 * d));
         p.setColor(shade(BG, 0.3f)); c.drawRect(r.left + u, r.top, r.right - u, r.bottom, p); c.drawRect(r.left, r.top + u, r.right, r.bottom - u, p);
