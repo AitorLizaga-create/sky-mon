@@ -1466,7 +1466,7 @@ public class MainActivity extends Activity {
         sw.setChecked(prefs.getBoolean(key, def));
         sw.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
         sw.setBackground(round(CARD, 14));
-        sw.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean(key, on).apply(); if (cb != null) cb.changed(on); });
+        sw.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean(key, on).commit(); if (cb != null) cb.changed(on); });   // commit: se escribe ya en disco
         return sw;
     }
 
@@ -1475,7 +1475,7 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         l.addView(title("Más"));
         l.addView(button("🛒 Tienda · 🪙 " + Social.coins(this), 0xFFD03A78, v -> { Sfx.tab(this); select(6); }));
-        if ("sky".equalsIgnoreCase(Cloud.name(this)))       // prototipo: de momento solo para la cuenta "sky"
+        if (prefs.getBoolean("tales", false))                // prototipo: se activa en Ajustes (viene apagado)
             l.addView(button("⚔ Tales", 0xFF8A2E3A, v -> { Sfx.tab(this); openTales(); }));
         // Digimentales y armor
         l = fold(root, "💎 Digimentales", "dm", true);
@@ -1571,6 +1571,7 @@ public class MainActivity extends Activity {
         l.addView(toggle("📳 Vibración", "vibration", true, on -> { if (on) Fx.medium(this); }), wrap());
         l.addView(toggle("Reducir temblor de pantalla", "reduceShake", false, null), wrap());
         l.addView(toggle("Reducir destellos (cambia el flash blanco por un tinte)", "reduceFlash", false, null), wrap());
+        l.addView(toggle("⚔ Modo Tales (prototipo de combate 3 contra 3)", "tales", false, on -> moreList.post(this::buildMoreList)), wrap());
         l.addView(button("Servidor online: " + server().replace("https://", ""), Theme.BTN, v -> {
             android.widget.EditText in = new android.widget.EditText(this);
             in.setText(server());
