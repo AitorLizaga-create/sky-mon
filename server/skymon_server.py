@@ -524,14 +524,16 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/social/friends":
             rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.id') IS NOT NULL
                                          THEN CASE WHEN JSON_VALUE(u.Data, '$.pet.dead') = '0' THEN NULLIF(TRY_CAST(JSON_VALUE(u.Data, '$.pet.id') AS INT), -1) END
-                                         ELSE p.DigiId END, COALESCE(CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END, p.DigiLevel)
+                                         ELSE p.DigiId END, COALESCE(CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.level') AS INT) END, p.DigiLevel),
+                                     CASE WHEN ISJSON(u.Data) = 1 THEN TRY_CAST(JSON_VALUE(u.Data, '$.pet.areaCur') AS INT) END
                               FROM dbo.SkyMonFriends f LEFT JOIN dbo.SkyMonProfile p ON p.Name = CASE WHEN f.A = ? THEN f.B ELSE f.A END
                               LEFT JOIN dbo.SkyMonUsers u ON u.Name = CASE WHEN f.A = ? THEN f.B ELSE f.A END
                               WHERE f.A = ? OR f.B = ?""", me, me, me, me, fetch="all")
             out = {"friends": [], "incoming": [], "outgoing": []}
-            for a, bb, acc, lvl, title, pts, digi, dl in rows:
+            for a, bb, acc, lvl, title, pts, digi, dl, area in rows:
                 other = bb if a.lower() == me.lower() else a
                 item = {"name": other, "level": lvl or 0, "title": title, "points": pts or 0, "digi": digi, "digiLevel": dl}
+                if acc: item["area"] = area                           # zona del mapa por la que va (solo a amigos aceptados)
                 out["friends" if acc else ("outgoing" if a.lower() == me.lower() else "incoming")].append(item)
             return self.send(200, out)
         if path == "/api/social/friend/add" and method == "POST":

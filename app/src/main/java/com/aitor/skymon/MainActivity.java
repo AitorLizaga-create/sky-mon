@@ -1014,64 +1014,84 @@ public class MainActivity extends Activity {
 
     // ================================================================== MAPA
 
+    private WorldMapView worldMap;
+
     private View buildMap() {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = column();
         l.addView(title("Mapa"));
-        l.addView(note("Toca una zona para llevar a tu Digimon. Gana 3 combates en ella y aparecerá el jefe: si lo vences, se abre la siguiente."));
+        worldMap = new WorldMapView(this);
+        worldMap.sel = game.areaCur;
+        worldMap.onNode = i -> { Sfx.tab(this); showMapInfo(i); };
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ml.setMargins((int) (4 * d), 0, (int) (4 * d), (int) (8 * d));
+        l.addView(worldMap, ml);
         mapList = new LinearLayout(this);
         mapList.setOrientation(LinearLayout.VERTICAL);
         l.addView(mapList);
+        l.addView(note("Toca un punto para ver la zona. Gana 3 combates en ella y aparecerá el jefe: si lo vences, se abre la siguiente. Toca a los Digimon de tus amigos para saludarlos."));
         sv.addView(l);
         return sv;
     }
 
+    /** Al entrar en el Mapa: ficha de la zona actual y los amigos (con su Digimon) en la zona por la que van. */
     private void buildMapList() {
+        if (worldMap == null) return;
+        worldMap.sel = Math.min(game.areaCur, Data.areas.size() - 1);
+        showMapInfo(worldMap.sel);
+        if (!Cloud.on(this)) return;
+        Social.call(this, "GET", "/api/social/friends", null, (ok, err) -> {
+            org.json.JSONArray fr = ok != null ? ok.optJSONArray("friends") : null;
+            if (fr == null) return;
+            worldMap.friends.clear();
+            for (int i = 0; i < fr.length(); i++) {
+                org.json.JSONObject o = fr.optJSONObject(i);
+                if (o == null || o.isNull("digi") || o.isNull("area")) continue;
+                WorldMapView.Friend f = new WorldMapView.Friend();
+                f.name = o.optString("name"); f.digi = o.optInt("digi", -1); f.area = o.optInt("area", -1);
+                if (f.digi >= 0 && f.area >= 0) worldMap.friends.add(f);
+            }
+            showMapInfo(worldMap.sel);
+        });
+    }
+
+    /** Ficha de la zona tocada: nombre, jefe, como vas y el boton de ir o pelear. */
+    private void showMapInfo(int i) {
+        if (mapList == null || i < 0 || i >= Data.areas.size()) return;
         mapList.removeAllViews();
-        for (int i = 0; i < Data.areas.size(); i++) {
-            Data.Area a = Data.areas.get(i);
-            boolean here = i == game.areaCur, open = i <= game.areaUnlocked;
-            LinearLayout card = new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding((int) (10 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
-            GradientDrawable bg = round(here ? 0xFF24456B : CARD, 18);
-            if (here) bg.setStroke((int) (2 * d), ACCENT);
-            card.setBackground(bg);
-            ImageView thumb = new ImageView(this);
-            android.graphics.Bitmap tb = Data.areaBg(this, i);
-            if (tb != null) thumb.setImageDrawable(Data.crisp(this, tb));
-            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setClipToOutline(true);
-            thumb.setBackground(round(0xFF000000, 12));
-            if (!open) thumb.setAlpha(0.35f);
-            card.addView(thumb, new LinearLayout.LayoutParams((int) (84 * d), (int) (64 * d)));
-            TextView tx = new TextView(this);
-            tx.setText((i + 1) + ". " + a.name + "\nJefe: " + Data.name(a.boss) + (here ? "  ·  " + game.areaWins + "/3" : ""));
-            tx.setTextColor(open ? Theme.TEXT : TEXT2);
-            tx.setTextSize(14);
-            tx.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
-            card.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            ImageView boss = new ImageView(this);
-            android.graphics.Bitmap bb = Data.icon(this, a.boss);
-            if (bb != null) boss.setImageDrawable(Data.crisp(this, bb));
-            if (!open) boss.setAlpha(0.3f);
-            card.addView(boss, new LinearLayout.LayoutParams((int) (46 * d), (int) (46 * d)));
-            TextView st = new TextView(this);
-            st.setText(here ? "Aquí" : open ? "Ir" : "🔒");
-            st.setTextColor(here ? ACCENT : Color.WHITE);
-            st.setTypeface(Theme.font());
-            st.setGravity(Gravity.CENTER);
-            card.addView(st, new LinearLayout.LayoutParams((int) (44 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
-            final int idx = i;
-            card.setOnClickListener(v -> {
-                if (idx > game.areaUnlocked) { Sfx.error(this); return; }
-                if (idx == game.areaCur) { select(0); startBattleChecked(); return; }
-                game.areaCur = idx; game.areaWins = 0; game.save(this);
-                Sfx.ok(this);
-                buildMapList();
-            });
-            mapList.addView(card, wrap());
-        }
+        Data.Area a = Data.areas.get(i);
+        boolean here = i == game.areaCur, open = i <= game.areaUnlocked, done = i < game.areaUnlocked;
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding((int) (12 * d), (int) (12 * d), (int) (12 * d), (int) (12 * d));
+        GradientDrawable bg = round(CARD, 18);
+        if (here) bg.setStroke((int) (2 * d), ACCENT);
+        card.setBackground(bg);
+        ImageView boss = new ImageView(this);
+        android.graphics.Bitmap bb = Data.icon(this, a.boss);
+        if (bb != null) boss.setImageDrawable(Data.crisp(this, bb));
+        if (!open) boss.setAlpha(0.3f);
+        card.addView(boss, new LinearLayout.LayoutParams((int) (54 * d), (int) (54 * d)));
+        StringBuilder who = new StringBuilder();
+        for (WorldMapView.Friend f : worldMap.friends) if (f.area == i) who.append(who.length() == 0 ? "" : ", ").append(f.name);
+        TextView tx = new TextView(this);
+        tx.setText((i + 1) + ". " + a.name + "\nJefe: " + Data.name(a.boss)
+                + "\n" + (here ? "Estás aquí  ·  " + game.areaWins + "/3 victorias" : done ? "★ Superada" : open ? "Abierta" : "🔒 Aún no has llegado")
+                + (who.length() > 0 ? "\nAquí: " + who : ""));
+        tx.setTextColor(open ? Theme.TEXT : TEXT2);
+        tx.setTextSize(14);
+        tx.setPadding((int) (12 * d), 0, (int) (8 * d), 0);
+        card.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        mapList.addView(card, wrap());
+        if (!open) return;
+        final int idx = i;
+        mapList.addView(button(here ? "⚔ Pelear aquí" : "➤ Llevar a mi Digimon aquí", here ? 0xFFB5751B : Theme.BTN, v -> {
+            if (idx == game.areaCur) { select(0); startBattleChecked(); return; }
+            game.areaCur = idx; game.areaWins = 0; game.save(this);
+            Sfx.ok(this);
+            worldMap.sel = idx;
+            showMapInfo(idx);
+        }), wrap());
     }
 
     private void startBattleChecked() {
