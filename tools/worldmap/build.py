@@ -1629,6 +1629,117 @@ def make_sky_palace(seed=1, W_=66, H_=70):
     for x in range(1, W_ - 1, 3): P(x, base, GOLD[1])                     # barandilla dorada
     return outline_of(spr, '#5a64a0')
 
+def make_gothic_castle(seed=2, W_=60, H_=76):
+    """castillo gotico sobre un penasco (inspirado en la referencia): roca con estrias y cornisas, cuerpo con
+    ventanales ojivales encendidos y rosetón, muchas torres con agujas muy altas, pinaculos en todas las
+    cornisas y contrafuertes. Tramado para el sombreado, luz desde la izquierda."""
+    r_ = np.random.default_rng(seed)
+    spr = canvas(W_, H_)
+    ST = ['#f6f4fc', '#dcdff0', '#b8bfdc', '#9099c2', '#6a729e', '#4a507c']     # piedra
+    RF = ['#d2def6', '#94acdf', '#6880c2', '#46579a', '#2e3a72']              # pizarra
+    RK = ['#d8d2ea', '#b4accc', '#8e86ae', '#6a628c', '#4a4468', '#302c48']    # roca del penasco
+    LIT = ['#fffbe0', '#ffe68a', '#f0b84a']
+    def P(x, y, c):
+        x, y = int(x), int(y)
+        if 0 <= x < W_ and 0 <= y < H_: spr[y, x, :3] = hexc(c); spr[y, x, 3] = 255
+    def dith(x, y, a, b, t):                                              # tramado entre dos colores
+        P(x, y, a if BAYER[y % 4, x % 4] > t else b)
+    # ---- penasco: meseta arriba y laderas en facetas (caras de luz y de sombra), cornisas con matojos
+    plateau = 50
+    tops = []
+    for x in range(W_):
+        dx = abs(x + 0.5 - W_ / 2) / (W_ / 2)
+        t = plateau + max(0, dx - 0.7) * 85 + (math.sin(x * 1.3 + seed) > 0.6) * 1
+        tops.append(int(t))
+    facet_w = 6
+    for x in range(W_):
+        f = x // facet_w
+        frel = (x % facet_w) / facet_w
+        side = (x + 0.5 - W_ / 2) / (W_ / 2)
+        for y in range(tops[x], H_):
+            depth = (y - plateau) / max(1, H_ - plateau)
+            # cara iluminada a la izquierda de cada faceta, sombra a la derecha; todo mas oscuro abajo y a la derecha
+            k = (0 if frel < 0.35 else 1 if frel < 0.7 else 2) + (1 if side > 0.25 else 0) + int(depth * 2.0)
+            ledge = (y - plateau + f * 3) % 8
+            if ledge == 0: k = max(0, k - 1)                                  # canto de cornisa con luz
+            if ledge == 1: k = min(5, k + 1)                                  # sombra bajo la cornisa
+            k = int(np.clip(k, 0, 5))
+            if y > H_ - 5 and BAYER[y % 4, x % 4] < (y - (H_ - 5)) / 5: continue   # se pierde en las nubes
+            dith(x, y, RK[k], RK[min(5, k + 1)], 0.75)
+            if ledge == 0 and r_.random() < 0.25: P(x, y - 1, '#b8e0a0' if r_.random() < 0.5 else '#e8f4ff')   # matojos / nieve
+    for x in range(W_): P(x, tops[x], RK[0] if x < W_ * 0.6 else RK[1])
+    # ---- partes del castillo
+    def spire_tower(cx, half, body_top, height, base=plateau):
+        for x in range(int(cx - half), int(cx + half) + 1):                # cuerpo
+            rel = (x - (cx - half)) / max(1, 2 * half)
+            k = 0 if rel < 0.3 else 1 if rel < 0.6 else 3
+            for y in range(body_top, base + 1): dith(x, y, ST[k], ST[min(5, k + 1)], 0.8)
+        for y in range(body_top + 3, base - 3, 5):                         # ventanas altas ojivales
+            P(cx, y, LIT[1]); P(cx, y + 1, LIT[0]); P(cx, y + 2, LIT[2])
+        for x in range(int(cx - half) - 1, int(cx + half) + 2):            # cornisa con pinaculos
+            P(x, body_top, ST[2])
+        for px_ in (int(cx - half) - 1, int(cx + half) + 1):
+            for k in range(1, 4): P(px_, body_top - k, ST[1] if px_ < cx else ST[3])
+            P(px_, body_top - 4, GOLD[1])
+        for k in range(height):                                            # aguja muy alta
+            hw = half * (1 - k / height) + 0.2
+            y = body_top - 1 - k
+            for x in range(int(round(cx - hw)), int(round(cx + hw)) + 1):
+                rel = (x - (cx - hw)) / max(0.5, 2 * hw)
+                P(x, y, RF[0] if rel < 0.35 else RF[2] if rel < 0.7 else RF[3])
+            if k % 4 == 3 and hw > 1: P(cx - hw, y, RF[4])                 # ganchillos de la aguja
+        P(cx, body_top - height - 1, GOLD[1]); P(cx, body_top - height - 2, GOLD[0])
+    def nave(x0, x1, top, base=plateau):                                   # cuerpo principal con ventanales
+        for x in range(x0, x1 + 1):
+            rel = (x - x0) / max(1, x1 - x0)
+            k = 0 if rel < 0.1 else 1 if rel < 0.65 else 3
+            for y in range(top, base + 1): dith(x, y, ST[k], ST[min(5, k + 1)], 0.85)
+        for row, y in enumerate(range(top + 3, base - 6, 7)):              # filas de ventanales ojivales encendidos
+            for x in range(x0 + 2, x1 - 2, 4):
+                for j in range(5):
+                    if j == 0: P(x + 1, y, LIT[1])
+                    else: P(x, y + j, LIT[0] if j < 3 else LIT[1]); P(x + 1, y + j, LIT[1] if j < 3 else LIT[2])
+                P(x + 2, y + 2, ST[4])                                     # parteluz / sombra
+        for x in range(x0 - 1, x1 + 2): P(x, top, ST[2]); P(x, top - 1, ST[0] if x < (x0 + x1) * 0.6 else ST[3])
+        for x in range(x0, x1 + 1, 3):                                     # pinaculos en la cornisa
+            for k in range(2, 5): P(x, top - k, ST[1])
+            P(x, top - 5, GOLD[1])
+        for k in range(max(2, (x1 - x0) // 2)):                            # tejado a dos aguas de pizarra
+            y = top - 2 - k
+            for x in range(x0 + k, x1 - k + 1):
+                rel = (x - x0) / max(1, x1 - x0)
+                P(x, y, RF[1] if rel < 0.5 else RF[3])
+            if x1 - k <= x0 + k: break
+    cx = W_ / 2
+    # detras: agujas del fondo
+    for tcx, half, top_, hh in [(cx - 17, 2, 26, 16), (cx + 16, 2, 24, 18), (cx - 9, 2, 22, 15), (cx + 9, 2, 21, 17)]:
+        spire_tower(tcx, half, top_, hh)
+    # nave central alta y la gran aguja
+    nave(int(cx - 10), int(cx + 10), 26)
+    spire_tower(cx, 3, 17, 16)
+    # contrafuertes en diagonal
+    for sx, d in ((int(cx - 11), -1), (int(cx + 11), 1)):
+        for k in range(10):
+            P(sx + d * (k // 2), 32 + k, ST[2] if d < 0 else ST[4])
+    # delante: alas bajas con torres de las esquinas
+    nave(5, int(cx - 8), 36); nave(int(cx + 8), W_ - 6, 37)
+    spire_tower(5, 3, 30, 16); spire_tower(W_ - 6, 3, 31, 18)
+    spire_tower(cx - 13, 2, 33, 10); spire_tower(cx + 13, 2, 33, 11)
+    # portada: arco ojival con puerta encendida y roseton encima
+    for j in range(9):
+        hw = 3 if j > 2 else j
+        for x in range(int(cx - hw), int(cx + hw) + 1): P(x, plateau - 9 + j, LIT[0] if abs(x - cx) < 2 and j > 2 else LIT[2])
+    for j in range(10): P(cx - 4, plateau - 10 + j, ST[2]); P(cx + 4, plateau - 10 + j, ST[4])
+    for y in range(plateau - 17, plateau - 11):
+        for x in range(int(cx - 3), int(cx + 4)):
+            d2 = (x - cx) ** 2 + (y - (plateau - 14)) ** 2
+            if d2 <= 9: P(x, y, LIT[0] if d2 < 2 else '#8fd0f8' if (x + y) % 2 else LIT[1])
+    # escalera tallada en la roca que baja desde la puerta
+    for k in range(10):
+        x = int(cx + 2 + k * 0.9); y = plateau + 1 + k * 2
+        for i in range(4): P(x + i, y, ST[0]); P(x + i, y + 1, RK[3])
+    return outline_of(spr, '#262a4c')
+
 def place_on_cloud(spr, min_d=16, tries=500):
     dist_c = ndimage.distance_transform_edt(cloud)
     cys, cxs = np.where(cloud & (dist_c > 3))
@@ -1638,7 +1749,8 @@ def place_on_cloud(spr, min_d=16, tries=500):
         w_, h_ = spr.shape[1], spr.shape[0]
         xa, ya = x - w_ // 2, y - h_ + 1
         if xa < 0 or ya < 0 or xa + w_ >= W or y >= H: continue
-        if not cloud[max(0, y - 3):y + 1, xa:xa + w_].all() or road_thin[ya:y + 1, xa:xa + w_].any(): continue
+        op_ = spr[..., 3] > 0
+        if not cloud[max(0, y - 3):y + 1, xa:xa + w_].all() or road_thin[ya:y + 1, xa:xa + w_][op_].any(): continue
         if any((x - a_) ** 2 + (y - b_) ** 2 < min_d ** 2 for a_, b_ in sky_spots): continue
         if sky_occ[max(0, ya - 2):y + 3, max(0, xa - 2):xa + w_ + 2].any(): continue   # nada pegado a lo ya puesto (el castillo entero)
         sky_occ[ya:y + 1, xa:xa + w_] |= spr[..., 3] > 0
@@ -1647,7 +1759,7 @@ def place_on_cloud(spr, min_d=16, tries=500):
 sky_occ = np.zeros((H, W), bool)
 sky_spots = [tuple(map(int, n_)) for n_ in nodes[-3:]]                     # no tapar los puntos de las nubes
 sky_items = []
-PALACE = make_sky_palace()
+PALACE = make_gothic_castle()
 for spr, md in [(PALACE, 44), (make_fountain(), 18), (make_arch(), 18), (make_orb(), 12), (make_orb(), 12),
                 (make_column(16), 10), (make_column(16, broken=True), 10), (make_column(14), 10), (make_blossom(5, 'rosa'), 14),
                 (make_blossom(6, 'blanco'), 14), (make_blossom(7, 'oro'), 14), (make_arch(), 18)]:
