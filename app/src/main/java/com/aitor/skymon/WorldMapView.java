@@ -82,7 +82,7 @@ final class WorldMapView extends View {
         pinch = new android.view.ScaleGestureDetector(a, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(android.view.ScaleGestureDetector d) {
                 float fx = (d.getFocusX() - offX) / sc(), fy = (d.getFocusY() - offY) / sc();   // punto del mapa bajo los dedos
-                zoom = Math.max(1f, Math.min(6f, zoom * d.getScaleFactor()));
+                zoom = Math.max(minZoom(), Math.min(6f, zoom * d.getScaleFactor()));
                 camX = fx - (d.getFocusX() - getWidth() / 2f) / sc();
                 camY = fy - (d.getFocusY() - getHeight() / 2f) / sc();
                 invalidate();
@@ -97,7 +97,7 @@ final class WorldMapView extends View {
             @Override public boolean onSingleTapConfirmed(MotionEvent e) { tap(e.getX(), e.getY()); return true; }
             @Override public boolean onDoubleTap(MotionEvent e) {             // doble toque: acercar / alejar ahi
                 float fx = (e.getX() - offX) / sc(), fy = (e.getY() - offY) / sc();
-                zoom = zoom > 1.6f ? 1f : 2.6f;
+                zoom = zoom > minZoom() + 0.6f ? minZoom() : 2.6f;
                 camX = fx; camY = fy; invalidate(); return true;
             }
         });
@@ -111,7 +111,15 @@ final class WorldMapView extends View {
     }
 
     /** Mantiene el mapa dentro de la vista (si es mas pequeno que la vista, centrado). */
+    /** Zoom minimo para que el mapa cubra siempre toda la ventana (sin que se vean sus bordes arriba y abajo). */
+    private float minZoom() {
+        if (getWidth() == 0) return 1f;
+        float base = getWidth() / (float) mw;
+        return Math.max(1f, getHeight() / (mh * base));
+    }
+
     private void clampCam() {
+        zoom = Math.max(minZoom(), zoom);
         float s = sc(), vw = getWidth() / s, vh = getHeight() / s;
         camX = mw <= vw ? mw / 2f : Math.max(vw / 2f, Math.min(mw - vw / 2f, camX));
         camY = mh <= vh ? mh / 2f : Math.max(vh / 2f, Math.min(mh - vh / 2f, camY));

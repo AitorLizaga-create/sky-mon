@@ -1329,7 +1329,7 @@ cloud = ndimage.binary_fill_holes(lab == 1 + int(np.argmax(sz)))
 shadow_c = np.zeros_like(cloud); shadow_c[7:, 4:] = cloud[:-7, :-4]
 img[shadow_c & ~cloud & ~land & ~below] = SEA[0]
 # cada bocanada sombreada como esfera (luz arriba-izquierda), tramado entre 5 tonos
-cl_ramp = np.array([hexc(c) for c in ['#8a97a3', '#a9b5bf', '#c7d0d7', '#e0e6ea', '#f4f6f7']])
+cl_ramp = np.array([hexc(c) for c in ['#a2b4ec', '#bccbf4', '#d6e0fb', '#eef2fe', '#ffffff']])
 lev = np.full((H, W), -1.0)
 for cx, cy, r in puffs:
     y0, y1 = int(max(0, cy - r - 1)), int(min(H, cy + r + 2)); x0, x1 = int(max(0, cx - r - 1)), int(min(W, cx + r + 2))
@@ -1345,78 +1345,191 @@ belly = np.zeros_like(cloud)
 for k in range(1, 5):
     sh2 = np.zeros_like(cloud); sh2[k:] = cloud[:-k]
     belly |= sh2 & ~cloud
-img[belly & ~land & ~below] = hexc('#7d8a96')
-img[belly & ~land & ~below & ~np.roll(belly, -1, 0)] = hexc('#66737f')
-img[cloud & ~ndimage.binary_erosion(cloud)] = hexc('#5f6c78')
-# casas y castillos celestiales sobre las nubes
-SKY_W = ['#ffffff', '#e6ecf6', '#c2cce0']
-def make_sky_castle():
-    w, h = 31, 30
-    spr = np.zeros((h, w, 4), np.uint8)
-    def put_(x, y, c):
-        if 0 <= x < w and 0 <= y < h: spr[y, x, :3] = hexc(c); spr[y, x, 3] = 255
-    def tower(x0, tw, top, roof='#e8b830'):
-        for j in range(top, h - 1):
-            for i in range(tw):
-                put_(x0 + i, j, SKY_W[0] if i < tw * 0.4 else SKY_W[1] if i < tw * 0.75 else SKY_W[2])
-            if (j - top) % 5 == 3: put_(x0 + tw // 2, j, '#7fb8e8')            # ventanas
-        for k in range(tw // 2 + 3):                                         # tejado conico dorado
-            half = k * 0.55
-            for i in range(tw):
-                if abs(i + 0.5 - tw / 2) <= half: put_(x0 + i, top - tw // 2 - 3 + k, '#ffe680' if i < tw / 2 else roof)
-        put_(x0 + tw // 2, top - tw // 2 - 4, '#ffd23f')
-    for j in range(16, h - 1):                                               # cuerpo y muralla con almenas
-        for i in range(4, w - 4):
-            put_(i, j, SKY_W[0] if i < w * 0.45 else SKY_W[1])
-        if j == 16:
-            for i in range(4, w - 4, 2): put_(i, 15, SKY_W[1])
-    for i in range(w // 2 - 2, w // 2 + 2):
-        for j in range(h - 6, h - 1): put_(i, j, '#6a8ac8' if j > h - 6 else SKY_W[2])
-    tower(1, 5, 12, '#d4a020'); tower(w - 6, 5, 12, '#d4a020'); tower(w // 2 - 3, 7, 7, '#d4a020')
-    tower(8, 4, 14, '#7fb8e8'); tower(w - 12, 4, 14, '#7fb8e8')
-    return outline_of(spr, '#6a7aa8')
-def make_sky_house(seed):
-    r_ = np.random.default_rng(seed)
-    roof = ['#5a7ac8', '#7fa8e8', '#bfdcff'] if r_.random() < 0.5 else ['#b88a20', '#e0b030', '#ffe080']
-    w = 11
-    spr = np.zeros((13, w, 4), np.uint8)
-    def put_(x, y, c):
-        if 0 <= x < w and 0 <= y < 13: spr[y, x, :3] = hexc(c); spr[y, x, 3] = 255
-    for k in range(6):
+img[belly & ~land & ~below] = hexc('#8a9ad8')
+img[belly & ~land & ~below & ~np.roll(belly, -1, 0)] = hexc('#7080c4')
+img[cloud & ~ndimage.binary_erosion(cloud)] = hexc('#6a78bc')
+# ------------------------------------------------------------------ paraiso en las nubes (sin casas): marmol, oro y jardines
+MARBLE = ['#ffffff', '#eef0f8', '#d2d8ec', '#aab2d0']
+GOLD = ['#fff2a8', '#ffd23f', '#e0a820', '#a87010']
+def canvas(w, h): return np.zeros((h, w, 4), np.uint8)
+def pp(spr, x, y, c):
+    if 0 <= x < spr.shape[1] and 0 <= y < spr.shape[0]: spr[y, x, :3] = hexc(c); spr[y, x, 3] = 255
+
+def make_column(h=16, broken=False):
+    """columna de marmol con capitel y basa (rota si broken)"""
+    w = 7
+    spr = canvas(w, h)
+    top = 3 if broken else 0
+    for i in range(w): pp(spr, i, h - 1, MARBLE[2] if i > 4 else MARBLE[1]); pp(spr, i, h - 2, MARBLE[1] if i < 5 else MARBLE[2])
+    for j in range(top + 2, h - 2):
+        for i in range(1, 6): pp(spr, i, j, MARBLE[0] if i == 2 else MARBLE[1] if i < 4 else MARBLE[2] if i == 4 else MARBLE[3])
+        if j % 3 == 0: pp(spr, 3, j, MARBLE[2])                           # estrias
+    if broken:
+        for i, d_ in ((1, 1), (2, 0), (3, 2), (4, 1), (5, 3)):
+            for j in range(top + 2 - d_, top + 2): pp(spr, i, j, MARBLE[2])
+    else:
+        for i in range(w): pp(spr, i, 0, MARBLE[1]); pp(spr, i, 1, MARBLE[0] if i < 5 else MARBLE[2])
+        pp(spr, 0, 1, GOLD[1]); pp(spr, 6, 1, GOLD[2])
+    return outline_of(spr, '#7a84b0')
+
+def make_gazebo():
+    """templete de columnas con cupula celeste y remate dorado"""
+    w, h = 27, 30
+    spr = canvas(w, h)
+    for j in range(h - 4, h):                                             # escalinata
+        for i in range(1 + (h - 1 - j), w - 1 - (h - 1 - j)):
+            pp(spr, i, j, MARBLE[1] if (j % 2) else MARBLE[2] if i > w * 0.6 else MARBLE[0])
+    col = make_column(14)
+    for cx in (3, 9, 15, 21):
+        for jj in range(col.shape[0]):
+            for ii in range(col.shape[1]):
+                if col[jj, ii, 3]: spr[h - 4 - col.shape[0] + jj, cx - 3 + ii] = col[jj, ii]
+    for i in range(1, w - 1):                                             # cornisa
+        pp(spr, i, h - 18, MARBLE[0]); pp(spr, i, h - 17, MARBLE[2]); pp(spr, i, h - 16, GOLD[2] if i % 3 == 0 else MARBLE[1])
+    dome = ['#4a6ac8', '#6a8ee0', '#9ab8f4', '#cfe0ff']
+    for k in range(9):                                                    # cupula
+        half = math.sqrt(max(0, 1 - ((8 - k) / 9) ** 2)) * 11
         for i in range(w):
-            if abs(i - 5) <= k: put_(i, k, roof[2] if i < 5 else roof[1] if i == 5 else roof[0])
-    for j in range(6, 12):
-        for i in range(1, w - 1): put_(i, j, SKY_W[0] if i < 6 else SKY_W[1])
-    for i in (3, 7): put_(i, 8, '#7fb8e8')
-    put_(5, 10, '#c2a050'); put_(5, 11, '#c2a050')
-    return outline_of(spr, '#6a7aa8')
-SKY_CASTLE = make_sky_castle()
-SKY_HOUSES = [make_sky_house(s) for s in range(4)]
-def on_cloud(x, y, w_, h_):
-    xa, ya = x - w_ // 2, y - h_ + 1
-    if xa < 0 or ya < 0 or xa + w_ >= W or y >= H: return False
-    return cloud[y - 3:y + 1, xa:xa + w_].all() and not road_thin[ya:y + 1, xa:xa + w_].any()
-def place_on_cloud(spr, tries=400):
+            dx = i + 0.5 - w / 2
+            if abs(dx) <= half: pp(spr, i, h - 19 - (8 - k), dome[3] if dx < -half * 0.4 else dome[2] if dx < 0 else dome[1] if dx < half * 0.5 else dome[0])
+    for k, c in enumerate([GOLD[1], GOLD[0], GOLD[1]]): pp(spr, w // 2, h - 28 - k, c)
+    pp(spr, w // 2 - 1, h - 29, GOLD[2]); pp(spr, w // 2 + 1, h - 29, GOLD[2])
+    return outline_of(spr, '#6a74a8')
+
+def make_arch():
+    """arco de marmol con flores y oro"""
+    w, h = 19, 20
+    spr = canvas(w, h)
+    for side in (0, w - 4):
+        for j in range(6, h):
+            for i in range(4): pp(spr, side + i, j, MARBLE[0] if i == 1 else MARBLE[1] if i < 3 else MARBLE[2])
+    for k in range(w):                                                    # arco semicircular
+        dx = (k + 0.5 - w / 2) / (w / 2)
+        top = int(7 - math.sqrt(max(0, 1 - dx * dx)) * 6)
+        for j in range(top, top + 3): pp(spr, k, j, MARBLE[0] if j == top else MARBLE[1] if j == top + 1 else GOLD[2])
+    for x, y in ((2, 5), (5, 2), (9, 1), (13, 2), (16, 5), (1, 9), (17, 9)):   # flores
+        pp(spr, x, y, '#ff9ac8'); pp(spr, x + 1, y, '#ffd0e6')
+    return outline_of(spr, '#7a84b0')
+
+def make_fountain():
+    w, h = 17, 13
+    spr = canvas(w, h)
+    for j in range(h - 5, h):                                             # pila
+        for i in range(1, w - 1):
+            pp(spr, i, j, MARBLE[1] if j == h - 5 else MARBLE[2] if i > w * 0.6 else MARBLE[0])
+    for i in range(2, w - 2): pp(spr, i, h - 4, '#7fc4f4' if i % 3 else '#cfeaff')
+    for j in range(2, h - 4): pp(spr, w // 2, j, MARBLE[1]); pp(spr, w // 2 + 1, j, MARBLE[2])
+    for k, (dx, dy) in enumerate(((-2, 1), (-3, 2), (2, 1), (3, 2), (0, 0), (-1, 0), (1, 0))):   # surtidor
+        pp(spr, w // 2 + dx, 1 + dy, '#cfeaff' if k % 2 else '#7fc4f4')
+    return outline_of(spr, '#6a74a8')
+
+def make_orb():
+    w, h = 9, 15
+    spr = canvas(w, h)
+    for j in range(8, h):
+        for i in range(2, 7): pp(spr, i, j, MARBLE[0] if i < 4 else MARBLE[2])
+    for i in range(1, 8): pp(spr, i, 8, GOLD[1] if i < 5 else GOLD[2])
+    for j in range(0, 8):                                                 # orbe de luz
+        for i in range(w):
+            dx, dy = i - 4, j - 3.5
+            if dx * dx + dy * dy <= 12: pp(spr, i, j, '#ffffff' if dx < -1 and dy < -1 else '#bfe8ff' if dx * dx + dy * dy < 6 else '#6ab8f0')
+    return outline_of(spr, '#4a6aa8')
+
+def make_blossom(seed, kind='rosa'):
+    ramps = {'rosa': ['#7a2a58', '#b44a84', '#e07aac', '#ffaed0', '#ffd6e8', '#fff0f6'],
+             'blanco': ['#6a78a8', '#9aa8d0', '#c8d2ee', '#e6ecfa', '#f6f8ff', '#ffffff'],
+             'oro': ['#7a5410', '#a87818', '#d4a028', '#f0c848', '#ffe27a', '#fff4b8']}
+    r_ = np.random.default_rng(seed)
+    w, h = 19, 21
+    balls = [(w / 2, h * 0.36, 6.4)] + [(w / 2 + r_.uniform(-4.5, 4.5), h * 0.38 + r_.uniform(-4, 2.5), r_.uniform(3.6, 4.6)) for _ in range(5)]
+    canopy = leafy(w, h, balls, ramps[kind], seed, clumps=9)
+    spr = canvas(w, h)
+    for j in range(int(h * 0.6), h - 1):
+        for k, c in enumerate(('#e8e0f0', '#b8a8c8', '#8a78a0')): pp(spr, int(w / 2) - 1 + k, j, c)
+    spr = outline_of(spr, '#4a3a60')
+    a = canopy[..., 3] > 0
+    spr[a] = canopy[a]
+    for c_ in range(spr.shape[1]):                                        # contorno de la copa en tono suave (no verde oscuro)
+        for r in range(spr.shape[0]):
+            if tuple(spr[r, c_, :3]) == hexc('#0c2418'): spr[r, c_, :3] = hexc(ramps[kind][0])
+    return spr
+
+def make_sky_island(seed, kind='rosa'):
+    """isla flotante: cesped con flores arriba, roca que se afila abajo y un arbol en flor"""
+    r_ = np.random.default_rng(seed)
+    w, h = 23, 38
+    spr = canvas(w, h)
+    top_y = 22
+    for j in range(top_y, h):
+        half = (w / 2 - 1) * (1 - ((j - top_y) / (h - top_y)) ** 0.8)
+        for i in range(w):
+            dx = i + 0.5 - w / 2
+            if abs(dx) <= half:
+                if j < top_y + 3: c = '#a8e07a' if j == top_y else '#78c058' if dx < 0 else '#58a048'
+                else:                                                        # roca con estratos, tramado y raices colgando
+                    k = 3 if dx < -half * 0.35 else 2 if dx < half * 0.2 else 1 if dx < half * 0.6 else 0
+                    if (j - top_y) % 4 == 0: k = max(0, k - 1)
+                    if BAYER[j % 4, i % 4] > 0.8: k = min(3, k + 1)
+                    c = ['#6a5a90', '#8a7ab0', '#a898cc', '#c8baea'][k]
+                    if j < top_y + 7 and (i * 7 + seed) % 9 == 0: c = '#58a048'      # raices/hierba que cuelga
+                pp(spr, i, j, c)
+    for _ in range(5): pp(spr, int(r_.integers(3, w - 3)), top_y, ['#ff9ac8', '#ffffff', '#ffe27a'][int(r_.integers(0, 3))])
+    tree = make_blossom(seed, kind)
+    tx = w // 2 - tree.shape[1] // 2 + int(r_.integers(-2, 3))
+    for jj in range(tree.shape[0]):
+        for ii in range(tree.shape[1]):
+            if tree[jj, ii, 3] and 0 <= tx + ii < w and top_y + 1 - tree.shape[0] + jj >= 0: spr[top_y + 1 - tree.shape[0] + jj, tx + ii] = tree[jj, ii]
+    return outline_of(spr, '#5a4a80')
+
+def make_stairs(n=7):
+    """escalinata de marmol que sube en diagonal"""
+    w, h = n * 4 + 6, n * 3 + 6
+    spr = canvas(w, h)
+    for k in range(n):
+        x0, y0 = k * 4, h - 4 - k * 3
+        for i in range(x0, x0 + 8):
+            pp(spr, i, y0, MARBLE[0]); pp(spr, i, y0 + 1, MARBLE[1])
+            for j in range(y0 + 2, min(h, y0 + 4)): pp(spr, i, j, MARBLE[2] if i < x0 + 7 else MARBLE[3])
+    return outline_of(spr, '#6a74a8')
+
+def place_on_cloud(spr, min_d=16, tries=500):
+    dist_c = ndimage.distance_transform_edt(cloud)
+    cys, cxs = np.where(cloud & (dist_c > 3))
     for _ in range(tries):
-        cys, cxs = np.where(cloud & (ndimage.distance_transform_edt(cloud) > 4))
         k = int(rng.integers(0, len(cys)))
         x, y = int(cxs[k]), int(cys[k])
-        if on_cloud(x, y, spr.shape[1], spr.shape[0]) and all((x - a_) ** 2 + (y - b_) ** 2 > 18 ** 2 for a_, b_ in sky_spots):
-            sky_spots.append((x, y)); return (x, y)
+        w_, h_ = spr.shape[1], spr.shape[0]
+        xa, ya = x - w_ // 2, y - h_ + 1
+        if xa < 0 or ya < 0 or xa + w_ >= W or y >= H: continue
+        if not cloud[max(0, y - 3):y + 1, xa:xa + w_].all() or road_thin[ya:y + 1, xa:xa + w_].any(): continue
+        if any((x - a_) ** 2 + (y - b_) ** 2 < min_d ** 2 for a_, b_ in sky_spots): continue
+        sky_spots.append((x, y)); return (x, y)
     return None
-sky_spots = []
+sky_spots = [tuple(map(int, n_)) for n_ in nodes[-3:]]                     # no tapar los puntos de las nubes
 sky_items = []
-r = place_on_cloud(SKY_CASTLE)
-if r: sky_items.append((r, SKY_CASTLE))
-for k in range(5):
-    r = place_on_cloud(SKY_HOUSES[k % len(SKY_HOUSES)])
-    if r: sky_items.append((r, SKY_HOUSES[k % len(SKY_HOUSES)]))
+for spr, md in [(make_gazebo(), 26), (make_fountain(), 18), (make_arch(), 18), (make_stairs(), 20), (make_orb(), 12), (make_orb(), 12),
+                (make_column(16), 10), (make_column(16, broken=True), 10), (make_column(14), 10), (make_blossom(5, 'rosa'), 14),
+                (make_blossom(6, 'blanco'), 14), (make_blossom(7, 'oro'), 14), (make_arch(), 18)]:
+    r = place_on_cloud(spr, md)
+    if r: sky_items.append((r, spr))
 for (x, y), spr in sorted(sky_items, key=lambda t: t[0][1]):
     blit(x, y, spr)
-tx, ty = map(int, to_px(0.70, 0.105))                                       # templo del cielo, al final del camino
-sprite(tx, ty + 4, ["......yyy......", "....wwwwwww....", "..wwwwwwwwwww..", ".kkkkkkkkkkkkk.", ".w.w.w.w.w.w.w.",
-                    ".w.w.w.w.w.w.w.", ".w.w.w.w.w.w.w.", ".w.w.w.w.w.w.w.", "kkkkkkkkkkkkkkk", "ddddddddddddddd"],
-       {'y': '#ffd23f', 'w': '#ffffff', 'k': '#c7cbe8', 'd': '#9aa1d4'})
+# islas flotantes alrededor del mundo de nubes (sobre el mar, sin tocar nada)
+far = ~ndimage.binary_dilation(land | below | cloud | islets, iterations=6)
+for k, kind in enumerate(['rosa', 'oro', 'blanco', 'rosa']):
+    isl = make_sky_island(40 + k, kind)
+    for _ in range(300):
+        x, y = int(rng.integers(int(OX + SW * 0.6), W - 14)), int(rng.integers(30, int(OY + SH * 0.48)))
+        xa, ya = x - isl.shape[1] // 2, y - isl.shape[0] + 1
+        if xa < 0 or ya < 0 or xa + isl.shape[1] >= W: continue
+        if not far[ya:y + 1, xa:xa + isl.shape[1]].all() or road_thin[ya:y + 1, xa:xa + isl.shape[1]].any(): continue
+        sh_mask = np.zeros_like(land); sh_mask[min(H - 1, y + 8):min(H, y + 11), xa + 4:xa + isl.shape[1] - 4] = True   # sombra en el agua
+        img[sh_mask & ~land] = SEA[0]
+        blit(x, y, isl)
+        far[max(0, ya - 10):y + 12, max(0, xa - 10):xa + isl.shape[1] + 10] = False
+        break
+# templete grande al final del camino (ultimo punto)
+gx, gy = map(int, nodes[-1])
 
 # ------------------------------------------------------------------ camino: rayas gruesas con borde, brillantes sobre el mar
 def onsea(x, y):
