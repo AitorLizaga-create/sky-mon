@@ -669,6 +669,29 @@ public class MainActivity extends Activity {
         bv.setListener(this::closeOverlay);
     }
 
+    // ================================================================== TALES (prototipo de combate)
+
+    /** Tu compañero + 2 Digimon que ya has tenido contra 3 al azar. Todos con la misma base: el cuidado no cuenta aqui. */
+    private void openTales() {
+        java.util.List<Integer> pool = new java.util.ArrayList<>();
+        for (Data.Digi g : Data.digis) if (g.stage >= 3 && g.stage <= 4 && Data.sprite(this, g.id) != null) pool.add(g.id);
+        java.util.Collections.shuffle(pool);
+        int[] al = new int[3], en = new int[3];
+        int n = 0;
+        if (game.hasPet() && game.dead == 0 && Data.sprite(this, game.id) != null) al[n++] = game.id;
+        java.util.List<Integer> mine = new java.util.ArrayList<>();
+        for (int id : gotSet()) if (Data.digi(id) != null && Data.digi(id).stage >= 2 && Data.sprite(this, id) != null && (n == 0 || id != al[0])) mine.add(id);
+        java.util.Collections.shuffle(mine);
+        for (int id : mine) if (n < 3) al[n++] = id;
+        int k = 0;
+        while (n < 3) al[n++] = pool.get(k++ % pool.size());
+        for (int i = 0; i < 3; i++) en[i] = pool.get((k + 3 + i) % pool.size());
+        android.graphics.Bitmap bg = Data.areaBg(this, rnd.nextInt(Math.max(1, Data.areas.size())));
+        TalesView tv = new TalesView(this, al, en, bg);
+        tv.setListener(this::closeOverlay);
+        openOverlay(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+    }
+
     // ================================================================== ESTADO (backup, congelar, hora)
 
     private static String hhmm(int sec) { return String.format("%02d:%02d", sec / 3600, (sec / 60) % 60); }
@@ -1450,6 +1473,8 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         l.addView(title("Más"));
         l.addView(button("🛒 Tienda · 🪙 " + Social.coins(this), 0xFFD03A78, v -> { Sfx.tab(this); select(6); }));
+        if ("sky".equalsIgnoreCase(Cloud.name(this)))       // prototipo: de momento solo para la cuenta "sky"
+            l.addView(button("⚔ Tales", 0xFF8A2E3A, v -> { Sfx.tab(this); openTales(); }));
         // Digimentales y armor
         l = fold(root, "💎 Digimentales", "dm", true);
         GridLayout dg = new GridLayout(this);
