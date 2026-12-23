@@ -356,14 +356,22 @@ public class TalesView extends View {
             c.translate((rnd.nextFloat() - 0.5f) * 2 * a, (rnd.nextFloat() - 0.5f) * 2 * a);
         }
         c.clipRect(0, topH, W, arenaBot);
+        Atk cur = (phase == ALLY || phase == FOE || phase == SPECIAL) && qi < queue.size() ? queue.get(qi) : null;
+        if (cur != null && cur.b == null) cur = null;
+        // camara: se acerca al choque mientras pelean y se aleja al acabar (suave)
+        updateCamera(cur, now, W);
+        c.save();
+        float vw = W / camZ, vh = (arenaBot - topH) / camZ;
+        float vl = Math.max(0, Math.min(W - vw, camX - vw / 2)), vt = Math.max(topH, Math.min(arenaBot - vh, camY - vh / 2));
+        c.translate(0, topH);
+        c.scale(camZ, camZ);
+        c.translate(-vl, -(vt - topH));
         if (bg != null) {
             float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
             c.drawBitmap(bg, null, new RectF((W - bw) / 2, arenaBot - bh, (W + bw) / 2, arenaBot), px);
         }
         p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(0, topH, W, arenaBot, p);
-        Atk cur = (phase == ALLY || phase == FOE || phase == SPECIAL) && qi < queue.size() ? queue.get(qi) : null;
-        if (cur != null && cur.b == null) cur = null;
         for (int i = 0; i < 3; i++) for (U u : new U[]{al[i], en[i]}) if (cur == null || (u != cur.a && u != cur.a2 && u != cur.b)) drawUnit(c, u, i, now, null);
         if (cur != null) {
             drawUnit(c, cur.b, 0, now, null);
@@ -378,6 +386,7 @@ public class TalesView extends View {
             c.drawRect(0, topH, W, arenaBot, p);
         }
         drawNums(c, now);
+        c.restore();                                       // fin de la camara: el letrero no se amplia
         drawBanner(c, W, now);
         c.restore();
         drawTop(c, W, now);
@@ -387,6 +396,29 @@ public class TalesView extends View {
         if (choosing) drawChoice(c, W, H, now);
         if (phase == END) drawEnd(c, W, H);
         postInvalidateOnAnimation();
+    }
+
+    // camara de la arena
+    private float camZ = 1, camX = -1, camY = -1;
+    private long camLast;
+
+    /** Objetivo: durante un ataque, acercarse (x1,45; x1,6 en especiales) al punto medio entre los que chocan; si no, plano general. */
+    private void updateCamera(Atk cur, long now, int W) {
+        float ah = arenaBot - topH;
+        float tz = 1, tx = W / 2f, ty = topH + ah / 2;
+        if (cur != null && now >= cur.start) {
+            long end = cur.start + DASH + cur.fire + HOLD;           // hasta que empiezan a volver
+            if (now < end) {
+                tz = cur.special ? 1.6f : 1.45f;
+                tx = (cur.a.x + cur.b.x) / 2;
+                ty = Math.min(cur.a.y, cur.b.y) - ah * 0.12f;
+            }
+        }
+        if (camX < 0) { camX = tx; camY = ty; camLast = now; }
+        float dt = Math.min(0.1f, Math.max(0, (now - camLast) / 1000f));
+        camLast = now;
+        float k = 1 - (float) Math.exp(-dt * (tz > camZ ? 7f : 4.5f));   // acerca rapido, aleja algo mas despacio
+        camZ += (tz - camZ) * k; camX += (tx - camX) * k; camY += (ty - camY) * k;
     }
 
     /** Rejilla de neon rosa en perspectiva que avanza despacio hacia el fondo (oscurecida para que se vea lo de delante). */
