@@ -1288,11 +1288,34 @@ final class Social {
             t.setBackground(bg);
             if (forMe) t.setOnClickListener(v -> { a.select(0); a.onlineJoinCode(body); });
         }
+        // la hora en pequeñito al final de cada mensaje
+        String hh = msgTime(m.optString("at", ""));
+        if (!hh.isEmpty()) {
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(t.getText());
+            int st = sb.length();
+            sb.append("  ").append(hh);
+            sb.setSpan(new android.text.style.RelativeSizeSpan(0.7f), st, sb.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.ForegroundColorSpan((kind == 0 && !mine) || kind == 2 ? Theme.TEXT2 : 0xB3FFFFFF), st, sb.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            t.setText(sb);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = mine && kind == 0 ? Gravity.END : Gravity.START;
         lp.setMargins(0, (int) (3 * d), 0, (int) (3 * d));
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** "2026-12-23T22:46:01.123" (UTC, del servidor) -> "23:46" en tu hora; si no es de hoy, "22/12 23:46". */
+    static String msgTime(String at) {
+        if (at == null || at.length() < 16) return "";
+        try {
+            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US);
+            in.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date dt = in.parse(at.substring(0, 16));
+            java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US);
+            boolean today = day.format(dt).equals(day.format(new java.util.Date()));
+            return new java.text.SimpleDateFormat(today ? "HH:mm" : "dd/MM HH:mm", java.util.Locale.US).format(dt);
+        } catch (Exception e) { return ""; }
     }
 
     static void fillMembers(MainActivity a, int gid, LinearLayout box, JSONArray mem, String owner) {
