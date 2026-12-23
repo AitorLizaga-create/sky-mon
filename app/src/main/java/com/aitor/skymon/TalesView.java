@@ -19,10 +19,11 @@ import java.util.Random;
 
 /**
  * "Tales": combate 3 contra 3 con tablero de emblemas (3 filas x 4 columnas).
- * Trazas una linea con un emblema por columna (solo puedes bajar o subir una fila cada vez) y acabas en el
- * simbolo de ataque. Cada Digimon tiene el emblema de su color: cuantos mas emblemas suyos (o de su pareja)
- * lleve la linea, mas pega, y si van seguidos aun mas.
- * Primero ataca tu equipo uno a uno (los dos se lanzan al centro, frenan y chocan) y luego el enemigo.
+ * - Trazas una linea con un emblema por columna (solo a la fila de al lado) y acabas en la cara de ataque.
+ * - Cada Digimon tiene el emblema de su color: cuantos mas suyos (o de su pareja) y seguidos, mas pega.
+ * - Cada equipo comparte la vida (barra gruesa de arriba).
+ * - La barra de la izquierda se llena de abajo arriba: ataque especial de uno, o conjunto si hay pareja con sinergia.
+ * - Primero ataca tu equipo y luego el enemigo; >> lo acelera al doble.
  */
 public class TalesView extends View {
     interface Listener { void onClose(); }
@@ -34,33 +35,38 @@ public class TalesView extends View {
     static int partner(int c) { return c ^ 1; }
 
     static final class U {
-        int id, baseId, crest; String name, attr; boolean ally;
-        int hp, max = 60, evoTurns;
+        int id, crest; String name, attr; boolean ally, ko;
         float hx, hy, x, y, lean;
-        long hitAt, deadAt;
+        long hitAt, koAt;
         final RectF box = new RectF();
-        boolean dead() { return hp <= 0; }
     }
 
-    static final class Num { float x, y; String s; long t0; }
+    static final class Num { float x, y; String s; long t0; boolean big; }
 
-    /** Un ataque: el atacante y el defensor se lanzan al centro, frenan, chocan y vuelven. */
-    static final class Atk { U a, b; int dmg; long start, fire; boolean hit, ownAnim; }
+    /** Un ataque: atacante(s) y defensor se lanzan al centro, frenan, el atacante lanza su ataque, impacto y vuelven. */
+    static final class Atk { U a, a2, b; int dmg; long start, fire; boolean hit, ownAnim, special, whoosh; }
 
-    private static final long DASH = 360, HOLD = 300, BACK = 320, BURST = 420;
+    private static final long DASH = 340, HOLD = 300, BACK = 320, BURST = 420;
+    private static final int TEAM_HP = 180, SP_MAX = 12, SPECIAL_DMG = 36;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG), num = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint px = new Paint(), smooth = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float d;
     private final Random rnd = new Random();
     private final U[] al = new U[3], en = new U[3];
-    private final Bitmap bg;
+    private final Bitmap bg, face, faceOn;
     private final Bitmap[] crestBmp = new Bitmap[8];
     private final List<Num> nums = new ArrayList<>();
     private Listener listener;
 
-    private static final int PLAN = 0, ALLY = 1, FOE = 2, END = 3;
-    private int phase = PLAN, turn = 1, target = 0, energy = 0;
+    // reloj del combate: con >> corre al doble
+    private long vnow, lastReal;
+    private int speed;
+
+    private static final int PLAN = 0, ALLY = 1, FOE = 2, END = 3, SPECIAL = 4;
+    private int phase = PLAN, turn = 1, target = 0, sp = 0;
+    private final int[] hp = {TEAM_HP, TEAM_HP};          // 0 tu equipo, 1 enemigos
+    private final float[] hpShown = {TEAM_HP, TEAM_HP};   // la parte blanca que baja despues del golpe
     private boolean won;
     private String banner = ""; private long bannerAt;
 
@@ -70,27 +76,38 @@ public class TalesView extends View {
     private int chainLen = 0;
     private boolean tracing;
     private float fingerX = -1, fingerY = -1;
-    private int[] fired;                     // emblemas de la linea lanzada este turno
+    private int[] fired;
 
-    // animacion de ataques
+    // eleccion del especial
+    private boolean choosing;
+    private int[] choice = new int[0];          // indices de aliados que se ofrecen
+    private final boolean[] picked = new boolean[3];
+    private final RectF[] rFace = {new RectF(), new RectF(), new RectF()};
+    private final RectF rGo = new RectF(), rCancel = new RectF();
+
+    // animacion
     private final List<Atk> queue = new ArrayList<>();
     private int qi;
     private long shakeAt;
 
     // geometria
-    private float arenaTop, arenaBot, stripTop, cell, boardTop, boardLeft;
-    private final RectF rClose = new RectF(), rAttack = new RectF(), rEvo = new RectF(), rAgain = new RectF(), rExit = new RectF();
+    private float topH, arenaBot, stripTop, cell, boardTop, boardLeft;
+    private final RectF rClose = new RectF(), rSpeed = new RectF(), rAttack = new RectF(), rGauge = new RectF(), rAgain = new RectF(), rExit = new RectF();
 
     public TalesView(Context c, int[] allies, int[] enemies, Bitmap bg) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
         this.bg = bg;
+        vnow = lastReal = SystemClock.uptimeMillis();
+        speed = Game.prefs(c).getInt("talesSpeed", 1);
         px.setFilterBitmap(false); px.setDither(false); px.setAntiAlias(false);
         t.setTypeface(Theme.font());
         num.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         num.setTextAlign(Paint.Align.CENTER);
         num.setStrokeJoin(Paint.Join.ROUND);
         for (int i = 0; i < 8; i++) crestBmp[i] = load(c, "tales/" + CREST[i] + ".png");
+        face = load(c, "tales/cara.png");
+        faceOn = load(c, "tales/cara_on.png");
         for (int i = 0; i < 3; i++) { al[i] = make(allies[i], true); en[i] = make(enemies[i], false); }
         startTurn();
     }
@@ -104,11 +121,10 @@ public class TalesView extends View {
 
     private U make(int id, boolean ally) {
         U u = new U();
-        u.id = u.baseId = id; u.ally = ally;
+        u.id = id; u.ally = ally;
         Data.Digi g = Data.digi(id);
         u.name = g != null ? g.name : "?";
         u.attr = g != null && g.attr != null ? g.attr : "Free";
-        u.hp = u.max;
         u.crest = crestOf(Data.sprite(getContext(), id));
         return u;
     }
@@ -124,7 +140,7 @@ public class TalesView extends View {
         for (int c : pix) {
             if ((c >>> 24) < 128) continue;
             Color.colorToHSV(c, hsv);
-            if (hsv[2] < 0.25f) continue;                       // contornos negros no cuentan
+            if (hsv[2] < 0.25f) continue;
             if (hsv[1] < 0.22f) { if (hsv[2] > 0.7f) grey += 0.6f; continue; }
             float hue = hsv[0];
             int k = hue < 15 || hue >= 345 ? 2 : hue < 45 ? 0 : hue < 70 ? 6 : hue < 170 ? 3 : hue < 255 ? 1 : hue < 300 ? 4 : 7;
@@ -138,18 +154,15 @@ public class TalesView extends View {
     // ------------------------------------------------------------------ turnos
     private void startTurn() {
         phase = PLAN;
-        for (U u : al) if (u.evoTurns > 0 && --u.evoTurns == 0) u.id = u.baseId;
-        if (en[target].dead()) target = firstAlive(en);
         fillBoard();
         chainLen = 0; fired = null;
         say(turn == 1 ? "Une un emblema por columna" : "Tu turno");
     }
 
-    /** Tablero con los emblemas de tu equipo mas a menudo (y sus parejas), y alguno suelto. */
     private void fillBoard() {
         float[] w = new float[8];
         for (int k = 0; k < 8; k++) w[k] = 0.5f;
-        for (U u : al) if (!u.dead()) { w[u.crest] += 3; w[partner(u.crest)] += 1.2f; }
+        for (U u : al) { w[u.crest] += 3; w[partner(u.crest)] += 1.2f; }
         float sum = 0; for (float x : w) sum += x;
         for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) {
             float x = rnd.nextFloat() * sum; int k = 0;
@@ -157,16 +170,6 @@ public class TalesView extends View {
             board[r][c] = k;
         }
     }
-
-    private int firstAlive(U[] s) { for (int i = 0; i < 3; i++) if (!s[i].dead()) return i; return 0; }
-
-    private int randomAlive(U[] s) {
-        List<Integer> l = new ArrayList<>();
-        for (int i = 0; i < 3; i++) if (!s[i].dead()) l.add(i);
-        return l.isEmpty() ? -1 : l.get(rnd.nextInt(l.size()));
-    }
-
-    private static boolean allDead(U[] s) { for (U u : s) if (!u.dead()) return false; return true; }
 
     /** Vacuna > Virus > Datos > Vacuna. */
     static int adv(String a, String b) {
@@ -181,7 +184,6 @@ public class TalesView extends View {
 
     /** Lo que pega un aliado con esta linea: base + 5 por emblema suyo + 2 por emblema de su pareja; seguidos multiplican. */
     private int damage(U u, int[] crests, int len, U foe) {
-        if (u.dead()) return 0;
         int own = 0, syn = 0, run = 0, best = 0;
         for (int i = 0; i < len; i++) {
             int c = crests[i];
@@ -190,7 +192,6 @@ public class TalesView extends View {
         }
         float dm = 5 + 5 * own + 2 * syn;
         if (best >= 4) dm *= 1.8f; else if (best >= 3) dm *= 1.4f;
-        if (u.evoTurns > 0) dm *= 1.5f;
         if (foe != null) dm *= advMult(u, foe);
         return Math.round(dm);
     }
@@ -204,92 +205,117 @@ public class TalesView extends View {
     private void fire() {
         if (chainLen < 4 || phase != PLAN) return;
         fired = chainCrests();
-        // energia: la racha mas larga de un mismo emblema
         int run = 1, best = 1;
         for (int i = 1; i < 4; i++) { run = fired[i] == fired[i - 1] ? run + 1 : 1; best = Math.max(best, run); }
-        energy = Math.min(10, energy + best);
+        sp = Math.min(SP_MAX, sp + best);
         tracing = false;
         phase = ALLY;
         queue.clear(); qi = 0;
-        for (U a : al) if (!a.dead()) { Atk k = new Atk(); k.a = a; queue.add(k); }
-        Sfx.tap(getContext()); Fx.medium(getContext());
+        for (U a : al) { Atk k = new Atk(); k.a = a; queue.add(k); }
+        Sfx.special(getContext()); Fx.medium(getContext());
         say("¡Al ataque!");
-        startAtk(SystemClock.uptimeMillis() + 250);
+        startAtk(vnow + 250);
     }
 
-    /** Elige objetivo y daño justo al empezar cada ataque (por si el anterior ya lo ha tumbado). */
+    private void prepare(Atk k, long now) {
+        U a = k.a;
+        k.ownAnim = Data.facesRight(a.id) && Data.hasAnim(a.id, "attack");
+        int tot = 0; for (int v : Data.durations(a.id, "attack")) tot += v;
+        k.fire = k.ownAnim ? Math.max(450, Math.min(1100, tot)) : 300;
+        k.hit = false; k.whoosh = false;
+        k.start = now;
+    }
+
     private void startAtk(long now) {
-        while (qi < queue.size()) {
+        if (qi < queue.size()) {
             Atk k = queue.get(qi);
-            if (k.a.dead()) { qi++; continue; }
-            U[] foes = k.a.ally ? en : al;
-            int ti = k.a.ally && !foes[target].dead() ? target : randomAlive(foes);
-            if (ti < 0) { qi = queue.size(); break; }
-            k.b = foes[ti];
-            if (k.a.ally) k.dmg = Math.max(1, Math.round(damage(k.a, fired, 4, k.b) * (0.9f + rnd.nextFloat() * 0.2f)));
-            else k.dmg = Math.round((6 + rnd.nextInt(10)) * advMult(k.a, k.b));
-            // su ataque de siempre: si el sprite trae animacion de ataque se usa entera; si no, sale su icono volando
-            k.ownAnim = Data.facesRight(k.a.id) && Data.hasAnim(k.a.id, "attack");
-            int tot = 0; for (int v : Data.durations(k.a.id, "attack")) tot += v;
-            k.fire = k.ownAnim ? Math.max(450, Math.min(1100, tot)) : 360;
-            k.hit = false;
-            k.start = now;
+            if (k.a.ally) {
+                k.b = en[target];
+                if (!k.special) k.dmg = Math.max(1, Math.round(damage(k.a, fired, 4, k.b) * (0.9f + rnd.nextFloat() * 0.2f)));
+            } else {
+                k.b = al[rnd.nextInt(3)];
+                k.dmg = Math.round((6 + rnd.nextInt(10)) * advMult(k.a, k.b));
+            }
+            prepare(k, now);
             return;
         }
-        // se acabo esta tanda
+        if (phase == SPECIAL) {                               // tras el especial se sigue planeando
+            if (hp[1] <= 0) { finish(true); return; }
+            phase = PLAN;
+            return;
+        }
         if (phase == ALLY) {
-            if (allDead(en)) { finish(true); return; }
+            if (hp[1] <= 0) { finish(true); return; }
             phase = FOE;
             queue.clear(); qi = 0;
-            for (U e : en) if (!e.dead()) { Atk k = new Atk(); k.a = e; queue.add(k); }
+            for (U e : en) { Atk k = new Atk(); k.a = e; queue.add(k); }
             say("Turno enemigo");
             startAtk(now + 600);
         } else if (phase == FOE) {
-            if (allDead(al)) { finish(false); return; }
+            if (hp[0] <= 0) { finish(false); return; }
             turn++;
             startTurn();
         }
     }
 
-    private void finish(boolean win) { phase = END; won = win; Sfx.tap(getContext()); Fx.large(getContext()); }
-
-    private void evolve() {
-        U u = al[0];
-        if (energy < 10 || u.dead() || u.evoTurns > 0 || phase != PLAN) return;
-        energy = 0;
-        Data.Digi g = Data.digi(u.baseId);
-        int to = -1;
-        if (g != null) for (Data.Evo e : g.evo) {
-            Data.Digi n = Data.digi(e.to);
-            if (n != null && n.stage > g.stage && Data.sprite(getContext(), e.to) != null) { to = e.to; break; }
-        }
-        if (to >= 0) u.id = to;
-        u.evoTurns = 3;
-        u.hp = Math.min(u.max, u.hp + 15);
-        u.hitAt = SystemClock.uptimeMillis();
-        say("¡" + Data.name(u.baseId) + " digievoluciona" + (to >= 0 ? " a " + Data.name(to) : "") + "!");
-        Sfx.tap(getContext()); Fx.large(getContext());
+    private void finish(boolean win) {
+        phase = END; won = win;
+        for (U u : win ? en : al) { u.ko = true; u.koAt = vnow; }
+        Sfx.fanfare(getContext()); Fx.large(getContext());
     }
 
-    private void say(String s) { banner = s; bannerAt = SystemClock.uptimeMillis(); }
+    // ------------------------------------------------------------------ especial
+    private void openSpecial() {
+        if (sp < SP_MAX || phase != PLAN) return;
+        // si hay una pareja con sinergia se ofrecen esos dos en grande; si no, los tres
+        int a = -1, b = -1;
+        for (int i = 0; i < 3 && a < 0; i++) for (int j = i + 1; j < 3; j++) if (al[j].crest == partner(al[i].crest)) { a = i; b = j; break; }
+        choice = a >= 0 ? new int[]{a, b} : new int[]{0, 1, 2};
+        for (int i = 0; i < 3; i++) picked[i] = false;
+        choosing = true;
+        tracing = false;
+        Sfx.ok(getContext());
+    }
+
+    /** Uno solo hace su especial, o los dos de la pareja a la vez: el daño es el mismo. */
+    private void doSpecial() {
+        List<Integer> who = new ArrayList<>();
+        for (int i : choice) if (picked[i]) who.add(i);
+        if (who.isEmpty()) return;
+        choosing = false;
+        sp = 0;
+        phase = SPECIAL;
+        queue.clear(); qi = 0;
+        Atk k = new Atk(); k.special = true;
+        k.a = al[who.get(0)]; k.a2 = who.size() > 1 ? al[who.get(1)] : null;
+        k.dmg = Math.round(SPECIAL_DMG * advMult(k.a, en[target]));
+        queue.add(k);
+        Sfx.special(getContext()); Fx.large(getContext());
+        say(k.a2 != null ? "¡Ataque conjunto!" : "¡Ataque especial de " + k.a.name + "!");
+        startAtk(vnow + 350);
+    }
+
+    private void say(String s) { banner = s; bannerAt = vnow; }
 
     // ------------------------------------------------------------------ geometria
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        arenaTop = 46 * d; arenaBot = h * 0.47f;
+        topH = 84 * d; arenaBot = h * 0.47f;
         stripTop = arenaBot + 6 * d;
-        float stripBot = stripTop + 70 * d;
-        float bh = h - stripBot - 16 * d;
-        cell = Math.min((w - 24 * d) / 5.5f, bh / 3.25f);
-        float boardW = cell * 4 * 1.08f + cell * 1.3f;
-        boardLeft = (w - boardW) / 2;
-        boardTop = stripBot + 8 * d + (bh - cell * 3 * 1.08f) / 2;
-        float ax = boardLeft + cell * 4 * 1.08f + cell * 0.3f, s = cell * 0.98f, ay = boardTop + cell * 1.62f;
+        float stripBot = stripTop + 46 * d;
+        float gaugeW = 34 * d;
+        float bh = h - stripBot - 14 * d;
+        cell = Math.min((w - gaugeW - 28 * d) / 5.45f, bh / 3.25f);
+        float boardW = cell * 4 * 1.08f + cell * 1.35f;
+        boardLeft = gaugeW + 6 * d + (w - gaugeW - 6 * d - boardW) / 2;
+        boardTop = stripBot + 6 * d + (bh - cell * 3 * 1.08f) / 2;
+        float ax = boardLeft + cell * 4 * 1.08f + cell * 0.32f, s = cell * 1.02f, ay = boardTop + cell * 1.62f;
         rAttack.set(ax, ay - s / 2, ax + s, ay + s / 2);
-        float ah = arenaBot - arenaTop;
+        rGauge.set(12 * d, boardTop - cell * 0.05f, 12 * d + 16 * d, boardTop + cell * 3.2f);
+        float ah = arenaBot - topH;
         float[] ys = {0.42f, 0.67f, 0.92f}, xs = {0.27f, 0.13f, 0.27f};
         for (int i = 0; i < 3; i++) {
-            al[i].hx = al[i].x = w * xs[i];       al[i].hy = al[i].y = arenaTop + ah * ys[i];
-            en[i].hx = en[i].x = w * (1 - xs[i]); en[i].hy = en[i].y = arenaTop + ah * ys[i];
+            al[i].hx = al[i].x = w * xs[i];       al[i].hy = al[i].y = topH + ah * ys[i];
+            en[i].hx = en[i].x = w * (1 - xs[i]); en[i].hy = en[i].y = topH + ah * ys[i];
         }
     }
 
@@ -298,10 +324,15 @@ public class TalesView extends View {
 
     // ------------------------------------------------------------------ dibujo
     @Override protected void onDraw(Canvas c) {
-        long now = SystemClock.uptimeMillis();
+        long real = SystemClock.uptimeMillis();
+        vnow += Math.min(100, real - lastReal) * speed;
+        lastReal = real;
+        long now = vnow;
         int W = getWidth(), H = getHeight();
-        if (phase == ALLY || phase == FOE) stepAtk(now);
-        c.drawColor(0xFF0A0F1C);
+        if (phase == ALLY || phase == FOE || phase == SPECIAL) stepAtk(now);
+        for (int s = 0; s < 2; s++) if (hpShown[s] > hp[s]) hpShown[s] = Math.max(hp[s], hpShown[s] - TEAM_HP * 0.012f * speed);
+        c.drawColor(0xFF020814);
+        drawGrid(c, W, H, now);
         // arena con temblor al impactar
         c.save();
         long se = now - shakeAt;
@@ -309,62 +340,157 @@ public class TalesView extends View {
             float k = (1 - se / 260f), a = 7 * d * k * k;
             c.translate((rnd.nextFloat() - 0.5f) * 2 * a, (rnd.nextFloat() - 0.5f) * 2 * a);
         }
-        c.clipRect(0, arenaTop, W, arenaBot);
+        c.clipRect(0, topH, W, arenaBot);
         if (bg != null) {
-            float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - arenaTop) / bg.getHeight());
+            float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
             c.drawBitmap(bg, null, new RectF((W - bw) / 2, arenaBot - bh, (W + bw) / 2, arenaBot), px);
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(0, arenaTop, W, arenaBot, p);
-        // primero los que no actuan, encima los que chocan
-        Atk cur = (phase == ALLY || phase == FOE) && qi < queue.size() ? queue.get(qi) : null;
+        p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(0, topH, W, arenaBot, p);
+        Atk cur = (phase == ALLY || phase == FOE || phase == SPECIAL) && qi < queue.size() ? queue.get(qi) : null;
         if (cur != null && cur.b == null) cur = null;
-        for (int i = 0; i < 3; i++) for (U u : new U[]{al[i], en[i]}) if (cur == null || (u != cur.a && u != cur.b)) drawUnit(c, u, i, now, false);
-        if (cur != null) { drawUnit(c, cur.b, 0, now, false); drawActor(c, cur, now); drawShot(c, cur, now); drawImpact(c, cur, now); }
+        for (int i = 0; i < 3; i++) for (U u : new U[]{al[i], en[i]}) if (cur == null || (u != cur.a && u != cur.a2 && u != cur.b)) drawUnit(c, u, i, now, null);
+        if (cur != null) {
+            drawUnit(c, cur.b, 0, now, null);
+            drawActor(c, cur, cur.a, now);
+            if (cur.a2 != null) drawActor(c, cur, cur.a2, now);
+            drawShot(c, cur, cur.a, now);
+            if (cur.a2 != null) drawShot(c, cur, cur.a2, now);
+            drawImpact(c, cur, now);
+        }
         drawNums(c, now);
         drawBanner(c, W, now);
         c.restore();
-        drawTop(c, W);
+        drawTop(c, W, now);
         drawStrip(c, W);
+        drawGauge(c, now);
         drawBoard(c, now);
+        if (choosing) drawChoice(c, W, H, now);
         if (phase == END) drawEnd(c, W, H);
         postInvalidateOnAnimation();
     }
 
-    private void drawTop(Canvas c, int W) {
-        p.setStyle(Paint.Style.FILL); p.setColor(Theme.DARK); c.drawRect(0, 0, W, arenaTop, p);
-        p.setColor(0xFFFF8A1E); c.drawRect(0, arenaTop - 2 * d, W, arenaTop, p);
-        t.setTextAlign(Paint.Align.LEFT); t.setTextSize(17 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT);
-        c.drawText("TALES", 14 * d, 30 * d, t);
-        t.setTextSize(13 * d); t.setColor(Theme.TEXT2);
-        c.drawText("Turno " + turn, 84 * d, 30 * d, t);
-        float s = 30 * d;
-        rClose.set(W - s - 10 * d, 8 * d, W - 10 * d, 8 * d + s);
+    /** Rejilla de neon rosa en perspectiva que avanza despacio hacia el fondo (oscurecida para que se vea lo de delante). */
+    private void drawGrid(Canvas c, int W, int H, long now) {
+        float hz = arenaBot - 30 * d, bottom = H + 20 * d, vx = W / 2f;
+        c.save();
+        c.clipRect(0, arenaBot, W, H);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT);
+        float[] wd = {6f, 2.6f, 1.1f};
+        int[] ga = {0x14, 0x26, 0x50};
+        for (int layer = 0; layer < 3; layer++) {
+            p.setStrokeWidth(wd[layer] * d);
+            // lineas hacia el punto de fuga
+            for (int i = -7; i <= 7; i++) {
+                float xb = vx + i * W * 0.22f, xt = vx + i * W * 0.22f * 0.08f;
+                p.setColor((ga[layer] << 24) | 0xFF6AE8);
+                c.drawLine(xb, bottom, xt, hz, p);
+            }
+            // lineas horizontales que se alejan
+            float phase = (now % 5200) / 5200f;
+            for (int i = 0; i < 14; i++) {
+                float z = i + phase;                             // al pasar el tiempo z crece -> se alejan hacia el fondo
+                if (z <= 0.05f) continue;
+                float y = hz + (bottom - hz) * (1.2f / (z + 0.2f));
+                if (y > bottom || y < hz) continue;
+                float fade = Math.min(1, (y - hz) / (bottom - hz) * 3.5f);
+                p.setColor(((int) (ga[layer] * fade) << 24) | 0xFF6AE8);
+                c.drawLine(0, y, W, y, p);
+            }
+        }
+        c.restore();
+    }
+
+    private void drawTop(Canvas c, int W, long now) {
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF070D1C); c.drawRect(0, 0, W, topH, p);
+        p.setColor(0xFFFF8A1E); c.drawRect(0, topH - 2 * d, W, topH, p);
+        t.setTextAlign(Paint.Align.LEFT); t.setTextSize(16 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT);
+        c.drawText("TALES", 14 * d, 27 * d, t);
+        t.setTextSize(12 * d); t.setColor(Theme.TEXT2);
+        c.drawText("Turno " + turn, 80 * d, 27 * d, t);
+        // cerrar y >> (velocidad)
+        float s = 28 * d;
+        rClose.set(W - s - 10 * d, 6 * d, W - 10 * d, 6 * d + s);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Theme.TEXT);
         c.drawLine(rClose.left + 8 * d, rClose.top + 8 * d, rClose.right - 8 * d, rClose.bottom - 8 * d, p);
         c.drawLine(rClose.right - 8 * d, rClose.top + 8 * d, rClose.left + 8 * d, rClose.bottom - 8 * d, p);
+        rSpeed.set(rClose.left - 56 * d, 7 * d, rClose.left - 10 * d, 7 * d + 26 * d);
+        boolean fast = speed > 1;
+        p.setStyle(Paint.Style.FILL); p.setColor(fast ? 0xFFFF8A1E : 0xFF1C2638);
+        c.drawRoundRect(rSpeed, 13 * d, 13 * d, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(fast ? 0xFFFFD2A0 : 0xFF3A4A68);
+        c.drawRoundRect(rSpeed, 13 * d, 13 * d, p);
+        // dos triangulos ">>"
+        p.setStyle(Paint.Style.FILL); p.setColor(fast ? 0xFF1A0E02 : 0xFFB8C4DC);
+        float cy = rSpeed.centerY(), cx = rSpeed.centerX(), th = 6 * d;
+        for (int k = 0; k < 2; k++) {
+            float x0 = cx - 8 * d + k * 8 * d;
+            Path tri = new Path(); tri.moveTo(x0, cy - th); tri.lineTo(x0 + 8 * d, cy); tri.lineTo(x0, cy + th); tri.close();
+            c.drawPath(tri, p);
+        }
+        // barras de vida de cada equipo (compartida por los 3), gruesas y brillantes
+        float by = 44 * d, bh = 16 * d, gap = 14 * d, bw = (W - 28 * d - gap) / 2;
+        teamBar(c, 14 * d, by, bw, bh, 0, 0xFF3AF08A, "TU EQUIPO", false, now);
+        teamBar(c, 14 * d + bw + gap, by, bw, bh, 1, 0xFFFF4A5A, "RIVALES", true, now);
+    }
+
+    private void teamBar(Canvas c, float x, float y, float w, float h, int side, int col, String label, boolean right, long now) {
+        RectF r = new RectF(x, y, x + w, y + h);
+        float f = Math.max(0, hp[side]) / (float) TEAM_HP, fs = hpShown[side] / TEAM_HP;
+        boolean low = f < 0.3f;
+        float pulse = low ? 0.5f + 0.5f * (float) Math.sin(now / 160.0) : 0.6f;
+        // brillo alrededor
+        for (int g = 3; g >= 1; g--) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 3.5f * d);
+            p.setColor(((int) ((18 + 30 * pulse) / g) << 24) | (col & 0xFFFFFF));
+            c.drawRoundRect(r, h / 2, h / 2, p);
+        }
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF05080F); c.drawRoundRect(r, h / 2, h / 2, p);
+        c.save();
+        c.clipRect(r);
+        Path clip = new Path(); clip.addRoundRect(r, h / 2, h / 2, Path.Direction.CW); c.clipPath(clip);
+        // parte blanca que baja tras el golpe
+        float ws = w * fs, wf = w * f;
+        p.setColor(0xCCFFFFFF);
+        if (right) c.drawRect(x + w - ws, y, x + w, y + h, p); else c.drawRect(x, y, x + ws, y + h, p);
+        p.setColor(col);
+        if (right) c.drawRect(x + w - wf, y, x + w, y + h, p); else c.drawRect(x, y, x + wf, y + h, p);
+        // reflejo arriba
+        p.setColor(0x55FFFFFF);
+        if (right) c.drawRect(x + w - wf, y + h * 0.15f, x + w, y + h * 0.38f, p); else c.drawRect(x, y + h * 0.15f, x + wf, y + h * 0.38f, p);
+        c.restore();
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Theme.light(col, 0.5f));
+        c.drawRoundRect(r, h / 2, h / 2, p);
+        t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFB8C4DC);
+        t.setTextAlign(right ? Paint.Align.RIGHT : Paint.Align.LEFT);
+        c.drawText(label, right ? x + w : x, y + h + 13 * d, t);
+        num.setTextSize(11 * d); num.setStyle(Paint.Style.FILL); num.setColor(0xFFFFFFFF);
+        num.setTextAlign(right ? Paint.Align.LEFT : Paint.Align.RIGHT);
+        c.drawText(Math.max(0, hp[side]) + "/" + TEAM_HP, right ? x : x + w, y + h + 13 * d, num);
+        num.setTextAlign(Paint.Align.CENTER);
     }
 
     /** El atacante: idle mientras corre y su animacion de ataque (una vez) al lanzar. */
-    private void drawActor(Canvas c, Atk k, long now) {
+    private void drawActor(Canvas c, Atk k, U a, long now) {
         long e = now - k.start - DASH;
         Bitmap b = null;
-        if (e >= 0 && Data.hasAnim(k.a.id, "attack")) {
-            if (k.ownAnim) { int tot = 0; for (int v : Data.durations(k.a.id, "attack")) tot += v; b = Data.frameOnce(getContext(), k.a.id, "attack", Math.min(e, k.fire) * Math.max(1, tot) / k.fire); }
-            else if (e < k.fire + 150) b = Data.frame(getContext(), k.a.id, "attack", e);
+        if (e >= 0 && Data.hasAnim(a.id, "attack")) {
+            boolean own = Data.facesRight(a.id);
+            if (own) { int tot = 0; for (int v : Data.durations(a.id, "attack")) tot += v; b = Data.frameOnce(getContext(), a.id, "attack", Math.min(e, k.fire) * Math.max(1, tot) / k.fire); }
+            else if (e < k.fire + 150) b = Data.frame(getContext(), a.id, "attack", e);
         }
-        drawUnit(c, k.a, 0, now, b);
+        drawUnit(c, a, 0, now, b);
     }
 
     /** Su icono de ataque de siempre (el de los combates normales) cruzando hasta el rival. */
-    private void drawShot(Canvas c, Atk k, long now) {
-        if (k.ownAnim) return;
-        long e = now - k.start - DASH - 70;
-        if (e < 0 || e >= k.fire - 70) return;
-        float f = e / (float) (k.fire - 70), ease = f * f;
-        float fromX = k.a.x + (k.a.ally ? 22 : -22) * d, toX = k.b.x;
-        float y = k.a.y - (arenaBot - arenaTop) * 0.09f;
-        drawAttackIcon(c, k.a.id, fromX + (toX - fromX) * ease, y, 3.2f * d, !k.a.ally);
+    private void drawShot(Canvas c, Atk k, U a, long now) {
+        if (Data.facesRight(a.id) && Data.hasAnim(a.id, "attack")) return;
+        long e = now - k.start - DASH - 60;
+        if (e < 0 || e >= k.fire - 60) return;
+        float f = e / (float) (k.fire - 60), ease = f * f;
+        float fromX = a.x + (a.ally ? 16 : -16) * d, toX = k.b.x;
+        float y = a.y - (arenaBot - topH) * 0.09f;
+        drawAttackIcon(c, a.id, fromX + (toX - fromX) * ease, y, (k.special ? 4.2f : 3.2f) * d, !a.ally);
     }
 
     private void drawAttackIcon(Canvas c, int id, float cx, float cy, float sc, boolean mirror) {
@@ -389,43 +515,34 @@ public class TalesView extends View {
         return x >= 0 && y >= 0 && x < 16 && y < 16 && ((icon[y] >> (15 - x)) & 1) == 1;
     }
 
-    /** Color del golpe: el emblema para los tuyos, el elemento de su ataque para los enemigos. */
     private int hitColor(U u) {
         if (u.ally) return CREST_COLOR[u.crest];
         if (u.id >= 0 && u.id < Data.digiAttack.length && Data.elemColors.length > 0) return Data.elemColors[Data.digiAttack[u.id][1]][1] | 0xFF000000;
         return 0xFFFF8A1E;
     }
 
-    private void drawUnit(Canvas c, U u, int i, long now, boolean acting) { drawUnit(c, u, i, now, null); }
-
     private void drawUnit(Canvas c, U u, int i, long now, Bitmap force) {
-        if (u.dead() && now - u.deadAt > 700) { u.box.setEmpty(); return; }
+        if (u.ko && now - u.koAt > 900) { u.box.setEmpty(); return; }
         Bitmap b = force != null ? force : Data.frame(getContext(), u.id, "idle", now + i * 333L);
         if (b == null) b = Data.sprite(getContext(), u.id);
         if (b == null) return;
-        float ah = arenaBot - arenaTop;
+        float ah = arenaBot - topH;
         Data.Placed pl = Data.place(getContext(), u.id, b, u.x, u.y, ah * 0.19f);
         u.box.set(pl.dst);
         c.save();
         if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
         if (u.ally != Data.facesRight(u.id)) c.scale(-1, 1, u.x, 0);
         if (now - u.hitAt < 120 && now >= u.hitAt) px.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP));
-        if (u.dead() && now > u.deadAt) px.setAlpha((int) (255 * Math.max(0, 1 - (now - u.deadAt) / 700f)));
+        if (u.ko && now > u.koAt) px.setAlpha((int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)));
         Data.draw(c, b, pl.dst, px);
         px.setColorFilter(null); px.setAlpha(255);
         c.restore();
-        if (u.dead() || phase == ALLY || phase == FOE) return;
-        // vida (fina y redondeada) + emblema
-        float bw = 52 * d, bx = u.hx - bw / 2, by = u.hy + 8 * d;
-        p.setStyle(Paint.Style.FILL); p.setColor(0xCC000000);
-        c.drawRoundRect(new RectF(bx - 1.5f * d, by - 1.5f * d, bx + bw + 1.5f * d, by + 6.5f * d), 4 * d, 4 * d, p);
-        float f = u.hp / (float) u.max;
-        p.setColor(f > 0.5f ? 0xFF5BE37A : f > 0.25f ? 0xFFF0C23A : 0xFFFF4A4A);
-        c.drawRoundRect(new RectF(bx, by, bx + bw * f, by + 5 * d), 3 * d, 3 * d, p);
+        if (u.ko || phase != PLAN) return;
+        // emblema a sus pies
         Bitmap cb = crestBmp[u.crest];
-        if (cb != null) { float s = 22 * d, cx = u.ally ? bx - s * 0.6f : bx + bw + s * 0.6f; c.drawBitmap(cb, null, new RectF(cx - s / 2, by + 2.5f * d - s / 2, cx + s / 2, by + 2.5f * d + s / 2), smooth); }
+        if (cb != null) { float s = 22 * d; c.drawBitmap(cb, null, new RectF(u.hx - s / 2, u.hy + 2 * d, u.hx + s / 2, u.hy + 2 * d + s), smooth); }
         // objetivo marcado
-        if (!u.ally && en[target] == u && phase == PLAN) {
+        if (!u.ally && en[target] == u) {
             float ty = (u.box.isEmpty() ? u.hy - 50 * d : u.box.top) - 6 * d - (float) Math.abs(Math.sin(now / 220.0)) * 4 * d;
             Path tri = new Path();
             tri.moveTo(u.hx - 8 * d, ty - 10 * d); tri.lineTo(u.hx + 8 * d, ty - 10 * d); tri.lineTo(u.hx, ty); tri.close();
@@ -434,20 +551,18 @@ public class TalesView extends View {
         }
     }
 
-    /** Impacto: explosion (nube, nucleo blanco, rayos, anillo y chispas) del color del golpe, y chispazo. */
     private void drawImpact(Canvas c, Atk k, long now) {
         long eb = now - k.start - DASH - k.fire;
-        if (eb >= 0 && eb < BURST) {
-            float f = eb / (float) BURST;
+        float ah = arenaBot - topH;
+        if (eb >= 0 && eb < BURST + (k.special ? 200 : 0)) {
+            float f = eb / (float) (BURST + (k.special ? 200 : 0));
             float grow = 0.55f + 0.6f * (1 - (1 - f) * (1 - f) * (1 - f));
             float alpha = f < 0.6f ? 1 : 1 - (f - 0.6f) / 0.4f;
-            int ca = hitColor(k.a);
-            drawBurst(c, k.b.x - (k.a.ally ? 8 : -8) * d, k.b.y - (arenaBot - arenaTop) * 0.10f, (arenaBot - arenaTop) * 0.12f,
-                    ca, Theme.light(ca, 0.45f), grow, alpha, f * 0.6f, (int) (k.start % 1000));
+            int ca = hitColor(k.a), cb2 = k.a2 != null ? hitColor(k.a2) : Theme.light(ca, 0.45f);
+            drawBurst(c, k.b.x - (k.a.ally ? 6 : -6) * d, k.b.y - ah * 0.10f, ah * (k.special ? 0.2f : 0.12f), ca, cb2, grow, alpha, f * 0.6f, (int) (k.start % 1000));
         }
-        long e = eb;
-        if (e < 0 || e > 220) return;
-        float f = e / 220f, cx = k.b.x - (k.a.ally ? 20 : -20) * d, cy = k.b.y - (arenaBot - arenaTop) * 0.10f;
+        if (eb < 0 || eb > 220) return;
+        float f = eb / 220f, cx = k.b.x - (k.a.ally ? 16 : -16) * d, cy = k.b.y - ah * 0.10f;
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < 10; i++) {
             double ang = i * Math.PI / 5 + k.start % 7;
@@ -456,11 +571,8 @@ public class TalesView extends View {
             p.setColor(((int) (255 * (1 - f)) << 24) | (i % 2 == 0 ? 0xFFFFFF : 0xFFB13A));
             c.drawLine(cx + (float) Math.cos(ang) * r0, cy + (float) Math.sin(ang) * r0, cx + (float) Math.cos(ang) * r1, cy + (float) Math.sin(ang) * r1, p);
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(((int) (200 * (1 - f)) << 24) | 0xFFFFFF);
-        c.drawCircle(cx, cy, (14 + 10 * f) * d * (1 - f * 0.5f), p);
     }
 
-    /** Numeros de daño: rojos con borde negro, letra normal (no pixel). */
     private void drawNums(Canvas c, long now) {
         num.setTextAlign(Paint.Align.CENTER);
         for (int i = nums.size() - 1; i >= 0; i--) {
@@ -470,7 +582,7 @@ public class TalesView extends View {
             float pop = k < 0.12f ? 1.5f - 0.5f * (k / 0.12f) : 1f;
             int a = (int) (255 * Math.min(1, (1 - k) / 0.3f));
             float y = n.y - 26 * d * (float) Math.sqrt(k);
-            num.setTextSize(34 * d * pop);
+            num.setTextSize((n.big ? 46 : 34) * d * pop);
             num.setStyle(Paint.Style.STROKE); num.setStrokeWidth(6 * d); num.setColor(a << 24);
             c.drawText(n.s, n.x, y, num);
             num.setStyle(Paint.Style.FILL); num.setColor((a << 24) | 0xFF3B3B);
@@ -482,7 +594,7 @@ public class TalesView extends View {
         long e = now - bannerAt;
         if (banner.isEmpty() || e > 1500) return;
         int a = (int) (255 * Math.min(1, (1500 - e) / 300f));
-        float y = arenaTop + 28 * d;
+        float y = topH + 24 * d;
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d);
         t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(4 * d); t.setColor(a << 24);
         c.drawText(banner, W / 2f, y, t);
@@ -499,18 +611,18 @@ public class TalesView extends View {
             float l = m + i * (cw + 6 * d);
             RectF r = new RectF(l, top, l + cw, top + ch);
             int col = CREST_COLOR[u.crest];
-            p.setStyle(Paint.Style.FILL); p.setColor(u.dead() ? 0xFF161B26 : Theme.mix(0xFF111827, col, 0.12f));
+            p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xEE0B1220, col, 0.12f));
             c.drawRoundRect(r, 10 * d, 10 * d, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor((col & 0xFFFFFF) | (u.dead() ? 0x30000000 : 0x90000000));
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor((col & 0xFFFFFF) | 0x90000000);
             c.drawRoundRect(r, 10 * d, 10 * d, p);
             Bitmap cb = crestBmp[u.crest];
             float s = 34 * d;
-            if (cb != null) { smooth.setAlpha(u.dead() ? 70 : 255); c.drawBitmap(cb, null, new RectF(l + 2 * d, top + (ch - s) / 2, l + 2 * d + s, top + (ch + s) / 2), smooth); smooth.setAlpha(255); }
-            t.setTextAlign(Paint.Align.LEFT); t.setTextSize(11 * d); t.setStyle(Paint.Style.FILL); t.setColor(u.dead() ? 0xFF555D70 : Theme.TEXT);
+            if (cb != null) c.drawBitmap(cb, null, new RectF(l + 2 * d, top + (ch - s) / 2, l + 2 * d + s, top + (ch + s) / 2), smooth);
+            t.setTextAlign(Paint.Align.LEFT); t.setTextSize(11 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT);
             String nm = u.name;
             while (nm.length() > 3 && t.measureText(nm) > cw - s - 10 * d) nm = nm.substring(0, nm.length() - 1);
             c.drawText(nm, l + s + 4 * d, top + 17 * d, t);
-            if (!u.dead() && phase == PLAN) {
+            if (phase == PLAN) {
                 int dm = chainLen > 0 ? damage(u, cr, chainLen, en[target]) : 0;
                 num.setTextAlign(Paint.Align.LEFT); num.setTextSize(17 * d); num.setStyle(Paint.Style.FILL);
                 num.setColor(dm >= 25 ? 0xFFFF8A1E : dm > 0 ? 0xFFFFFFFF : 0xFF5A6478);
@@ -518,28 +630,43 @@ public class TalesView extends View {
                 num.setTextAlign(Paint.Align.CENTER);
             }
         }
-        // energia digital / digievolucion
-        float ey = top + ch + 9 * d, ew = W - 2 * m;
-        if (energy >= 10 && !al[0].dead() && al[0].evoTurns == 0 && phase == PLAN) {
-            rEvo.set(m, ey - 2 * d, W - m, ey + 16 * d);
-            float pulse = 0.5f + 0.5f * (float) Math.sin(SystemClock.uptimeMillis() / 180.0);
-            p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xFF1B6B52, 0xFF2EE8A0, pulse)); c.drawRoundRect(rEvo, 9 * d, 9 * d, p);
-            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(12 * d); t.setColor(0xFFFFFFFF);
-            c.drawText("¡DIGIEVOLUCIÓN! (toca)", W / 2f, ey + 11 * d, t);
-        } else {
-            rEvo.setEmpty();
-            float seg = ew / 10f;
-            for (int i = 0; i < 10; i++) {
-                p.setStyle(Paint.Style.FILL); p.setColor(i < energy ? 0xFF2EE8A0 : 0xFF1C2436);
-                c.drawRoundRect(new RectF(m + i * seg + 1.5f * d, ey + 3 * d, m + (i + 1) * seg - 1.5f * d, ey + 9 * d), 3 * d, 3 * d, p);
-            }
+    }
+
+    /** Barra de especial: se llena de abajo arriba; llena, palpita y se puede tocar. */
+    private void drawGauge(Canvas c, long now) {
+        RectF r = rGauge;
+        float f = sp / (float) SP_MAX;
+        boolean full = sp >= SP_MAX && phase == PLAN;
+        float pulse = full ? 0.5f + 0.5f * (float) Math.sin(now / 150.0) : 0;
+        int col = full ? Theme.mix(0xFFFFC23A, 0xFFFFFFFF, pulse * 0.4f) : 0xFFFFB13A;
+        if (full) for (int g = 3; g >= 1; g--) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 4 * d);
+            p.setColor(((int) ((40 + 50 * pulse) / g) << 24) | 0xFFB13A);
+            c.drawRoundRect(r, 8 * d, 8 * d, p);
+        }
+        p.setStyle(Paint.Style.FILL); p.setColor(0xDD05080F); c.drawRoundRect(r, 8 * d, 8 * d, p);
+        c.save();
+        Path clip = new Path(); clip.addRoundRect(r, 8 * d, 8 * d, Path.Direction.CW); c.clipPath(clip);
+        float top = r.bottom - r.height() * f;
+        p.setColor(col); c.drawRect(r.left, top, r.right, r.bottom, p);
+        p.setColor(0x55FFFFFF); c.drawRect(r.left + r.width() * 0.18f, top, r.left + r.width() * 0.42f, r.bottom, p);
+        // marcas
+        p.setColor(0x66000000);
+        for (int i = 1; i < 4; i++) { float y = r.bottom - r.height() * i / 4f; c.drawRect(r.left, y - 0.75f * d, r.right, y + 0.75f * d, p); }
+        c.restore();
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(full ? 0xFFFFE2A8 : 0xFF6A5A3A);
+        c.drawRoundRect(r, 8 * d, 8 * d, p);
+        if (full) {
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(9 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFE2A8);
+            c.save(); c.rotate(-90, r.centerX(), r.centerY());
+            c.drawText("¡ESPECIAL!", r.centerX(), r.centerY() + 3 * d, t);
+            c.restore();
         }
     }
 
     private void drawBoard(Canvas c, long now) {
-        boolean plan = phase == PLAN;
+        boolean plan = phase == PLAN && !choosing;
         float rad = cell * 0.46f;
-        // linea naranja brillante por los emblemas elegidos (y hasta el dedo o el simbolo de ataque)
         if (chainLen > 0) {
             Path path = new Path();
             path.moveTo(colX(0), rowY(chain[0]));
@@ -550,38 +677,51 @@ public class TalesView extends View {
         }
         for (int r = 0; r < 3; r++) for (int col = 0; col < 4; col++) {
             int k = board[r][col];
-            boolean picked = col < chainLen && chain[col] == r;
+            boolean on = col < chainLen && chain[col] == r;
             boolean reachable = plan && (chainLen == 0 ? col == 0 : col == chainLen && Math.abs(r - chain[chainLen - 1]) <= 1);
-            boolean dim = plan && chainLen > 0 && !picked && !reachable;
-            drawCrestTile(c, colX(col), rowY(r), rad, k, picked, dim, now);
+            boolean dim = plan && chainLen > 0 && !on && !reachable;
+            drawCrestTile(c, colX(col), rowY(r), rad, k, on, dim, now);
         }
-        // simbolo de ataque: una explosion con la mezcla de los colores elegidos, que brilla mas cuanto mas llevas
+        // cara de ataque: blanca mientras trazas, negra y brillando con la mezcla de colores cuando esta lista
         boolean ready = chainLen == 4;
         float pulse = 0.5f + 0.5f * (float) Math.sin(now / 170.0);
-        int[] mix = chainMix();
-        float grow = ready ? 1f + 0.06f * pulse : 0.82f + 0.04f * chainLen;
-        float alpha = ready ? 1f : 0.35f + 0.15f * chainLen;
-        drawBurst(c, rAttack.centerX(), rAttack.centerY(), rAttack.width() * 0.42f, mix[0], mix[1], grow, alpha, now / 4000f, 7);
+        float cx = rAttack.centerX(), cy = rAttack.centerY(), R = rAttack.width() * 0.5f;
+        if (chainLen > 0) {
+            int[] mix = chainMix();
+            float a = ready ? 0.55f + 0.35f * pulse : 0.15f * chainLen;
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.RadialGradient(cx, cy, R * 1.6f, new int[]{(mix[0] & 0xFFFFFF) | ((int) (a * 255) << 24), mix[0] & 0xFFFFFF},
+                    new float[]{0.35f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, R * 1.6f, p);
+            p.setShader(null);
+        }
+        Bitmap fb = ready ? faceOn : face;
+        if (fb != null) {
+            float s = R * (ready ? 1.0f + 0.05f * pulse : 0.92f);
+            smooth.setAlpha(ready ? 255 : 110 + 30 * chainLen);
+            c.drawBitmap(fb, null, new RectF(cx - s, cy - s, cx + s, cy + s), smooth);
+            smooth.setAlpha(255);
+        }
         if (plan && chainLen == 0) {
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT2);
             c.drawText("Empieza por la izquierda", colX(1) + cell * 0.54f, boardTop - 2 * d, t);
         }
     }
 
-    private void drawCrestTile(Canvas c, float x, float y, float rad, int k, boolean picked, boolean dim, long now) {
+    private void drawCrestTile(Canvas c, float x, float y, float rad, int k, boolean on, boolean dim, long now) {
         int col = CREST_COLOR[k];
-        float r = rad * (picked ? 1.1f : 1f);
-        if (picked) {
+        float r = rad * (on ? 1.1f : 1f);
+        if (on) {
             float pulse = 0.5f + 0.5f * (float) Math.sin(now / 200.0 + x);
             for (int g = 3; g >= 1; g--) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 4 * d); p.setColor(((int) ((50 + 50 * pulse) / g) << 24) | (col & 0xFFFFFF));
                 c.drawCircle(x, y, r + g * 2 * d, p);
             }
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(picked ? Theme.mix(0xFF0C1322, col, 0.22f) : 0xFF0C1322);
+        p.setStyle(Paint.Style.FILL); p.setColor(on ? Theme.mix(0xFF0C1322, col, 0.22f) : 0xF00C1322);
         c.drawCircle(x, y, r, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((picked ? 2.5f : 1.5f) * d);
-        p.setColor((col & 0xFFFFFF) | (picked ? 0xFF000000 : dim ? 0x30000000 : 0x80000000));
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((on ? 2.5f : 1.5f) * d);
+        p.setColor((col & 0xFFFFFF) | (on ? 0xFF000000 : dim ? 0x30000000 : 0x80000000));
         c.drawCircle(x, y, r, p);
         Bitmap b = crestBmp[k];
         if (b != null) {
@@ -589,7 +729,7 @@ public class TalesView extends View {
             RectF dst = new RectF(x - h / 2, y - h / 2, x + h / 2, y + h / 2);
             smooth.setAlpha(dim ? 90 : 255);
             c.drawBitmap(b, null, dst, smooth);
-            if (picked) {                                  // resalta: el emblema brilla mas
+            if (on) {
                 smooth.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
                 smooth.setAlpha(110);
                 c.drawBitmap(b, null, dst, smooth);
@@ -599,14 +739,13 @@ public class TalesView extends View {
         }
     }
 
-    /** {color principal, color del nucleo}: media de los emblemas elegidos (bien saturada) y el que mas se repite. */
     private int[] chainMix() {
         if (chainLen == 0) return new int[]{0xFFFF8A1E, 0xFFFFD08A};
-        int r = 0, g = 0, b = 0; int[] cnt = new int[8]; int top = 0;
+        int r = 0, g = 0, b = 0; int[] cnt = new int[8]; int top = board[chain[0]][0];
         for (int i = 0; i < chainLen; i++) {
             int k = board[chain[i]][i], col = CREST_COLOR[k];
             r += Color.red(col); g += Color.green(col); b += Color.blue(col);
-            if (++cnt[k] > cnt[top] || (cnt[k] == cnt[top] && k == board[chain[i]][i])) top = k;
+            if (++cnt[k] > cnt[top]) top = k;
         }
         float[] hsv = new float[3];
         Color.colorToHSV(Color.rgb(r / chainLen, g / chainLen, b / chainLen), hsv);
@@ -614,51 +753,40 @@ public class TalesView extends View {
         return new int[]{Color.HSVToColor(hsv), Theme.light(CREST_COLOR[top], 0.4f)};
     }
 
-    // forma fija de la nube (angulo, distancia y radio de cada bola), como las explosiones de la hoja de efectos
     private static final float[][] PUFF = {
             {0.0f, 0.50f, 0.40f}, {0.75f, 0.55f, 0.36f}, {1.5f, 0.42f, 0.42f}, {2.3f, 0.56f, 0.34f}, {3.1f, 0.50f, 0.40f},
             {3.9f, 0.48f, 0.36f}, {4.6f, 0.40f, 0.44f}, {5.4f, 0.54f, 0.35f}, {0.4f, 0.20f, 0.46f}, {3.5f, 0.22f, 0.44f}};
 
-    /**
-     * Explosion brillante: halo, nube de bolas con borde oscuro, brillos claros, nucleo blanco, rayos, anillo y chispas.
-     * grow: tamaño (1 = normal); alpha 0..1; spin: giro de los rayos; seed: colocacion de las chispas.
-     */
+    /** Explosion brillante: halo, nube con borde oscuro, brillos, nucleo blanco, rayos, anillo y chispas. */
     private void drawBurst(Canvas c, float cx, float cy, float R, int ca, int cb, float grow, float alpha, float spin, int seed) {
-        float g = R * grow;
+        float g = R * grow, pg = g * 1.22f;
         int A = (int) (255 * Math.max(0, Math.min(1, alpha)));
         if (A <= 0) return;
-        // halo
         p.setStyle(Paint.Style.FILL);
         p.setShader(new android.graphics.RadialGradient(cx, cy, g * 1.7f, new int[]{(ca & 0xFFFFFF) | ((A * 140 / 255) << 24), (ca & 0xFFFFFF) | ((A * 50 / 255) << 24), ca & 0xFFFFFF},
                 new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, g * 1.7f, p);
         p.setShader(null);
-        float pg = g * 1.22f;                               // la nube un poco mas grande que el nucleo
-        // borde oscuro de la nube
         int rim = Theme.shade(ca, 0.6f);
         for (float[] q : PUFF) {
             p.setColor((rim & 0xFFFFFF) | ((A * 200 / 255) << 24));
             c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f + g * 0.04f, q[2] * pg * 1.14f, p);
         }
-        // nube
         for (int i = 0; i < PUFF.length; i++) {
             float[] q = PUFF[i];
             int col = Theme.mix(ca, cb, i / (float) PUFF.length * 0.6f);
             p.setColor((col & 0xFFFFFF) | (A << 24));
             c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f, q[2] * pg, p);
         }
-        // brillos claros arriba a la izquierda de algunas bolas
         for (int i = 0; i < PUFF.length; i += 2) {
             float[] q = PUFF[i];
             p.setColor((Theme.light(cb, 0.5f) & 0xFFFFFF) | ((A * 150 / 255) << 24));
             c.drawCircle(cx + (float) Math.cos(q[0]) * q[1] * pg - q[2] * pg * 0.3f, cy + (float) Math.sin(q[0]) * q[1] * pg * 0.78f - q[2] * pg * 0.3f, q[2] * pg * 0.35f, p);
         }
-        // nucleo blanco
         p.setShader(new android.graphics.RadialGradient(cx, cy, g * 0.62f, new int[]{(A << 24) | 0xFFFFFF, (A << 24) | (Theme.light(cb, 0.6f) & 0xFFFFFF), cb & 0xFFFFFF},
                 new float[]{0f, 0.45f, 1f}, android.graphics.Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, g * 0.62f, p);
         p.setShader(null);
-        // rayos (4 largos y 4 cortos) que giran despacio
         for (int i = 0; i < 8; i++) {
             double ang = spin * Math.PI * 2 + i * Math.PI / 4;
             float L = g * (i % 2 == 0 ? 1.35f : 0.9f), wdt = g * (i % 2 == 0 ? 0.09f : 0.06f);
@@ -669,11 +797,9 @@ public class TalesView extends View {
             p.setColor(((A * (i % 2 == 0 ? 210 : 140) / 255) << 24) | 0xFFFFFF);
             c.drawPath(ray, p);
         }
-        // anillo
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f * d, g * 0.05f));
         p.setColor(((A * 110 / 255) << 24) | (Theme.light(ca, 0.5f) & 0xFFFFFF));
         c.drawCircle(cx, cy, g * 1.18f, p);
-        // chispas
         p.setStyle(Paint.Style.FILL);
         Random sr = new Random(seed);
         for (int i = 0; i < 12; i++) {
@@ -690,6 +816,77 @@ public class TalesView extends View {
         float[] w = {18, 11, 6.5f, 3.5f};
         for (int i = 0; i < 4; i++) { p.setStrokeWidth(w[i] * d); p.setColor((a[i] << 24) | 0xFF8A1E); c.drawPath(path, p); }
         p.setStrokeWidth(1.4f * d); p.setColor(0xFFFFE2B8); c.drawPath(path, p);
+    }
+
+    /** Eleccion del especial: rostros en grande (la pareja con sinergia si la hay); uno solo o los dos. */
+    private void drawChoice(Canvas c, int W, int H, long now) {
+        p.setStyle(Paint.Style.FILL); p.setColor(0xD8000000); c.drawRect(0, 0, W, H, p);
+        t.setTextAlign(Paint.Align.CENTER); t.setStyle(Paint.Style.FILL);
+        t.setTextSize(20 * d); t.setColor(0xFFFFC23A);
+        boolean pair = choice.length == 2;
+        c.drawText(pair ? "¡SINERGIA!" : "ATAQUE ESPECIAL", W / 2f, H * 0.16f, t);
+        t.setTextSize(12 * d); t.setColor(0xFFDDE4F2);
+        c.drawText(pair ? "Elige a uno, o a los dos para un ataque conjunto" : "Elige quién lo hace", W / 2f, H * 0.16f + 22 * d, t);
+        int n = choice.length;
+        float fw = pair ? Math.min(W * 0.40f, 170 * d) : Math.min(W * 0.29f, 120 * d), fh = fw * 1.15f, gap = 12 * d;
+        float total = n * fw + (n - 1) * gap, x0 = (W - total) / 2, y0 = H * 0.16f + 44 * d;
+        for (int j = 0; j < 3; j++) rFace[j].setEmpty();
+        for (int j = 0; j < n; j++) {
+            int i = choice[j];
+            U u = al[i];
+            RectF r = new RectF(x0 + j * (fw + gap), y0, x0 + j * (fw + gap) + fw, y0 + fh);
+            rFace[i].set(r);
+            int col = CREST_COLOR[u.crest];
+            boolean on = picked[i];
+            float pulse = 0.5f + 0.5f * (float) Math.sin(now / 180.0 + j);
+            if (on) for (int g = 3; g >= 1; g--) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 5 * d); p.setColor(((int) ((50 + 60 * pulse) / g) << 24) | (col & 0xFFFFFF));
+                c.drawRoundRect(r, 16 * d, 16 * d, p);
+            }
+            p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xFF0B1220, col, on ? 0.35f : 0.12f));
+            c.drawRoundRect(r, 16 * d, 16 * d, p);
+            // rostro: el sprite grande recortado por arriba (la cabeza)
+            Bitmap b = Data.sprite(getContext(), u.id);
+            if (b != null) {
+                int[] rows = Data.visibleRows(b);
+                float vis = rows[1] - rows[0] + 1;
+                float sc = fw * 1.25f / b.getWidth();
+                sc = Math.min(sc, fh * 1.4f / vis);
+                float bw = b.getWidth() * sc, bh2 = b.getHeight() * sc;
+                float left = r.centerX() - bw / 2, top = r.top + 10 * d - rows[0] * sc;
+                c.save();
+                Path clip = new Path(); clip.addRoundRect(r, 16 * d, 16 * d, Path.Direction.CW); c.clipPath(clip);
+                c.save();
+                if (!Data.facesRight(u.id)) c.scale(-1, 1, r.centerX(), 0);
+                Data.draw(c, b, new RectF(left, top, left + bw, top + bh2), px);
+                c.restore();
+                // degradado abajo para el nombre
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(new android.graphics.LinearGradient(0, r.bottom - 40 * d, 0, r.bottom, 0x00000000, 0xE0000000, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(r.left, r.bottom - 40 * d, r.right, r.bottom, p);
+                p.setShader(null);
+                c.restore();
+            }
+            Bitmap cb = crestBmp[u.crest];
+            if (cb != null) { float s = 30 * d; c.drawBitmap(cb, null, new RectF(r.right - s - 4 * d, r.top + 4 * d, r.right - 4 * d, r.top + 4 * d + s), smooth); }
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((on ? 3 : 1.5f) * d); p.setColor(on ? col : (col & 0xFFFFFF) | 0x80000000);
+            c.drawRoundRect(r, 16 * d, 16 * d, p);
+            t.setTextSize(13 * d); t.setColor(0xFFFFFFFF);
+            c.drawText(u.name, r.centerX(), r.bottom - 10 * d, t);
+        }
+        // union entre la pareja
+        if (pair) {
+            RectF a = rFace[choice[0]], b = rFace[choice[1]];
+            float cy = a.centerY(), x1 = a.right, x2 = b.left;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setColor(picked[choice[0]] && picked[choice[1]] ? 0xFFFFC23A : 0x66FFC23A);
+            c.drawLine(x1 - 4 * d, cy, x2 + 4 * d, cy, p);
+        }
+        int sel = 0; for (int i : choice) if (picked[i]) sel++;
+        float bw = 170 * d, bh = 44 * d, by = y0 + fh + 24 * d;
+        rGo.set(W / 2f - bw / 2, by, W / 2f + bw / 2, by + bh);
+        pill(c, rGo, sel == 2 ? "¡ATAQUE CONJUNTO!" : sel == 1 ? "¡ATACAR!" : "Elige", sel > 0 ? 0xFFE0701A : 0xFF34405C);
+        rCancel.set(W / 2f - 60 * d, by + bh + 12 * d, W / 2f + 60 * d, by + bh + 12 * d + 34 * d);
+        pill(c, rCancel, "Ahora no", 0xFF22293A);
     }
 
     private void drawEnd(Canvas c, int W, int H) {
@@ -721,50 +918,63 @@ public class TalesView extends View {
         Atk k = queue.get(qi);
         if (k.b == null || now < k.start) return;
         long e = now - k.start;
-        float W = getWidth(), side = k.a.ally ? 1 : -1, gap = 52 * d;
-        float my = (k.a.hy + k.b.hy) / 2, ax = W / 2 - side * gap, bx = W / 2 + side * gap;
+        float W = getWidth(), side = k.a.ally ? 1 : -1, gap = 22 * d;           // pegados: muy cerca uno del otro
+        float my = k.b.hy, ax = W / 2 - side * gap, bx = W / 2 + side * gap;
+        float off2 = k.a2 != null ? 20 * d : 0;                                  // en el conjunto van uno encima del otro
         if (e < DASH) {
-            // salen disparados y frenan un poco antes de chocar (el defensor arranca un pelin despues)
+            if (!k.whoosh) { k.whoosh = true; Sfx.whoosh(getContext()); }     // sonido al lanzarse
             float f = e / (float) DASH, ea = 1 - (float) Math.pow(1 - f, 2.4);
             float fb = Math.max(0, (e - 40) / (float) (DASH - 40)), eb = 1 - (float) Math.pow(1 - fb, 2.4);
-            k.a.x = k.a.hx + (ax - k.a.hx) * ea; k.a.y = k.a.hy + (my - k.a.hy) * ea;
-            k.b.x = k.b.hx + (bx - k.b.hx) * eb; k.b.y = k.b.hy + (my - k.b.hy) * eb;
-            k.a.lean = side * 12 * (1 - ea) * Math.min(1, f / 0.05f);         // se inclinan hacia delante al correr
+            move(k.a, ax, my - off2, ea);
+            if (k.a2 != null) move(k.a2, ax - side * 10 * d, my + off2, ea);
+            move(k.b, bx, my, eb);
+            k.a.lean = side * 12 * (1 - ea) * Math.min(1, f / 0.05f);
+            if (k.a2 != null) k.a2.lean = k.a.lean;
             k.b.lean = -side * 10 * (1 - eb) * Math.min(1, fb / 0.05f);
         } else if (e < DASH + k.fire) {
-            // se plantan uno frente al otro y el atacante lanza su ataque
             float f = (e - DASH) / (float) k.fire;
-            k.a.x = ax - side * 5 * d * (float) Math.sin(Math.min(1, f * 3) * Math.PI); k.a.y = my;   // pequeño retroceso al disparar
+            float rec = side * 4 * d * (float) Math.sin(Math.min(1, f * 3) * Math.PI);
+            k.a.x = ax - rec; k.a.y = my - off2;
+            if (k.a2 != null) { k.a2.x = ax - side * 10 * d - rec; k.a2.y = my + off2; }
             k.b.x = bx; k.b.y = my;
-            k.a.lean = 0; k.b.lean = 0;
+            k.a.lean = 0; k.b.lean = 0; if (k.a2 != null) k.a2.lean = 0;
         } else if (e < DASH + k.fire + HOLD) {
             if (!k.hit) {
                 k.hit = true;
-                k.b.hp = Math.max(0, k.b.hp - k.dmg);
+                int s = k.a.ally ? 1 : 0;
+                hp[s] = Math.max(0, hp[s] - k.dmg);
+                if (!k.a.ally) sp = Math.min(SP_MAX, sp + 1);          // recibir golpes tambien carga el especial
                 k.b.hitAt = now; shakeAt = now;
-                if (k.b.dead()) k.b.deadAt = now + 200;
                 Num n = new Num();
                 n.x = bx + side * 10 * d;
                 n.y = (k.b.box.isEmpty() ? my - 60 * d : k.b.box.top) + 6 * d;
-                n.s = String.valueOf(k.dmg); n.t0 = now;
+                n.s = String.valueOf(k.dmg); n.t0 = now; n.big = k.special;
                 nums.add(n);
-                Sfx.tap(getContext()); Fx.medium(getContext());
+                Sfx.crunch(getContext()); Sfx.hit(getContext());
+                if (k.special) Fx.large(getContext()); else Fx.medium(getContext());
             }
             float h = (e - DASH - k.fire) / (float) HOLD, kb = (1 - h) * (1 - h);
-            k.a.x = ax - side * 6 * d * kb; k.a.y = my;                         // el que pega rebota un poco
-            k.b.x = bx + side * 12 * d * (1 - kb) + side * 6 * d * kb; k.b.y = my;   // el que recibe sale despedido
+            k.a.x = ax - side * 6 * d * kb; k.a.y = my - off2;
+            if (k.a2 != null) { k.a2.x = ax - side * 10 * d - side * 6 * d * kb; k.a2.y = my + off2; }
+            k.b.x = bx + side * 14 * d * (1 - kb) + side * 8 * d * kb; k.b.y = my;
             k.a.lean = -side * 4 * kb; k.b.lean = side * 14 * kb;
         } else if (e < DASH + k.fire + HOLD + BACK) {
             float f = (e - DASH - k.fire - HOLD) / (float) BACK, ee = f * f * (3 - 2 * f);
-            float sb = bx + side * 12 * d;
-            k.a.x = ax + (k.a.hx - ax) * ee; k.a.y = my + (k.a.hy - my) * ee;
+            float sb = bx + side * 14 * d;
+            k.a.x = ax + (k.a.hx - ax) * ee; k.a.y = (my - off2) + (k.a.hy - my + off2) * ee;
+            if (k.a2 != null) { float sx = ax - side * 10 * d; k.a2.x = sx + (k.a2.hx - sx) * ee; k.a2.y = (my + off2) + (k.a2.hy - my - off2) * ee; }
             k.b.x = sb + (k.b.hx - sb) * ee; k.b.y = my + (k.b.hy - my) * ee;
             k.a.lean = 0; k.b.lean = 0;
         } else {
-            k.a.x = k.a.hx; k.a.y = k.a.hy; k.b.x = k.b.hx; k.b.y = k.b.hy; k.a.lean = k.b.lean = 0;
+            for (U u : new U[]{k.a, k.a2, k.b}) if (u != null) { u.x = u.hx; u.y = u.hy; u.lean = 0; }
             qi++;
+            if (hp[0] <= 0 || hp[1] <= 0) qi = queue.size();
             startAtk(now + 120);
         }
+    }
+
+    private void move(U u, float tx, float ty, float e) {
+        u.x = u.hx + (tx - u.hx) * e; u.y = u.hy + (ty - u.hy) * e;
     }
 
     // ------------------------------------------------------------------ toques
@@ -782,25 +992,33 @@ public class TalesView extends View {
         return r.contains(x, y);
     }
 
-    /** Añade el emblema si toca (siguiente columna y como mucho una fila arriba o abajo), o deshace si vuelves atras. */
     private void touchCell(int[] rc, boolean down) {
         if (rc == null) return;
         int r = rc[0], col = rc[1];
         if (col == 0 && (down || chainLen <= 1)) {
-            if (chainLen != 1 || chain[0] != r) { chain[0] = r; chainLen = 1; Sfx.tap(getContext()); Fx.small(getContext()); }
+            if (chainLen != 1 || chain[0] != r) { chain[0] = r; chainLen = 1; Sfx.link(getContext(), 0); Fx.small(getContext()); }
             return;
         }
         if (col == chainLen && chainLen > 0 && chainLen < 4 && Math.abs(r - chain[chainLen - 1]) <= 1) {
-            chain[chainLen++] = r; Sfx.tap(getContext()); Fx.small(getContext());
+            chain[chainLen++] = r; Sfx.link(getContext(), chainLen - 1); Fx.small(getContext());
         } else if (chainLen >= 2 && col == chainLen - 2 && chain[col] == r) {
-            chainLen--;                                     // vuelve hacia atras: quita el ultimo
+            chainLen--;
+            Sfx.link(getContext(), 0);
         }
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
         int act = e.getActionMasked();
-        if (act == MotionEvent.ACTION_DOWN && rClose.contains(x, y)) { if (listener != null) listener.onClose(); return true; }
+        if (act == MotionEvent.ACTION_DOWN) {
+            if (rClose.contains(x, y)) { if (listener != null) listener.onClose(); return true; }
+            if (rSpeed.contains(x, y)) {                                    // >>: doble de rapido (se guarda)
+                speed = speed > 1 ? 1 : 2;
+                Game.prefs(getContext()).edit().putInt("talesSpeed", speed).commit();
+                Sfx.tab(getContext());
+                return true;
+            }
+        }
         if (phase == END) {
             if (act == MotionEvent.ACTION_UP) {
                 if (rAgain.contains(x, y)) restart();
@@ -808,14 +1026,28 @@ public class TalesView extends View {
             }
             return true;
         }
+        if (choosing) {
+            if (act != MotionEvent.ACTION_DOWN) return true;
+            for (int i : choice) if (rFace[i].contains(x, y)) {
+                picked[i] = !picked[i];
+                // sin pareja solo se puede elegir uno
+                if (choice.length != 2 && picked[i]) for (int j : choice) if (j != i) picked[j] = false;
+                Sfx.tap(getContext());
+                return true;
+            }
+            if (rGo.contains(x, y)) doSpecial();
+            else if (rCancel.contains(x, y)) { choosing = false; Sfx.tab(getContext()); }
+            return true;
+        }
         if (phase != PLAN) return true;
         switch (act) {
             case MotionEvent.ACTION_DOWN:
-                if (!rEvo.isEmpty() && rEvo.contains(x, y)) { evolve(); return true; }
+                RectF g = new RectF(rGauge); g.inset(-12 * d, -8 * d);
+                if (sp >= SP_MAX && g.contains(x, y)) { openSpecial(); return true; }
                 if (chainLen == 4 && inAttack(x, y)) { fire(); return true; }
                 for (int i = 0; i < 3; i++) {
                     RectF b = new RectF(en[i].box); b.inset(-14 * d, -14 * d);
-                    if (!en[i].dead() && b.contains(x, y)) { target = i; Sfx.tap(getContext()); return true; }
+                    if (b.contains(x, y)) { target = i; Sfx.tap(getContext()); return true; }
                 }
                 int[] rc = cellAt(x, y, 0.55f);
                 if (rc != null) { tracing = true; fingerX = x; fingerY = y; touchCell(rc, true); }
@@ -838,10 +1070,11 @@ public class TalesView extends View {
     private void restart() {
         for (int i = 0; i < 3; i++) {
             float hx = al[i].hx, hy = al[i].hy, ex = en[i].hx, ey = en[i].hy;
-            al[i] = make(al[i].baseId, true); en[i] = make(en[i].baseId, false);
+            al[i] = make(al[i].id, true); en[i] = make(en[i].id, false);
             al[i].hx = al[i].x = hx; al[i].hy = al[i].y = hy; en[i].hx = en[i].x = ex; en[i].hy = en[i].y = ey;
         }
-        energy = 0; turn = 1; target = 0; nums.clear();
+        hp[0] = hp[1] = TEAM_HP; hpShown[0] = hpShown[1] = TEAM_HP;
+        sp = 0; turn = 1; target = 0; nums.clear(); choosing = false;
         startTurn();
     }
 }

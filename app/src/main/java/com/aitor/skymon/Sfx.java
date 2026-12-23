@@ -7,7 +7,7 @@ import android.media.SoundPool;
 /** Efectos de sonido 8 bits (clips en res/raw) con SoundPool. */
 final class Sfx {
     private static SoundPool pool;
-    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin;
+    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch;
 
     private static synchronized void init(Context c) {
         if (pool != null) return;
@@ -21,6 +21,10 @@ final class Sfx {
         sFanfare = pool.load(a, R.raw.sfx_fanfare, 1);
         sHit = pool.load(a, R.raw.sfx_hit, 1);
         sCoin = pool.load(a, R.raw.sfx_coin, 1);
+        sWhoosh = pool.load(a, R.raw.sfx_whoosh, 1);
+        sLink = pool.load(a, R.raw.sfx_link, 1);
+        sSpecial = pool.load(a, R.raw.sfx_special, 1);
+        sCrunch = pool.load(a, R.raw.sfx_crunch, 1);
     }
 
     static void tap(Context c) { play(c, 0); }
@@ -30,13 +34,22 @@ final class Sfx {
     static void fanfare(Context c) { play(c, 4); }
     static void hit(Context c) { play(c, 5); }
     static void coin(Context c) { play(c, 6); }
+    static void whoosh(Context c) { play(c, 7); }
+    static void special(Context c) { play(c, 9); }
+    static void crunch(Context c) { play(c, 10); }
+    /** Blip de la linea de Tales: cada emblema suena un poco mas agudo (step 0..4). */
+    static void link(Context c, int step) {
+        if (!enabled(c)) return;
+        init(c);
+        pool.play(sLink, 0.8f, 0.8f, 1, 0, Math.min(2f, 1f + step * 0.12f));
+    }
 
     static boolean enabled(Context c) { return c.getSharedPreferences("skymon", 0).getBoolean("sounds", true); }
 
     private static void play(Context c, int which) {
         if (!enabled(c)) return;
         init(c);
-        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin}[which];
+        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch}[which];
         pool.play(id, 0.9f, 0.9f, 1, 0, 1f);
     }
 
