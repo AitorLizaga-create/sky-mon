@@ -3,7 +3,7 @@
 @fondo estrella fugaz
 Narrador: Año 20XX en Banícula, Terrane.
 @fondo espacio
-@sale centro Omegamon busto
+@sale derecha Omegamon
 Omegamon: ¡¿Qué es lo que buscas?!
 @sale izquierda Sombra como ???
 ???: ……

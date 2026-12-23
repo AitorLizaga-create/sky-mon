@@ -383,9 +383,9 @@ public class TalesView extends View {
         c.save();
         float vw = W / camZ, vh = (arenaBot - topH) / camZ;
         float vl = Math.max(0, Math.min(W - vw, camX - vw / 2)), vt = Math.max(topH, Math.min(arenaBot - vh, camY - vh / 2));
-        c.translate(0, topH);
+        c.translate(0, topH);                              // el punto (vl, vt) del mundo va a (0, topH) de la pantalla
         c.scale(camZ, camZ);
-        c.translate(-vl, -(vt - topH));
+        c.translate(-vl, -vt);
         if (bg != null) {
             float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;

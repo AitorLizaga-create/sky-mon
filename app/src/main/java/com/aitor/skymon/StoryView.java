@@ -28,7 +28,10 @@ import java.util.List;
  *   @capitulo Prólogo                (titulo del capitulo a pantalla completa)
  *   @fondo espacio                   (fondos animados hechos en codigo: "espacio", "estrella fugaz")
  *   @sale izquierda Agumon           (izquierda, centro o derecha; un Digimon por su nombre o un humano:
- *   @sale derecha Taichi              su retrato es tales/personajes/taichi.png; si no esta, sale su silueta)
+ *   @sale derecha Taichi              su retrato es tales/personajes/taichi.png; si no esta, sale su silueta.
+ *                                     Si un Digimon tiene retrato ahi (p. ej. omegamon.png) sale con el, como
+ *                                     en Doki Doki: grande a un lado, mira hacia quien habla, da un saltito al
+ *                                     hablar y brilla mientras habla)
  *   @sale centro Omegamon busto      (en grande, de medio cuerpo, y brilla cuando habla)
  *   @sale izquierda Sombra como ???  (la Sombra aparece difuminada; "como" = el nombre con el que habla)
  *   @quita Taichi                    (o "@quita todos")
@@ -108,6 +111,7 @@ public class StoryView extends View {
                 slotBust[i] = f.length > 1 && "1".equals(f[1]);
                 slotAlias[i] = f.length > 2 && !f[2].isEmpty() ? f[2] : null;
             }
+            faceCur[2] = -1;
             if (pos > 0) pos--;                                  // vuelve a mostrar la frase en la que estabas
         }
         next();
@@ -160,6 +164,7 @@ public class StoryView extends View {
                         if (bust) who = who.substring(0, who.length() - 6).trim();
                         for (int i = 0; i < 3; i++) if (who.equalsIgnoreCase(slot[i])) slot[i] = null;   // si ya estaba en otro sitio, se mueve
                         slot[s] = who; slotAlias[s] = alias; slotBust[s] = bust; slotAt[s] = SystemClock.uptimeMillis();
+                        faceCur[s] = s == 2 ? -1 : 1;                      // entra mirando al centro
                         break;
                     }
                     case "quita": {
@@ -329,6 +334,7 @@ public class StoryView extends View {
         }
         if (title != null) drawTitle(c, W, H, now);
         drawButtons(c, W);
+        lastFrame = now;
         if (!choices.isEmpty()) drawChoices(c, W, H);
         if (showLog) drawLog(c, W, H);
         // avance automatico
@@ -414,6 +420,64 @@ public class StoryView extends View {
         c.restore();
     }
 
+    private final float[] faceCur = {1, 1, 1};
+    private long lastFrame;
+
+    /** Hacia donde mira el de la posicion i: hacia quien habla si es otro; si no, hacia el centro (1 derecha, -1 izquierda). */
+    private int faceTarget(int i) {
+        for (int j = 0; j < 3; j++) if (j != i && speaks(j)) return j > i ? 1 : -1;
+        return i == 2 ? -1 : 1;
+    }
+
+    /**
+     * Retrato estilo Doki Doki: grande a un lado, con los pies tras la caja de texto; se gira (con un pequeño
+     * aplastamiento) hacia quien habla, da un saltito al empezar a hablar, respira un poco y brilla mientras habla.
+     * Los retratos se dibujan mirando a la derecha; si miran a la izquierda se voltean.
+     */
+    private void drawPortrait(Canvas c, int i, Bitmap face, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
+        float sc = H * 0.58f / face.getHeight();
+        if (face.getWidth() * sc > W * 0.82f) sc = W * 0.82f / face.getWidth();
+        if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);   // pixel art: escala entera, nitido
+        float pw = face.getWidth() * sc, ph = face.getHeight() * sc;
+        float cx = W * (i == 0 ? 0.28f : i == 1 ? 0.5f : 0.72f);
+        float k = Math.min(1, (now - slotAt[i]) / 380f), ek = 1 - (1 - k) * (1 - k);
+        float slide = (1 - ek) * 46 * d * (i == 2 ? 1 : i == 0 ? -1 : 0);
+        float rise = i == 1 ? (1 - ek) * 30 * d : 0;
+        // giro suave hacia el objetivo
+        float dt = Math.min(50, now - lastFrame) / 140f, tgt = faceTarget(i);
+        if (faceCur[i] < tgt) faceCur[i] = Math.min(tgt, faceCur[i] + dt * 2);
+        else if (faceCur[i] > tgt) faceCur[i] = Math.max(tgt, faceCur[i] - dt * 2);
+        float fx = Math.abs(faceCur[i]) < 0.12f ? Math.signum(faceCur[i] == 0 ? 1 : faceCur[i]) * 0.12f : faceCur[i];
+        long el = now - lineAt;
+        float hop = talking && el < 300 ? (float) Math.sin(Math.PI * el / 300.0) * 15 * d : 0;   // saltito al hablar
+        float breathe = (float) Math.sin(now / 750.0 + i * 1.7) * 1.3f * d;
+        float bottom = boxTop + H * 0.07f + breathe - hop + rise;
+        c.save();
+        c.translate(cx + slide, 0);
+        c.scale(fx, 1);
+        RectF dst = new RectF(-pw / 2, bottom - ph, pw / 2, bottom);
+        if (talking || ek < 1) {                                      // brillo alrededor (al hablar, palpitando)
+            Bitmap a = alphas.get(face);
+            if (a == null) { a = face.extractAlpha(); alphas.put(face, a); }
+            float pulse = talking ? 0.65f + 0.35f * (float) Math.sin(now / 150.0) : 0;
+            for (int g = 2; g >= 1 && pulse > 0; g--) {
+                float r = g * 3.4f * d;
+                glowP.setColor(((int) (ek * 160 * pulse / g) << 24) | 0xD6EEFF);
+                for (int q = 0; q < 8; q++) {
+                    double ang = q * Math.PI / 4;
+                    float ox = (float) Math.cos(ang) * r / Math.abs(fx), oy = (float) Math.sin(ang) * r;
+                    c.drawBitmap(a, null, new RectF(dst.left + ox, dst.top + oy, dst.right + ox, dst.bottom + oy), glowP);
+                }
+            }
+        }
+        Paint pp = new Paint(px);
+        pp.setAlpha((int) (255 * ek));
+        if (dim) { ColorMatrix m = new ColorMatrix(); m.setScale(0.6f, 0.6f, 0.65f, 1); pp.setColorFilter(new ColorMatrixColorFilter(m)); }
+        pp.setFilterBitmap(face.getHeight() >= 400);
+        c.drawBitmap(face, null, dst, pp);
+        c.restore();
+    }
+
     private void drawChar(Canvas c, int i, int W, int H, float boxTop, long now) {
         String who = slot[i];
         float cx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);
@@ -421,6 +485,8 @@ public class StoryView extends View {
         float slide = (1 - k) * 24 * d * (i == 2 ? 1 : -1);
         boolean talking = speaks(i);
         boolean dim = !speaker.isEmpty() && !talking;
+        Bitmap face = Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+        if (face != null) { drawPortrait(c, i, face, W, H, boxTop, now, talking, dim); return; }
         if (low(who).equals("sombra")) {                                // la Sombra: aparece despacio, difuminada
             float ks = Math.min(1, (now - slotAt[i]) / 1800f);
             ShadowFx.draw(c, cx, boxTop + 6 * d, H * 0.34f, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
@@ -443,14 +509,9 @@ public class StoryView extends View {
             c.restore();
             return;
         }
-        // humano: retrato de tales/personajes/<nombre>.png (si no esta, una silueta)
-        Bitmap face = Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+        // humano sin retrato: una silueta
         float h = H * 0.55f;
-        if (face != null) {
-            float w = face.getWidth() * h / face.getHeight();
-            Paint sp = new Paint(pp); sp.setFilterBitmap(face.getHeight() > 300);
-            c.drawBitmap(face, null, new RectF(cx + slide - w / 2, boxTop + H * 0.08f - h, cx + slide + w / 2, boxTop + H * 0.08f), sp);
-        } else {
+        {
             float top = boxTop + H * 0.08f - h, w = h * 0.42f;
             p.setStyle(Paint.Style.FILL);
             p.setColor(((int) (k * (dim ? 150 : 220)) << 24) | 0x0A0F1A);
