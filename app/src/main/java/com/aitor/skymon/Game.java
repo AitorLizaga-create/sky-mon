@@ -309,8 +309,7 @@ final class Game {
         battlesStage++; battlesTotal++;
         if (win) { winsStage++; winsTotal++; }
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 3) weight -= 4;
-        if (strength > 0) strength--;
-        if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;
+        if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;      // pelear ya no gasta un corazon
         if (area) training += 5;                     // pelear en zonas: +0,5 entrenos
         Data.Digi e = Data.digi(enemyId);
         // exp segun el poder del rival: ganar da el triple de su poder, perder un tercio

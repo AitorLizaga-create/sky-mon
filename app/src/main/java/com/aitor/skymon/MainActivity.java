@@ -622,7 +622,15 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
+    /** Combates de zona que quedan seguidos (los 3 antes del jefe van de una tirada; si pierdes se corta). */
+    private int areaChain = 0;
+
     private void startBattle(boolean area) {
+        if (area) areaChain = game.areaWins >= 3 ? 1 : 3 - game.areaWins;
+        battleNow(area);
+    }
+
+    private void battleNow(boolean area) {
         int enemy, level, bonus = 0, dropChance;
         boolean boss = false;
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
@@ -653,7 +661,7 @@ public class MainActivity extends Activity {
                     game.areaCur = game.areaCur + 1;
                     r1 = "¡Zona superada! → " + Data.areas.get(game.areaCur).name;
                 }
-            } else { game.areaWins++; r1 = "+" + game.lastXp + " exp  ·  " + game.areaWins + "/3 hasta el jefe"; }
+            } else { game.areaWins++; r1 = "+" + game.lastXp + " exp  ·  " + game.areaWins + "/3 hasta el jefe" + (game.areaWins < 3 ? "  ·  ¡siguiente!" : "  ·  ¡ahora el JEFE!"); }
         } else r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
         if (win) {
             int got = game.rollDigimental(dropChance);
@@ -668,7 +676,14 @@ public class MainActivity extends Activity {
         bv.setLevels(game.level, level);
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
-        bv.setListener(() -> { closeOverlay(); scene.face(win ? 0 : 2, 2200); });
+        // en la aventura los 3 combates van seguidos: al acabar uno empieza el siguiente (si ganas y no toca el jefe)
+        final boolean more = area && win && !boss && --areaChain > 0 && game.areaWins < 3 && !game.isAsleep() && game.sick == 0 && game.dead == 0;
+        if (!more) areaChain = 0;
+        bv.setListener(() -> {
+            closeOverlay();
+            if (more) battleNow(true);
+            else scene.face(win ? 0 : 2, 2200);
+        });
     }
 
     // ================================================================== TALES (prototipo de combate)
