@@ -1,0 +1,14 @@
+# Prólogo
+@capitulo Prólogo
+@fondo estrella fugaz
+Narrador: Año 20XX en Banícula, Terrane.
+@fondo espacio
+@sale centro Omegamon busto
+Omegamon: ¡¿Qué es lo que buscas?!
+@sale izquierda Sombra como ???
+???: ……
+Omegamon: Sea lo que sea... ¡No te dejaré entrar en mi mundo!
+@efecto golpe
+@combate Omegamon vs Sombra
+@quita todos
+@fin

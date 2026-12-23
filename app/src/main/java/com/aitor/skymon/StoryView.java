@@ -25,9 +25,15 @@ import java.util.List;
  *
  *   # comentario
  *   @fondo Bosque de Zaragoza        (nombre de una zona del mapa, un archivo de tales/fondos/ o "negro")
+ *   @capitulo Prólogo                (titulo del capitulo a pantalla completa)
+ *   @fondo espacio                   (fondos animados hechos en codigo: "espacio", "estrella fugaz")
  *   @sale izquierda Agumon           (izquierda, centro o derecha; un Digimon por su nombre o un humano:
  *   @sale derecha Taichi              su retrato es tales/personajes/taichi.png; si no esta, sale su silueta)
+ *   @sale centro Omegamon busto      (en grande, de medio cuerpo, y brilla cuando habla)
+ *   @sale izquierda Sombra como ???  (la Sombra aparece difuminada; "como" = el nombre con el que habla)
  *   @quita Taichi                    (o "@quita todos")
+ *   @efecto golpe                    (golpe: temblor + destello + sonido; tambien "flash" y "temblor")
+ *   Narrador: texto                  (igual que narracion)
  *   Taichi: ¿Dónde estamos?          (dialogo: "Nombre: texto"; quien habla se ilumina y los demas se oscurecen)
  *   El viento sopla entre los árboles.   (narracion: sin nombre)
  *   @elige
@@ -39,7 +45,8 @@ import java.util.List;
  *   @salta fin
  *   @fin                             (fin del capitulo)
  *
- * El progreso se guarda solo (linea, fondo y quien esta en pantalla).
+ * El progreso se guarda solo (capitulo, linea, fondo y quien esta en pantalla). El orden de los capitulos
+ * esta en tales/historia/orden.txt (uno por linea); al acabar uno se pasa al siguiente.
  */
 public class StoryView extends View {
     interface Host {
@@ -47,7 +54,6 @@ public class StoryView extends View {
         void close();
     }
 
-    private static final String CHAPTER = "cap1";
     private static final int CPS = 42;                       // letras por segundo
 
     private final Host host;
@@ -58,10 +64,16 @@ public class StoryView extends View {
 
     // estado
     private int pos;
-    private String bgName = "negro";
+    private final List<String> order = new ArrayList<>();
+    private String chapter, nextChapter;
+    private String bgName = "negro", fxBg;
     private Bitmap bg;
     private final String[] slot = new String[3];             // izquierda, centro, derecha
+    private final String[] slotAlias = new String[3];        // nombre con el que habla (p. ej. "???")
+    private final boolean[] slotBust = new boolean[3];       // de medio cuerpo y en grande
     private final long[] slotAt = new long[3];
+    private String title, effect;                            // titulo de capitulo / efecto en curso
+    private long titleAt, effectAt, holdUntil;               // mientras holdUntil > 0 la historia espera sola
     private String speaker = "", text = "";
     private long lineAt;
     private boolean ended, auto, showLog, waitingBattle;
@@ -77,13 +89,25 @@ public class StoryView extends View {
         prefs = c.getSharedPreferences("skymon", 0);
         px.setFilterBitmap(false); px.setDither(false); px.setAntiAlias(false);
         t.setTypeface(Theme.font());
-        load(CHAPTER);
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("tales/historia/orden.txt"), "UTF-8"))) {
+            String l;
+            while ((l = r.readLine()) != null) if (!l.trim().isEmpty() && !l.trim().startsWith("#")) order.add(l.trim());
+        } catch (Exception e) { /* sin orden: un solo capitulo */ }
+        if (order.isEmpty()) order.add("prologo");
+        String saved = prefs.getString("story_file", "");
+        chapter = order.contains(saved) ? saved : order.get(0);
+        load(chapter);
         // continuar donde lo dejaste
-        if (CHAPTER.equals(prefs.getString("story_file", ""))) {
+        if (chapter.equals(saved)) {
             pos = Math.max(0, Math.min(lines.size(), prefs.getInt("story_pos", 0)));
             setBg(prefs.getString("story_bg", "negro"));
             String[] sl = prefs.getString("story_slots", "||").split("\\|", -1);
-            for (int i = 0; i < 3 && i < sl.length; i++) slot[i] = sl[i].isEmpty() ? null : sl[i];
+            for (int i = 0; i < 3 && i < sl.length; i++) {
+                String[] f = sl[i].split("~", -1);
+                slot[i] = f[0].isEmpty() ? null : f[0];
+                slotBust[i] = f.length > 1 && "1".equals(f[1]);
+                slotAlias[i] = f.length > 2 && !f[2].isEmpty() ? f[2] : null;
+            }
             if (pos > 0) pos--;                                  // vuelve a mostrar la frase en la que estabas
         }
         next();
@@ -102,8 +126,17 @@ public class StoryView extends View {
     }
 
     private void save() {
-        prefs.edit().putString("story_file", CHAPTER).putInt("story_pos", pos).putString("story_bg", bgName)
-                .putString("story_slots", (slot[0] == null ? "" : slot[0]) + "|" + (slot[1] == null ? "" : slot[1]) + "|" + (slot[2] == null ? "" : slot[2])).apply();
+        StringBuilder sl = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            if (i > 0) sl.append('|');
+            if (slot[i] != null) sl.append(slot[i]).append('~').append(slotBust[i] ? "1" : "0").append('~').append(slotAlias[i] == null ? "" : slotAlias[i]);
+        }
+        prefs.edit().putString("story_file", chapter).putInt("story_pos", pos).putString("story_bg", bgName).putString("story_slots", sl.toString()).apply();
+    }
+
+    /** ¿Este personaje en pantalla es el que habla? (por su nombre o por el nombre con el que habla) */
+    private boolean speaks(int i) {
+        return !speaker.isEmpty() && slot[i] != null && (speaker.equalsIgnoreCase(slot[i]) || speaker.equalsIgnoreCase(slotAlias[i]));
     }
 
     // ------------------------------------------------------------------ guion
@@ -120,15 +153,34 @@ public class StoryView extends View {
                     case "fondo": setBg(l.substring(l.indexOf(' ') + 1).trim()); break;
                     case "sale": {
                         int s = slotIndex(a1);
-                        String who = rest.trim();
+                        String who = rest.trim(), alias = null;
+                        int k = who.toLowerCase().indexOf(" como ");
+                        if (k >= 0) { alias = who.substring(k + 6).trim(); who = who.substring(0, k).trim(); }
+                        boolean bust = who.toLowerCase().endsWith(" busto");
+                        if (bust) who = who.substring(0, who.length() - 6).trim();
                         for (int i = 0; i < 3; i++) if (who.equalsIgnoreCase(slot[i])) slot[i] = null;   // si ya estaba en otro sitio, se mueve
-                        slot[s] = who; slotAt[s] = SystemClock.uptimeMillis();
+                        slot[s] = who; slotAlias[s] = alias; slotBust[s] = bust; slotAt[s] = SystemClock.uptimeMillis();
                         break;
                     }
                     case "quita": {
                         String who = l.substring(l.indexOf(' ') + 1).trim();
-                        for (int i = 0; i < 3; i++) if ("todos".equalsIgnoreCase(who) || who.equalsIgnoreCase(slot[i])) slot[i] = null;
+                        for (int i = 0; i < 3; i++) if ("todos".equalsIgnoreCase(who) || who.equalsIgnoreCase(slot[i]) || who.equalsIgnoreCase(slotAlias[i])) slot[i] = null;
                         break;
+                    }
+                    case "capitulo": {
+                        title = l.substring(l.indexOf(' ') + 1).trim();
+                        titleAt = SystemClock.uptimeMillis(); holdUntil = titleAt + 2800;
+                        speaker = ""; text = "";
+                        invalidate();
+                        return;
+                    }
+                    case "efecto": {
+                        effect = low(a1); effectAt = SystemClock.uptimeMillis();
+                        holdUntil = effectAt + ("golpe".equals(effect) ? 800 : 550);
+                        if (!"temblor".equals(effect)) { Sfx.bigboom(getContext()); Sfx.hit(getContext()); }
+                        Fx.large(getContext());
+                        invalidate();
+                        return;
                     }
                     case "etiqueta": break;
                     case "salta": jump(a1); break;
@@ -143,10 +195,15 @@ public class StoryView extends View {
                         return;
                     case "combate": startBattle(l.substring(l.indexOf(' ') + 1)); return;
                     case "si_pierde": break;
-                    case "fin": ended = true; speaker = ""; text = "— Fin del capítulo —"; lineAt = SystemClock.uptimeMillis();
-                        prefs.edit().remove("story_file").remove("story_pos").apply();
+                    case "fin": {
+                        int ix = order.indexOf(chapter);
+                        nextChapter = ix >= 0 && ix + 1 < order.size() ? order.get(ix + 1) : null;
+                        ended = true; speaker = ""; text = nextChapter != null ? "— Fin del capítulo —" : "Continuará…"; lineAt = SystemClock.uptimeMillis();
+                        if (nextChapter != null) prefs.edit().putString("story_file", nextChapter).putInt("story_pos", 0).putString("story_bg", "negro").putString("story_slots", "||").apply();
+                        else prefs.edit().remove("story_file").remove("story_pos").apply();
                         invalidate();
                         return;
+                    }
                 }
                 continue;
             }
@@ -154,6 +211,7 @@ public class StoryView extends View {
             int c = l.indexOf(':');
             if (c > 0 && c <= 24 && l.substring(0, c).trim().split("\\s+").length <= 3) {
                 speaker = l.substring(0, c).trim(); text = l.substring(c + 1).trim();
+                if (low(speaker).equals("narrador")) speaker = "";
             } else { speaker = ""; text = l; }
             log.add((speaker.isEmpty() ? "" : speaker + ": ") + text);
             if (log.size() > 60) log.remove(0);
@@ -190,7 +248,8 @@ public class StoryView extends View {
         final String loseLabel = lose;
         waitingBattle = true;
         save();
-        host.battle(al, en, bg, won -> {
+        Bitmap arena = bg != null ? bg : fxBg != null ? StoryFx.snapshot(fxBg, 480, 270) : null;
+        host.battle(al, en, arena, won -> {
             waitingBattle = false;
             if (!won && loseLabel != null) jump(loseLabel);
             else if (pos < lines.size() && lines.get(pos).toLowerCase().startsWith("@si_pierde")) pos++;
@@ -200,13 +259,17 @@ public class StoryView extends View {
         invalidate();
     }
 
-    /** "Agumon, Gabumon" -> ids (siempre 3: repite si hay menos). */
+    /** "Agumon, Gabumon" -> ids (de 1 a 3; "Sombra" es la Sombra). */
     private int[] team(String s) {
         List<Integer> ids = new ArrayList<>();
-        for (String n : s.split(",")) { int id = digiByName(n.trim()); if (id >= 0) ids.add(id); }
+        for (String n : s.split(",")) {
+            if (ids.size() == 3) break;
+            int id = low(n.trim()).equals("sombra") ? TalesView.SHADOW : digiByName(n.trim());
+            if (id >= 0 || id == TalesView.SHADOW) ids.add(id);
+        }
         if (ids.isEmpty()) ids.add(0);
-        int[] r = new int[3];
-        for (int i = 0; i < 3; i++) r[i] = ids.get(i % ids.size());
+        int[] r = new int[ids.size()];
+        for (int i = 0; i < r.length; i++) r[i] = ids.get(i);
         return r;
     }
 
@@ -222,10 +285,12 @@ public class StoryView extends View {
 
     private void setBg(String name) {
         bgName = name;
-        bg = null;
+        bg = null; fxBg = null;
         if (low(name).equals("negro")) return;
         bg = Data.bitmap(getContext(), "tales/fondos/" + low(name).replace(" ", "_") + ".png");
         if (bg != null) return;
+        fxBg = StoryFx.kind(low(name));
+        if (fxBg != null) return;
         for (int i = 0; i < Data.areas.size(); i++) if (low(Data.areas.get(i).name).contains(low(name))) { bg = Data.areaBg(getContext(), i); return; }
         try { int i = Integer.parseInt(name.trim()); bg = Data.areaBg(getContext(), i); } catch (NumberFormatException ignored) { }
     }
@@ -234,7 +299,16 @@ public class StoryView extends View {
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis();
         int W = getWidth(), H = getHeight();
+        if (holdUntil > 0 && now >= holdUntil) { holdUntil = 0; title = null; effect = null; next(); }
         c.drawColor(0xFF000000);
+        // temblor del efecto
+        c.save();
+        long ee = now - effectAt;
+        if (effect != null && !"flash".equals(effect) && ee < 420 && !Fx.reduceShake(getContext())) {
+            float k = 1 - ee / 420f, a = 12 * d * k * k;
+            c.translate((float) (Math.random() - 0.5) * 2 * a, (float) (Math.random() - 0.5) * 2 * a);
+        }
+        if (fxBg != null) StoryFx.draw(c, fxBg, W, H, now, d);
         if (bg != null) {
             float sc = Math.max(W / (float) bg.getWidth(), H / (float) bg.getHeight());
             float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
@@ -242,26 +316,116 @@ public class StoryView extends View {
             p.setStyle(Paint.Style.FILL); p.setColor(0x33000000); c.drawRect(0, 0, W, H, p);
         }
         float boxTop = H * 0.70f;
-        for (int i = 0; i < 3; i++) if (slot[i] != null) drawChar(c, i, W, H, boxTop, now);
-        drawBox(c, W, H, boxTop, now);
+        for (int i = 0; i < 3; i++) if (slot[i] != null && slotBust[i]) drawBust(c, i, W, H, boxTop, now);     // los bustos detras
+        for (int i = 0; i < 3; i++) if (slot[i] != null && !slotBust[i]) drawChar(c, i, W, H, boxTop, now);
+        if (title == null) drawBox(c, W, H, boxTop, now);
+        c.restore();
+        // destello del golpe
+        if (effect != null && !"temblor".equals(effect) && ee < 380) {
+            float k = 1 - ee / 380f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(((int) ((Fx.reduceFlash(getContext()) ? 90 : 255) * k) << 24) | 0xFFFFFF);
+            c.drawRect(0, 0, W, H, p);
+        }
+        if (title != null) drawTitle(c, W, H, now);
         drawButtons(c, W);
         if (!choices.isEmpty()) drawChoices(c, W, H);
         if (showLog) drawLog(c, W, H);
         // avance automatico
-        if (auto && choices.isEmpty() && !ended && !waitingBattle && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) next();
+        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) next();
         postInvalidateOnAnimation();
     }
 
     private long typeMs() { return text.length() * 1000L / CPS; }
     private boolean typedAll(long now) { return now - lineAt >= typeMs(); }
 
+    /** Titulo del capitulo: fundido a negro con el nombre en grande. */
+    private void drawTitle(Canvas c, int W, int H, long now) {
+        long e = now - titleAt, tot = holdUntil - titleAt;
+        float a = e < 500 ? e / 500f : e > tot - 500 ? Math.max(0, (tot - e) / 500f) : 1;
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p);
+        String s = title.toUpperCase();
+        t.setTextAlign(Paint.Align.CENTER); t.setStyle(Paint.Style.FILL); t.setTextSize(34 * d);
+        float tw = t.measureText(s);
+        if (tw > W * 0.86f) { t.setTextSize(34 * d * W * 0.86f / tw); tw = t.measureText(s); }
+        int ac = Theme.ACCENT & 0xFFFFFF;
+        for (int g = 3; g >= 1; g--) {                                 // brillo detras de las letras
+            t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(g * 4 * d); t.setColor(((int) (40 * a / g) << 24) | ac);
+            c.drawText(s, W / 2f, H * 0.47f, t);
+        }
+        t.setStyle(Paint.Style.FILL); t.setColor(((int) (255 * a) << 24) | 0xFFFFFF);
+        c.drawText(s, W / 2f, H * 0.47f, t);
+        float lw = tw * 0.5f * Math.min(1, e / 900f);
+        p.setColor(((int) (220 * a) << 24) | ac);
+        c.drawRect(W / 2f - lw, H * 0.47f + 14 * d, W / 2f + lw, H * 0.47f + 16 * d, p);
+    }
+
+    private static final java.util.WeakHashMap<Bitmap, Bitmap> alphas = new java.util.WeakHashMap<>();
+    private final Paint glowP = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    /** Personaje en grande de medio cuerpo (lo de arriba del sprite) que brilla alrededor cuando habla. */
+    private void drawBust(Canvas c, int i, int W, int H, float boxTop, long now) {
+        int id = digiByName(slot[i]);
+        if (id < 0) { drawChar(c, i, W, H, boxTop, now); return; }
+        Bitmap b = Data.frame(getContext(), id, "idle", now);
+        if (b == null) b = Data.sprite(getContext(), id);
+        if (b == null) return;
+        int[] bb = Data.bbox(b);
+        float visW = bb[2] - bb[0] + 1, visH = bb[3] - bb[1] + 1;
+        float areaTop = H * 0.08f, areaH = boxTop + 14 * d - areaTop;
+        float sc = Math.min(areaH / (visH * 0.62f), W * 1.05f / visW);
+        float k = Math.min(1, (now - slotAt[i]) / 450f), ek = 1 - (1 - k) * (1 - k);
+        float cx = W * (i == 0 ? 0.32f : i == 1 ? 0.5f : 0.68f);
+        float left = cx - (bb[0] + bb[2] + 1) / 2f * sc, top = areaTop - bb[1] * sc + (1 - ek) * 30 * d;
+        boolean talking = speaks(i), dim = !speaker.isEmpty() && !talking;
+        c.save();
+        c.clipRect(0, 0, W, boxTop + 16 * d);
+        // brillo alrededor: la silueta en color claro desplazada en 8 direcciones (mas fuerte y palpitante al hablar)
+        Bitmap a = alphas.get(b);
+        if (a == null) { a = b.extractAlpha(); alphas.put(b, a); }
+        float pulse = talking ? 0.65f + 0.35f * (float) Math.sin(now / 150.0) : 0.22f + 0.08f * (float) Math.sin(now / 700.0);
+        if (dim) pulse *= 0.5f;
+        for (int g = 2; g >= 1; g--) {
+            float r = g * 3.2f * d * (talking ? 1.2f : 0.8f);
+            glowP.setColor(((int) (ek * 150 * pulse / g) << 24) | 0xCDEBFF);
+            for (int q = 0; q < 8; q++) {
+                double ang = q * Math.PI / 4;
+                float ox = (float) Math.cos(ang) * r, oy = (float) Math.sin(ang) * r;
+                c.drawBitmap(a, null, new RectF(left + ox, top + oy, left + b.getWidth() * sc + ox, top + b.getHeight() * sc + oy), glowP);
+            }
+        }
+        Paint pp = new Paint(px);
+        pp.setAlpha((int) (255 * ek));
+        if (dim) { ColorMatrix m = new ColorMatrix(); m.setScale(0.55f, 0.55f, 0.6f, 1); pp.setColorFilter(new ColorMatrixColorFilter(m)); }
+        Data.draw(c, b, new RectF(left, top, left + b.getWidth() * sc, top + b.getHeight() * sc), pp);
+        // chispas al hablar
+        if (talking) {
+            float bx0 = left + bb[0] * sc, bx1 = left + (bb[2] + 1) * sc, by0 = top + bb[1] * sc;
+            p.setStyle(Paint.Style.FILL);
+            for (int q = 0; q < 7; q++) {
+                float ph = (now / 900f + q * 0.37f) % 1f;
+                float sx = bx0 + (bx1 - bx0) * ((q * 0.618f) % 1f), sy = by0 + (boxTop - by0) * (1 - ph);
+                float s = (1.5f + 2.5f * (float) Math.sin(ph * Math.PI)) * d;
+                p.setColor(((int) (220 * Math.sin(ph * Math.PI)) << 24) | 0xE6F6FF);
+                c.drawRect(sx - s, sy - d * 0.6f, sx + s, sy + d * 0.6f, p);
+                c.drawRect(sx - d * 0.6f, sy - s, sx + d * 0.6f, sy + s, p);
+            }
+        }
+        c.restore();
+    }
+
     private void drawChar(Canvas c, int i, int W, int H, float boxTop, long now) {
         String who = slot[i];
         float cx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);
         float k = Math.min(1, (now - slotAt[i]) / 280f);               // entra con un fundido y un pequeño deslizamiento
         float slide = (1 - k) * 24 * d * (i == 2 ? 1 : -1);
-        boolean talking = !speaker.isEmpty() && speaker.equalsIgnoreCase(who);
+        boolean talking = speaks(i);
         boolean dim = !speaker.isEmpty() && !talking;
+        if (low(who).equals("sombra")) {                                // la Sombra: aparece despacio, difuminada
+            float ks = Math.min(1, (now - slotAt[i]) / 1800f);
+            ShadowFx.draw(c, cx, boxTop + 6 * d, H * 0.34f, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
+            return;
+        }
         Paint pp = new Paint(px);
         pp.setAlpha((int) (255 * k));
         if (dim) { ColorMatrix m = new ColorMatrix(); m.setScale(0.55f, 0.55f, 0.6f, 1); pp.setColorFilter(new ColorMatrixColorFilter(m)); }
@@ -393,6 +557,10 @@ public class StoryView extends View {
         if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
         float x = e.getX(), y = e.getY();
         if (rClose.contains(x, y)) { save(); host.close(); return true; }
+        if (holdUntil > 0) {                         // el titulo se puede saltar; el golpe no
+            if (title != null) { holdUntil = 0; title = null; next(); }
+            return true;
+        }
         if (showLog) { showLog = false; return true; }
         if (rLog.contains(x, y)) { showLog = true; Sfx.tab(getContext()); return true; }
         if (rAuto.contains(x, y)) { auto = !auto; Sfx.tab(getContext()); return true; }
@@ -408,7 +576,15 @@ public class StoryView extends View {
             }
             return true;
         }
-        if (ended) { host.close(); return true; }
+        if (ended) {
+            if (nextChapter != null) {                // siguiente capitulo
+                chapter = nextChapter; nextChapter = null; ended = false;
+                load(chapter); pos = 0; setBg("negro");
+                for (int i = 0; i < 3; i++) slot[i] = null;
+                next();
+            } else host.close();
+            return true;
+        }
         if (waitingBattle) {                         // has salido del combate sin acabarlo: volver a pelear
             pos--; next();
             return true;

@@ -24,9 +24,13 @@ import java.util.Random;
  * - Cada equipo comparte la vida (barra gruesa de arriba).
  * - La barra de la izquierda se llena de abajo arriba: ataque especial de uno, o conjunto si hay pareja con sinergia.
  * - Primero ataca tu equipo y luego el enemigo; >> lo acelera al doble.
+ * - Cada bando lleva de 1 a 3 (en la historia puede haber un 1 contra 1); con menos, cada uno pega mas.
+ * - SHADOW es la Sombra de la historia: no es un Digimon, se dibuja con ShadowFx.
  */
 public class TalesView extends View {
     interface Listener { void onClose(); }
+    /** Id de la Sombra (rival de la historia, no es un Digimon). */
+    static final int SHADOW = -2;
     /** Combate dentro de la historia: al acabar avisa de si has ganado (y la historia sigue por ahi). */
     interface ResultListener { void onResult(boolean won); }
     private ResultListener result;
@@ -57,7 +61,7 @@ public class TalesView extends View {
     private final Paint px = new Paint(), smooth = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float d;
     private final Random rnd = new Random();
-    private final U[] al = new U[3], en = new U[3];
+    private final U[] al, en;
     private final Bitmap bg, face, faceOn, expSmoke, expFlash;
     private final Bitmap[] crestBmp = new Bitmap[8];
     private final List<Num> nums = new ArrayList<>();
@@ -115,7 +119,9 @@ public class TalesView extends View {
         faceOn = load(c, "tales/cara_on.png");
         expSmoke = load(c, "tales/exp_humo.png");
         expFlash = load(c, "tales/exp_fogonazo.png");
-        for (int i = 0; i < 3; i++) { al[i] = make(allies[i], true); en[i] = make(enemies[i], false); }
+        al = new U[Math.max(1, Math.min(3, allies.length))]; en = new U[Math.max(1, Math.min(3, enemies.length))];
+        for (int i = 0; i < al.length; i++) al[i] = make(allies[i], true);
+        for (int i = 0; i < en.length; i++) en[i] = make(enemies[i], false);
         startTurn();
     }
 
@@ -129,6 +135,7 @@ public class TalesView extends View {
     private U make(int id, boolean ally) {
         U u = new U();
         u.id = id; u.ally = ally;
+        if (id == SHADOW) { u.name = "???"; u.attr = "Virus"; u.crest = 4; return u; }
         Data.Digi g = Data.digi(id);
         u.name = g != null ? g.name : "?";
         u.attr = g != null && g.attr != null ? g.attr : "Free";
@@ -200,6 +207,7 @@ public class TalesView extends View {
         float dm = 5 + 5 * own + 2 * syn;
         if (best >= 4) dm *= 1.8f; else if (best >= 3) dm *= 1.4f;
         if (foe != null) dm *= advMult(u, foe);
+        dm *= 3f / al.length;                                    // con menos Digimon en el equipo, cada uno pega mas
         return Math.round(dm);
     }
 
@@ -242,10 +250,10 @@ public class TalesView extends View {
                 k.b = en[target];
                 if (!k.special) k.dmg = Math.max(1, Math.round(damage(k.a, fired, 4, k.b) * (0.9f + rnd.nextFloat() * 0.2f)));
             } else {
-                k.b = al[rnd.nextInt(3)];
-                k.dmg = Math.round((6 + rnd.nextInt(10)) * advMult(k.a, k.b));
+                k.b = al[rnd.nextInt(al.length)];
+                k.dmg = Math.round((6 + rnd.nextInt(10)) * advMult(k.a, k.b) * 3f / en.length);
             }
-            k.strong = k.special || (k.a.ally ? k.dmg >= 22 : k.dmg >= 13);
+            k.strong = k.special || (k.a.ally ? k.dmg >= 22 * 3f / al.length : k.dmg >= 13 * 3f / en.length) || k.a.id == SHADOW;
             k.tier = tierOf(k.a);
             if (k.special) k.tier = Math.max(1, k.tier);
             prepare(k, now);
@@ -272,6 +280,7 @@ public class TalesView extends View {
 
     /** Golpe fuerte segun la etapa: 0 disparo cargado (primeras etapas), 1 onda de energia (Perfecto), 2 rayo (las ultimas). */
     private static int tierOf(U u) {
+        if (u.id == SHADOW) return 1;
         Data.Digi g = Data.digi(u.id);
         int st = g != null ? g.stage : 3;
         return st <= 3 ? 0 : st == 4 ? 1 : 2;
@@ -288,9 +297,12 @@ public class TalesView extends View {
         if (sp < SP_MAX || phase != PLAN) return;
         // si hay una pareja con sinergia se ofrecen esos dos en grande; si no, los tres
         int a = -1, b = -1;
-        for (int i = 0; i < 3 && a < 0; i++) for (int j = i + 1; j < 3; j++) if (al[j].crest == partner(al[i].crest)) { a = i; b = j; break; }
-        choice = a >= 0 ? new int[]{a, b} : new int[]{0, 1, 2};
-        for (int i = 0; i < 3; i++) picked[i] = false;
+        for (int i = 0; i < al.length && a < 0; i++) for (int j = i + 1; j < al.length; j++) if (al[j].crest == partner(al[i].crest)) { a = i; b = j; break; }
+        if (a >= 0) choice = new int[]{a, b};
+        else { choice = new int[al.length]; for (int i = 0; i < al.length; i++) choice[i] = i; }
+        if (al.length == 1) picked[0] = true;
+        for (int i = 1; i < 3; i++) picked[i] = false;
+        if (al.length > 1) picked[0] = false;
         choosing = true;
         tracing = false;
         Sfx.ok(getContext());
@@ -331,10 +343,14 @@ public class TalesView extends View {
         rAttack.set(ax, ay - s / 2, ax + s, ay + s / 2);
         rGauge.set(12 * d, boardTop - cell * 0.05f, 12 * d + 16 * d, boardTop + cell * 3.2f);
         float ah = arenaBot - topH;
-        float[] ys = {0.42f, 0.67f, 0.92f}, xs = {0.27f, 0.13f, 0.27f};
-        for (int i = 0; i < 3; i++) {
-            al[i].hx = al[i].x = w * xs[i];       al[i].hy = al[i].y = topH + ah * ys[i];
-            en[i].hx = en[i].x = w * (1 - xs[i]); en[i].hy = en[i].y = topH + ah * ys[i];
+        for (int side = 0; side < 2; side++) {
+            U[] us = side == 0 ? al : en;
+            float[] ys = us.length == 3 ? new float[]{0.42f, 0.67f, 0.92f} : us.length == 2 ? new float[]{0.56f, 0.90f} : new float[]{0.80f};
+            float[] xs = us.length == 3 ? new float[]{0.27f, 0.13f, 0.27f} : us.length == 2 ? new float[]{0.25f, 0.15f} : new float[]{0.22f};
+            for (int i = 0; i < us.length; i++) {
+                us[i].hx = us[i].x = side == 0 ? w * xs[i] : w * (1 - xs[i]);
+                us[i].hy = us[i].y = topH + ah * ys[i];
+            }
         }
     }
 
@@ -376,7 +392,7 @@ public class TalesView extends View {
             c.drawBitmap(bg, null, new RectF((W - bw) / 2, arenaBot - bh, (W + bw) / 2, arenaBot), px);
         }
         p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(0, topH, W, arenaBot, p);
-        for (int i = 0; i < 3; i++) for (U u : new U[]{al[i], en[i]}) if (cur == null || (u != cur.a && u != cur.a2 && u != cur.b)) drawUnit(c, u, i, now, null);
+        for (U[] us : new U[][]{al, en}) for (int i = 0; i < us.length; i++) { U u = us[i]; if (cur == null || (u != cur.a && u != cur.a2 && u != cur.b)) drawUnit(c, u, i, now, null); }
         if (cur != null) {
             drawUnit(c, cur.b, 0, now, null);
             drawActor(c, cur, cur.a, now);
@@ -726,6 +742,15 @@ public class TalesView extends View {
 
     private void drawUnit(Canvas c, U u, int i, long now, Bitmap force) {
         if (u.ko && now - u.koAt > 900) { u.box.setEmpty(); return; }
+        if (u.id == SHADOW) {
+            float ah = arenaBot - topH, hh = ah * 0.30f;
+            int a = u.ko && now > u.koAt ? (int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)) : 255;
+            c.save();
+            if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
+            ShadowFx.draw(c, u.x, u.y, hh, now, a, 0, now - u.hitAt < 120 && now >= u.hitAt);
+            c.restore();
+            u.box.set(u.x - hh * 0.32f, u.y - hh, u.x + hh * 0.32f, u.y);
+        } else {
         Bitmap b = force != null ? force : Data.frame(getContext(), u.id, "idle", now + i * 333L);
         if (b == null) b = Data.sprite(getContext(), u.id);
         if (b == null) return;
@@ -740,6 +765,7 @@ public class TalesView extends View {
         Data.draw(c, b, pl.dst, px);
         px.setColorFilter(null); px.setAlpha(255);
         c.restore();
+        }
         if (u.ko || phase != PLAN) return;
         // emblema a sus pies
         Bitmap cb = crestBmp[u.crest];
@@ -814,9 +840,10 @@ public class TalesView extends View {
 
     /** Tu equipo con su emblema y lo que pegaria cada uno con la linea que llevas trazada. */
     private void drawStrip(Canvas c, int W) {
-        float m = 10 * d, cw = (W - 2 * m - 12 * d) / 3, top = stripTop, ch = 44 * d;
+        int n = al.length;
+        float m = 10 * d, cw = (W - 2 * m - 6 * d * (n - 1)) / n, top = stripTop, ch = 44 * d;
         int[] cr = chainCrests();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < n; i++) {
             U u = al[i];
             float l = m + i * (cw + 6 * d);
             RectF r = new RectF(l, top, l + cw, top + ch);
@@ -978,7 +1005,7 @@ public class TalesView extends View {
         t.setTextSize(12 * d); t.setColor(0xFFDDE4F2);
         c.drawText(pair ? "Elige a uno, o a los dos para un ataque conjunto" : "Elige quién lo hace", W / 2f, H * 0.16f + 22 * d, t);
         int n = choice.length;
-        float fw = pair ? Math.min(W * 0.40f, 170 * d) : Math.min(W * 0.29f, 120 * d), fh = fw * 1.15f, gap = 12 * d;
+        float fw = pair ? Math.min(W * 0.40f, 170 * d) : choice.length == 1 ? Math.min(W * 0.46f, 190 * d) : Math.min(W * 0.29f, 120 * d), fh = fw * 1.15f, gap = 12 * d;
         float total = n * fw + (n - 1) * gap, x0 = (W - total) / 2, y0 = H * 0.16f + 44 * d;
         for (int j = 0; j < 3; j++) rFace[j].setEmpty();
         for (int j = 0; j < n; j++) {
@@ -1203,7 +1230,7 @@ public class TalesView extends View {
                 RectF g = new RectF(rGauge); g.inset(-12 * d, -8 * d);
                 if (sp >= SP_MAX && g.contains(x, y)) { openSpecial(); return true; }
                 if (chainLen == 4 && inAttack(x, y)) { fire(); return true; }
-                for (int i = 0; i < 3; i++) {
+                for (int i = 0; i < en.length; i++) {
                     RectF b = new RectF(en[i].box); b.inset(-14 * d, -14 * d);
                     if (b.contains(x, y)) { target = i; Sfx.tap(getContext()); return true; }
                 }
@@ -1226,10 +1253,10 @@ public class TalesView extends View {
     }
 
     private void restart() {
-        for (int i = 0; i < 3; i++) {
-            float hx = al[i].hx, hy = al[i].hy, ex = en[i].hx, ey = en[i].hy;
-            al[i] = make(al[i].id, true); en[i] = make(en[i].id, false);
-            al[i].hx = al[i].x = hx; al[i].hy = al[i].y = hy; en[i].hx = en[i].x = ex; en[i].hy = en[i].y = ey;
+        for (U[] us : new U[][]{al, en}) for (int i = 0; i < us.length; i++) {
+            float hx = us[i].hx, hy = us[i].hy;
+            us[i] = make(us[i].id, us == al);
+            us[i].hx = us[i].x = hx; us[i].hy = us[i].y = hy;
         }
         hp[0] = hp[1] = TEAM_HP; hpShown[0] = hpShown[1] = TEAM_HP;
         sp = 0; turn = 1; target = 0; nums.clear(); choosing = false;
