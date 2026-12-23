@@ -322,7 +322,8 @@ public class StoryView extends View {
         }
         float boxTop = H * 0.70f;
         for (int i = 0; i < 3; i++) if (slot[i] != null && slotBust[i]) drawBust(c, i, W, H, boxTop, now);     // los bustos detras
-        for (int i = 0; i < 3; i++) if (slot[i] != null && !slotBust[i]) drawChar(c, i, W, H, boxTop, now);
+        for (int pass = 0; pass < 2; pass++)                          // quien habla, delante
+            for (int i = 0; i < 3; i++) if (slot[i] != null && !slotBust[i] && speaks(i) == (pass == 1)) drawChar(c, i, W, H, boxTop, now);
         if (title == null) drawBox(c, W, H, boxTop, now);
         c.restore();
         // destello del golpe
@@ -438,21 +439,24 @@ public class StoryView extends View {
         return who == null ? null : Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
     }
 
-    /** Escala de un retrato: alto ~58% de la pantalla, sin pasar del 82% del ancho; entera si es pixel art. */
+    /** Donde esta la cintura en los retratos (fraccion de su alto desde arriba): se ven de cintura para arriba. */
+    private static final float WAIST = 0.55f;
+
+    /** Escala de un retrato: de la cabeza a la cintura ~40% de la pantalla (sin pasarse mucho de ancho); entera si es pixel art. */
     private float portraitScale(Bitmap face, int W, int H) {
-        float sc = H * 0.58f / face.getHeight();
-        if (face.getWidth() * sc > W * 0.82f) sc = W * 0.82f / face.getWidth();
+        float sc = H * 0.40f / (face.getHeight() * WAIST);
+        if (face.getWidth() * sc > W * 1.1f) sc = W * 1.1f / face.getWidth();
         if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);
         return sc;
     }
 
-    /** Los pies de todos (retratos y la Sombra) a la misma altura, bien metidos tras la caja de texto. */
-    private float feetY(float boxTop, int H) { return boxTop + H * 0.16f; }
+    /** La cintura de todos (retratos y la Sombra) a la misma altura, justo tras el borde de la caja de texto. */
+    private float waistY(float boxTop, int H) { return boxTop + H * 0.03f; }
 
     private void drawPortrait(Canvas c, int i, Bitmap face, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
         float sc = portraitScale(face, W, H);
         float pw = face.getWidth() * sc, ph = face.getHeight() * sc;
-        float cx = W * (i == 0 ? 0.28f : i == 1 ? 0.5f : 0.72f);
+        float cx = W * (i == 0 ? 0.26f : i == 1 ? 0.5f : 0.74f);
         float k = Math.min(1, (now - slotAt[i]) / 380f), ek = 1 - (1 - k) * (1 - k);
         float slide = (1 - ek) * 46 * d * (i == 2 ? 1 : i == 0 ? -1 : 0);
         float rise = i == 1 ? (1 - ek) * 30 * d : 0;
@@ -464,7 +468,7 @@ public class StoryView extends View {
         long el = now - lineAt;
         float hop = talking && el < 300 ? (float) Math.sin(Math.PI * el / 300.0) * 15 * d : 0;   // saltito al hablar
         float breathe = (float) Math.sin(now / 750.0 + i * 1.7) * 1.3f * d;
-        float bottom = feetY(boxTop, H) + breathe - hop + rise;
+        float bottom = waistY(boxTop, H) + ph * (1 - WAIST) + breathe - hop + rise;
         c.save();
         c.translate(cx + slide, 0);
         c.scale(fx, 1);
@@ -502,10 +506,12 @@ public class StoryView extends View {
         if (face != null) { drawPortrait(c, i, face, W, H, boxTop, now, talking, dim); return; }
         if (low(who).equals("sombra")) {                                // la Sombra: aparece despacio, difuminada
             float ks = Math.min(1, (now - slotAt[i]) / 1800f);
-            float sh = H * 0.46f;                                       // tan alta como el retrato que haya en pantalla
-            for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { sh = f.getHeight() * portraitScale(f, W, H); break; } }
-            float sx = W * (i == 0 ? 0.28f : i == 1 ? 0.5f : 0.72f);
-            ShadowFx.draw(c, sx, feetY(boxTop, H), sh * 43f / 45f, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
+            // a la misma escala que el retrato que haya en pantalla: de la cabeza a la cintura mide lo mismo
+            float upper = H * 0.36f;
+            for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { upper = f.getHeight() * WAIST * portraitScale(f, W, H); break; } }
+            float g = upper / 28f;                                      // la cintura de la Sombra esta en la fila 28 de 43
+            float sx = W * (i == 0 ? 0.26f : i == 1 ? 0.5f : 0.74f);
+            ShadowFx.draw(c, sx, waistY(boxTop, H) + 15 * g, 43 * g, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
             return;
         }
         Paint pp = new Paint(px);

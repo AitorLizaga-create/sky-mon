@@ -44,6 +44,7 @@ public class TalesView extends View {
 
     static final class U {
         int id, crest; String name, attr; boolean ally, ko;
+        String anim; int frame = -1;                 // animacion que impone el ataque (hojas de combate)
         float hx, hy, x, y, lean;
         long hitAt, koAt;
         final RectF box = new RectF();
@@ -52,7 +53,7 @@ public class TalesView extends View {
     static final class Num { float x, y; String s; long t0; boolean big; }
 
     /** Un ataque: atacante(s) y defensor se lanzan al centro, frenan, el atacante lanza su ataque, impacto y vuelven. */
-    static final class Atk { U a, a2, b; int dmg, tier; long start, fire; boolean hit, ownAnim, special, whoosh, strong, charged; }
+    static final class Atk { U a, a2, b; int dmg, tier; long start, fire; boolean hit, ownAnim, special, whoosh, strong, charged, ranged; }
 
     private static final long DASH = 340, HOLD = 300, BACK = 320, CHARGE = 420;
     private static final int TEAM_HP = 180, SP_MAX = 12, SPECIAL_DMG = 36;
@@ -132,10 +133,71 @@ public class TalesView extends View {
         catch (Exception e) { return null; }
     }
 
-    /** Sprite propio para el combate (tales/combate/<nombre>.png, mirando a la izquierda como los del vpet), si lo hay. */
-    private Bitmap battleSprite(U u) {
+    /**
+     * Hoja de combate propia (tales/combate/<nombre>/: sheet.json + una tira PNG por animacion: idle, run, walk, hurt,
+     * sword, cannon, shot...). Cada tira tiene n fotogramas de w x h con el centro del cuerpo en ax y los pies abajo.
+     */
+    static final class Sheet {
+        org.json.JSONObject meta; String dir; boolean faceLeft;
+        final java.util.HashMap<String, Bitmap> strips = new java.util.HashMap<>();
+        org.json.JSONObject a(String n) { return meta.optJSONObject(n); }
+        boolean has(String n) { return meta.optJSONObject(n) != null; }
+    }
+    private static final java.util.HashMap<String, Sheet> sheets = new java.util.HashMap<>();
+
+    private Sheet sheetOf(U u) {
         if (u.id == SHADOW || u.name == null) return null;
-        return Data.bitmap(getContext(), "tales/combate/" + u.name.toLowerCase().replace(" ", "_") + ".png");
+        String key = u.name.toLowerCase().replace(" ", "_");
+        if (sheets.containsKey(key)) return sheets.get(key);
+        Sheet sh = null;
+        try (java.io.InputStream in = getContext().getAssets().open("tales/combate/" + key + "/sheet.json")) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int r;
+            while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
+            sh = new Sheet();
+            sh.meta = new org.json.JSONObject(bo.toString("UTF-8"));
+            sh.dir = "tales/combate/" + key + "/";
+            sh.faceLeft = !"right".equals(sh.meta.optString("face"));
+        } catch (Exception e) { sh = null; }
+        sheets.put(key, sh);
+        return sh;
+    }
+
+    private Bitmap strip(Sheet sh, String anim) {
+        Bitmap b = sh.strips.get(anim);
+        if (b == null && !sh.strips.containsKey(anim)) { b = load(getContext(), sh.dir + anim + ".png"); sh.strips.put(anim, b); }
+        return b;
+    }
+
+    /** Escala de la hoja: el reposo mide lo mismo que los demas Digimon (un poco mas: es un Mega). */
+    private float sheetScale(Sheet sh) {
+        org.json.JSONObject id = sh.a("idle");
+        return (arenaBot - topH) * 0.25f / Math.max(1, id != null ? id.optInt("h", 60) : 60);
+    }
+
+    /** Un fotograma de la hoja con el centro del cuerpo en (x) y los pies en (y), mirando hacia el rival. */
+    private void drawSheet(Canvas c, U u, Sheet sh, String anim, int frame, RectF box) {
+        org.json.JSONObject m = sh.a(anim);
+        if (m == null) { anim = "idle"; m = sh.a(anim); frame = 0; }
+        Bitmap b = m != null ? strip(sh, anim) : null;
+        if (b == null) return;
+        int n = Math.max(1, m.optInt("n", 1)), w = m.optInt("w"), h = m.optInt("h");
+        frame = Math.max(0, Math.min(n - 1, frame));
+        float sc = sheetScale(sh), ax = (float) m.optDouble("ax", w / 2.0);
+        RectF dst = new RectF(u.x - ax * sc, u.y - h * sc, u.x + (w - ax) * sc, u.y);
+        if (box != null) { org.json.JSONObject id = sh.a("idle"); float bw = (id != null ? id.optInt("w", w) : w) * sc * 0.6f; box.set(u.x - bw / 2, u.y - h * sc, u.x + bw / 2, u.y); }
+        boolean flip = sh.faceLeft == u.ally;                        // mira hacia el rival
+        c.save();
+        if (flip) c.scale(-1, 1, u.x, 0);
+        c.drawBitmap(b, new android.graphics.Rect(frame * w, 0, (frame + 1) * w, h), dst, px);
+        c.restore();
+    }
+
+    private int frameAt(Sheet sh, String anim, long ms, boolean loop) {
+        org.json.JSONObject m = sh.a(anim);
+        if (m == null) return 0;
+        int n = Math.max(1, m.optInt("n", 1)), f = (int) (Math.max(0, ms) / Math.max(20, m.optInt("ms", 80)));
+        return loop ? f % n : Math.min(n - 1, f);
     }
 
     private U make(int id, boolean ally) {
@@ -240,6 +302,17 @@ public class TalesView extends View {
 
     private void prepare(Atk k, long now) {
         U a = k.a;
+        Sheet sh = sheetOf(a);
+        if (sh != null) {                                    // hoja propia: espada de cerca o cañon (los fuertes) de lejos
+            k.ownAnim = true;
+            k.ranged = (k.strong || !sh.has("sword")) && sh.has("cannon");
+            org.json.JSONObject m = sh.a(k.ranged ? "cannon" : "sword");
+            int ms = m != null ? m.optInt("ms", 60) : 60;
+            k.fire = m == null ? 400 : k.ranged ? m.optInt("fire", m.optInt("n", 8) - 4) * ms + 280L : m.optInt("hit", m.optInt("n", 8) / 2) * (long) ms;
+            k.charged = false; k.hit = false; k.whoosh = false; k.start = now;
+            return;
+        }
+        k.ranged = false;
         k.ownAnim = Data.facesRight(a.id) && Data.hasAnim(a.id, "attack");
         int tot = 0; for (int v : Data.durations(a.id, "attack")) tot += v;
         // fuerte sin ataque propio del sprite: carga + disparo segun la etapa
@@ -549,6 +622,25 @@ public class TalesView extends View {
 
     /** El atacante: idle mientras corre y su animacion de ataque (una vez) al lanzar. */
     private void drawActor(Canvas c, Atk k, U a, long now) {
+        Sheet sh = sheetOf(a);
+        if (sh != null) {
+            long e = now - k.start;
+            String atk = k.ranged ? "cannon" : "sword";
+            if (e < DASH) { a.anim = sh.has("run") ? "run" : "walk"; a.frame = frameAt(sh, a.anim, e, true); }
+            else if (e < DASH + k.fire + HOLD) {
+                a.anim = atk;
+                long t = e - DASH;
+                org.json.JSONObject m = sh.a(atk);
+                if (k.ranged && m != null) {                   // el cañon se para en el disparo mientras vuela la bola
+                    int fire = m.optInt("fire", 0), ms = m.optInt("ms", 60);
+                    long tf = fire * (long) ms;
+                    a.frame = t < tf ? (int) (t / ms) : t < k.fire ? fire + (int) ((t - tf) / ms) % 2 : fire + 2 + (int) ((t - k.fire) / ms);
+                } else a.frame = frameAt(sh, atk, t, false);
+            } else { a.anim = sh.has("walk") ? "walk" : "idle"; a.frame = frameAt(sh, a.anim, e, true); }
+            drawUnit(c, a, 0, now, null);
+            a.anim = null; a.frame = -1;
+            return;
+        }
         long e = now - k.start - DASH;
         Bitmap b = null;
         if (e >= 0 && Data.hasAnim(a.id, "attack")) {
@@ -561,6 +653,25 @@ public class TalesView extends View {
 
     /** Su icono de ataque de siempre (el de los combates normales) cruzando hasta el rival. */
     private void drawShot(Canvas c, Atk k, U a, long now) {
+        Sheet sh = sheetOf(a);
+        if (sh != null) {                                  // la bola del cañon vuela de la boca al rival
+            if (!k.ranged) return;
+            org.json.JSONObject m = sh.a("cannon"), so = sh.a("shot");
+            Bitmap sb = so != null ? strip(sh, "shot") : null;
+            if (m == null || sb == null) return;
+            long t0 = DASH + m.optInt("fire", 0) * (long) m.optInt("ms", 60), e = now - k.start;
+            if (e < t0 || e >= DASH + k.fire) return;
+            float f = (e - t0) / (float) (DASH + k.fire - t0);
+            float sc = sheetScale(sh), side = a.ally ? 1 : -1;
+            org.json.JSONArray mz = m.optJSONArray("muzzle");
+            float mx = mz != null ? (float) -mz.optDouble(0, -30) : 30, my = mz != null ? (float) mz.optDouble(1, 40) : 40;
+            float x0 = a.x + side * mx * sc, y0 = a.y - my * sc, x1 = k.b.x, y1 = k.b.y - (arenaBot - topH) * 0.10f;
+            float x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f;
+            int n = so.optInt("n", 1), w = so.optInt("w"), h = so.optInt("h"), fr = (int) (e / Math.max(20, so.optInt("ms", 60))) % n;
+            float s2 = sc * (k.special ? 1.7f : 1.3f);
+            c.drawBitmap(sb, new android.graphics.Rect(fr * w, 0, (fr + 1) * w, h), new RectF(x - w * s2 / 2, y - h * s2 / 2, x + w * s2 / 2, y + h * s2 / 2), px);
+            return;
+        }
         if (Data.facesRight(a.id) && Data.hasAnim(a.id, "attack")) return;      // su sprite ya trae el ataque (p. ej. Fuerza de Gea)
         if (k.strong) { drawStrong(c, k, a, now); return; }
         long e = now - k.start - DASH - 60;
@@ -756,18 +867,19 @@ public class TalesView extends View {
             ShadowFx.draw(c, u.x, u.y, hh, now, a, 0, now - u.hitAt < 120 && now >= u.hitAt);
             c.restore();
             u.box.set(u.x - hh * 0.32f, u.y - hh, u.x + hh * 0.32f, u.y);
-        } else if (battleSprite(u) != null) {
-            Bitmap b = battleSprite(u);
-            float ah = arenaBot - topH, bh = ah * 0.24f, sc = bh / b.getHeight();
-            RectF dst = new RectF(u.x - b.getWidth() * sc / 2, u.y - bh, u.x + b.getWidth() * sc / 2, u.y);
-            u.box.set(dst);
+        } else if (sheetOf(u) != null) {
+            Sheet sh = sheetOf(u);
+            String anim = u.anim; int fr = u.frame;
+            if (anim == null) {
+                if (u.ko) { anim = "hurt"; fr = 99; }
+                else if (now - u.hitAt < 420 && now >= u.hitAt) { anim = "hurt"; fr = frameAt(sh, "hurt", now - u.hitAt, false); }
+                else { anim = "idle"; fr = frameAt(sh, "idle", now + i * 333L, true); }
+            }
             c.save();
             if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
-            if (u.ally) c.scale(-1, 1, u.x, 0);
-            c.translate(0, -(float) Math.abs(Math.sin(now / 420.0 + i)) * 1.5f * d);      // respira
             if (now - u.hitAt < 120 && now >= u.hitAt) px.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP));
             if (u.ko && now > u.koAt) px.setAlpha((int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)));
-            c.drawBitmap(b, null, dst, px);
+            drawSheet(c, u, sh, anim, fr, u.box);
             px.setColorFilter(null); px.setAlpha(255);
             c.restore();
         } else {
@@ -1043,7 +1155,12 @@ public class TalesView extends View {
             p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xFF0B1220, col, on ? 0.35f : 0.12f));
             c.drawRoundRect(r, 16 * d, 16 * d, p);
             // rostro: el sprite grande recortado por arriba (la cabeza)
-            Bitmap own = battleSprite(u);
+            Sheet osh = sheetOf(u);
+            Bitmap own = null;
+            if (osh != null && osh.a("idle") != null && strip(osh, "idle") != null) {
+                org.json.JSONObject im = osh.a("idle");
+                own = Bitmap.createBitmap(strip(osh, "idle"), 0, 0, im.optInt("w"), im.optInt("h"));
+            }
             Bitmap b = own != null ? own : Data.sprite(getContext(), u.id);
             if (b != null) {
                 int[] rows = Data.visibleRows(b);
@@ -1122,7 +1239,7 @@ public class TalesView extends View {
         if (k.b == null || now < k.start) return;
         long e = now - k.start;
         float W = getWidth(), side = k.a.ally ? 1 : -1;
-        float gap = k.strong && !k.ownAnim ? W * 0.2f : 22 * d;              // pegados; en los disparos fuertes con sitio para el rayo
+        float gap = (k.strong && !k.ownAnim) || k.ranged ? W * 0.2f : 22 * d;              // pegados; en los disparos fuertes con sitio para el rayo
         float my = k.b.hy, ax = W / 2 - side * gap, bx = W / 2 + side * gap;
         float off2 = k.a2 != null ? 20 * d : 0;                                  // en el conjunto van uno encima del otro
         if (e < DASH) {
