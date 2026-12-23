@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
         Sfx.preload(this);
         game = Game.load(this);
         applyTheme(this);
-        Shop.migrateWorn(this);
+        Shop.migrate(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(CARD);
 

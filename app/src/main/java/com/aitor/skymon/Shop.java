@@ -77,35 +77,115 @@ final class Shop {
                     "..YYYYY..", ".Y.....Y.", "..YYYYY.."),
             new Item("horns", "Cuernos", ACC, 140,
                     "R.......R", "RR.....RR", ".RR...RR.", "..R...R.."),
-            // ---- muebles y decoracion
-            new Item("plant", "Planta", DEC, 40,
-                    "...G.G...", "..GLGLG..", ".GGGLGGG.", "..GGGGG..", "...GGG...", "..OOOOO..", "..ODDDO..", "...OOO..."),
-            new Item("lamp", "Lámpara", DEC, 60,
-                    "..YYYYY..", ".YYWYYYY.", "YYYYYYYYY", "....K....", "....K....", "....K....", "....K....", "..KKKKK.."),
-            new Item("bed", "Cama", DEC, 180,
-                    "O...........", "OWW.........", "OWWBBBBBBBBB", "OBBBBCBBBBBB", "ODDDDDDDDDDO", "O..........O"),
-            new Item("rug", "Alfombra", DEC, 70,
-                    ".VVVVVVVVVVVV.", "VVYVVYVVYVVYVV", ".VVVVVVVVVVVV."),
-            new Item("ball", "Pelota", DEC, 30,
-                    "..RRR..", ".RWWRR.", "RWRRRRR", "RRRRRRR", ".RRRRR.", "..RRR.."),
-            new Item("chest", "Cofre", DEC, 120,
-                    ".OOOOOOOO.", "OOYOOOOYOO", "DDDDYYDDDD", "OOOOYYOOOO", "OOOOOOOOOO"),
-            new Item("tv", "Tele", DEC, 160,
-                    ".KKKKKKKKK.", ".KBBBBBBBK.", ".KBCBBBBBK.", ".KBBBBBBBK.", ".KKKKKKKKK.", "...K...K..."),
-            new Item("cushion", "Cojín", DEC, 40,
-                    ".PPPPPP.", "PPWPPPPP", "PPPPPPPP", ".PPPPPP."),
-            new Item("shelf", "Estantería", DEC, 140,
-                    "OOOOOOOOOO", "ORBYOGRBOO", "OOOOOOOOOO", "OGYOOBRYGO", "OOOOOOOOOO", "O........O"),
-            new Item("trophy", "Trofeo", DEC, 250,
-                    "YY.YYY.YY", ".YYYYYYY.", "..YYYYY..", "...YYY...", "....Y....", "..OOOOO.."),
+            // ---- muebles y decoracion (assets/shop/dRC.png: fila y columna de la hoja de muebles)
+            new Item("d00", "Armario", DEC, 300),
+            new Item("d01", "Librería", DEC, 190),
+            new Item("d02", "Estantería", DEC, 150),
+            new Item("d03", "Aparador", DEC, 90),
+            new Item("d04", "Mesa con taburetes", DEC, 50),
+            new Item("d05", "Arbolitos", DEC, 90),
+            new Item("d06", "Banco de madera", DEC, 100),
+            new Item("d07", "Cuadro de paisaje", DEC, 190),
+            new Item("d08", "Mesita", DEC, 60),
+            new Item("d09", "Sofá verde", DEC, 170),
+            new Item("d10", "Mesa baja", DEC, 70),
+            new Item("d11", "Mesa redonda", DEC, 60),
+            new Item("d12", "Sofá rojo", DEC, 200),
+            new Item("d13", "Banco rojo", DEC, 80),
+            new Item("d14", "Banco verde", DEC, 70),
+            new Item("d15", "Cama doble", DEC, 140),
+            new Item("d16", "Planta", DEC, 60),
+            new Item("d17", "Armario tallado", DEC, 190),
+            new Item("d18", "Cómoda", DEC, 90),
+            new Item("d19", "Mesilla", DEC, 70),
+            new Item("d20", "Mesa y taburete", DEC, 60),
+            new Item("d21", "Perchero con abrigo", DEC, 70),
+            new Item("d22", "Sillas", DEC, 70),
+            new Item("d23", "Perchero", DEC, 50),
+            new Item("d24", "Banco acolchado", DEC, 70),
+            new Item("d25", "Baúl bajo", DEC, 80),
+            new Item("d26", "Palmeras", DEC, 120),
+            new Item("d27", "Alfombra", DEC, 300),
+            new Item("d28", "Radio", DEC, 50),
+            new Item("d29", "Macetas", DEC, 70),
+            new Item("d30", "Mueble bajo", DEC, 90),
+            new Item("d31", "Cocina", DEC, 150),
+            new Item("d32", "Espejo", DEC, 140),
+            new Item("d33", "Taburete y mesita", DEC, 70),
+            new Item("d34", "Arcón", DEC, 90),
+            new Item("d35", "Alacena", DEC, 120),
+            new Item("d36", "Tocador", DEC, 210),
+            new Item("d37", "Taburete", DEC, 60),
+            new Item("d38", "Cactus", DEC, 100),
+            new Item("d39", "Retrato", DEC, 170),
+            new Item("d40", "Cuadritos", DEC, 90),
+            new Item("d41", "Puf", DEC, 100),
+            new Item("d42", "Barra de bar", DEC, 180),
+            new Item("d43", "Pupitre", DEC, 50),
+            new Item("d44", "Lámparas de pie", DEC, 60),
+            new Item("d45", "Vitrina", DEC, 100),
+            new Item("d46", "Apliques", DEC, 60),
+            new Item("d47", "Candelabro de pared", DEC, 60),
+            new Item("d48", "Banco de jardín", DEC, 90),
+            new Item("d49", "Planta grande", DEC, 140),
+            new Item("d50", "Estufa", DEC, 110),
+            new Item("d51", "Mesa dorada", DEC, 110),
+            new Item("d52", "Silla elegante", DEC, 70),
+            new Item("d53", "Mesa de madera", DEC, 80),
+            new Item("d54", "Piano", DEC, 230),
+            new Item("d55", "Diván", DEC, 130),
+            new Item("d56", "Candelabros", DEC, 70),
+            new Item("d57", "Espejo dorado", DEC, 140),
+            new Item("d58", "Piano de cola", DEC, 180),
+            new Item("d59", "Planta tropical", DEC, 140),
+            new Item("d60", "Espejo ovalado", DEC, 110),
+            new Item("d61", "Lavabo", DEC, 60),
+            new Item("d62", "Escritorio", DEC, 100),
+            new Item("d63", "Globo terráqueo", DEC, 50),
+            new Item("d64", "Reloj de pie", DEC, 130),
+            new Item("d65", "Nevera", DEC, 190),
+            new Item("d66", "Vitrina dorada", DEC, 130),
+            new Item("d67", "Fogón", DEC, 140),
+            new Item("d68", "Estufa de leña", DEC, 80),
+            new Item("d69", "Tapiz rojo", DEC, 160),
+            new Item("d70", "Váter", DEC, 80),
+            new Item("d71", "Váter moderno", DEC, 80),
+            new Item("d72", "Bañera", DEC, 140),
+            new Item("d73", "Camas de hierro", DEC, 110),
+            new Item("d74", "Palmera", DEC, 80),
+            new Item("d75", "Estantería de pan", DEC, 210),
+            new Item("d76", "Mostrador", DEC, 90),
+            new Item("d77", "Sillón azul", DEC, 100),
+            new Item("d78", "Cajonera", DEC, 140),
+            new Item("d79", "Cuadro de flores", DEC, 110),
+            new Item("d80", "Pila", DEC, 50),
+            new Item("d81", "Puerta", DEC, 60),
+            new Item("d82", "Recreativa", DEC, 110),
+            new Item("d83", "Sofá amarillo", DEC, 130),
+            new Item("d84", "Pantalla", DEC, 110),
+            new Item("d85", "Tele antigua", DEC, 70),
+            new Item("d86", "Chimenea", DEC, 180),
+            new Item("d87", "Lavadora", DEC, 130),
+            new Item("d88", "Jukebox", DEC, 110),
+            new Item("d89", "Radio despertador", DEC, 50),
+            new Item("d90", "Mesa con mantel", DEC, 100),
+            new Item("d91", "Trono", DEC, 170),
+            new Item("d92", "Cama baja", DEC, 130),
+            new Item("d93", "Lámpara de mesa", DEC, 50),
+            new Item("d94", "Encimera", DEC, 100),
+            new Item("d95", "Pizarra", DEC, 90),
+            new Item("d96", "Arcón dorado", DEC, 90),
+            new Item("d97", "Banco tallado", DEC, 110),
+            new Item("d98", "Taburete de bar", DEC, 60),
+            new Item("d99", "Estandarte", DEC, 140),
     };
 
     static Item item(String id) { for (Item i : ITEMS) if (i.id.equals(id)) return i; return null; }
 
     /** Dibujo en alta (assets/shop/<id>.png, a la resolucion de los sprites); si no esta, el pixel art viejo. */
     static Bitmap bmp(Item it) { return Data.app != null ? Data.bitmap(Data.app, "shop/" + it.id + ".png") : null; }
-    static int artW(Item it) { Bitmap b = bmp(it); return b != null ? b.getWidth() : it.art[0].length(); }
-    static int artH(Item it) { Bitmap b = bmp(it); return b != null ? b.getHeight() : it.art.length; }
+    static int artW(Item it) { Bitmap b = bmp(it); return b != null ? b.getWidth() : it.art.length > 0 ? it.art[0].length() : 8; }
+    static int artH(Item it) { Bitmap b = bmp(it); return b != null ? b.getHeight() : Math.max(1, it.art.length); }
     private static final Paint crisp = new Paint();
 
     static void drawArt(Canvas c, Item it, float x, float y, float px, Paint p, boolean mirror) {
@@ -120,6 +200,7 @@ final class Shop {
             c.restore();
             return;
         }
+        if (it.art.length == 0) return;
         int w = it.art[0].length();
         for (int yy = 0; yy < it.art.length; yy++)
             for (int xx = 0; xx < it.art[yy].length(); xx++) {
@@ -148,22 +229,50 @@ final class Shop {
     /** Muebles colocados: lista de [id, x, y, escala] (x = fraccion del ancho, y = fraccion del alto donde apoya). */
     static JSONArray decor(Context c) { JSONArray a = data(c).optJSONArray("decor"); return a != null ? a : new JSONArray(); }
 
-    /** Los adornos ya no se ponen en el Digimon: los que llevaba pasan al suelo de la casa (una vez). */
-    static void migrateWorn(Context c) {
-        JSONObject s = Social.st(c), w = s.optJSONObject("worn");
-        if (w == null || w.length() == 0) return;
-        JSONArray dec = s.optJSONArray("decor");
-        if (dec == null) dec = new JSONArray();
-        java.util.Iterator<String> k = w.keys();
-        int i = 0;
-        while (k.hasNext()) {
-            String id = k.next();
-            if (placedIndex(dec, id) >= 0) continue;
-            try { dec.put(new JSONArray().put(id).put(0.3 + 0.1 * (i++ % 5)).put(0.93).put(1)); } catch (Exception ignored) { }
-        }
-        try { s.put("decor", dec); s.remove("worn"); } catch (Exception ignored) { }
+    // muebles viejos -> los nuevos que mas se parecen (los que no tienen pareja se devuelven en monedas)
+    private static final String[][] OLD_DEC = {{"plant", "d16", "40"}, {"lamp", "d44", "60"}, {"bed", "d15", "180"}, {"rug", "d27", "70"},
+            {"ball", null, "30"}, {"chest", "d34", "120"}, {"tv", "d85", "160"}, {"cushion", "d41", "40"}, {"shelf", "d02", "140"}, {"trophy", null, "250"}};
+
+    /**
+     * Una vez: los muebles viejos pasan a los nuevos (o se devuelven las monedas) y los gorros y demas
+     * que estaban por el suelo vuelven a ponerse en el Digimon.
+     */
+    static void migrate(Context c) {
+        JSONObject s = Social.st(c);
+        if (s.optBoolean("shop_v3", false)) return;
+        try {
+            JSONArray owned = s.optJSONArray("owned"), dec = s.optJSONArray("decor");
+            JSONArray newOwned = new JSONArray(), newDec = new JSONArray();
+            JSONObject worn = s.optJSONObject("worn");
+            if (worn == null) worn = new JSONObject();
+            int refund = 0;
+            for (int i = 0; owned != null && i < owned.length(); i++) {
+                String id = owned.optString(i);
+                String[] m = oldDec(id);
+                if (m == null) { if (!contains(newOwned, id)) newOwned.put(id); }
+                else if (m[1] != null) { if (!contains(newOwned, m[1])) newOwned.put(m[1]); }
+                else refund += Integer.parseInt(m[2]);
+            }
+            for (int i = 0; dec != null && i < dec.length(); i++) {
+                JSONArray x = dec.optJSONArray(i);
+                if (x == null) continue;
+                String id = x.optString(0);
+                Item it = item(id);
+                String[] m = oldDec(id);
+                if (it != null && it.type == ACC) { if (!worn.has(id)) worn.put(id, new JSONArray()); continue; }   // al Digimon otra vez
+                if (m != null) { if (m[1] == null) continue; x.put(0, m[1]); }
+                newDec.put(x);
+            }
+            s.put("owned", newOwned); s.put("decor", newDec); s.put("worn", worn);
+            if (refund > 0) s.put("coins", s.optInt("coins", 0) + refund);
+            s.put("shop_v3", true);
+        } catch (Exception ignored) { }
         Social.save(c, s);
+        cache = null;
     }
+
+    private static String[] oldDec(String id) { for (String[] m : OLD_DEC) if (m[0].equals(id)) return m; return null; }
+    private static boolean contains(JSONArray a, String id) { for (int i = 0; i < a.length(); i++) if (id.equals(a.optString(i))) return true; return false; }
 
     static void buy(MainActivity a, Item it, Runnable after) {
         int coins = Social.coins(a);
@@ -206,7 +315,7 @@ final class Shop {
         coins.setPadding((int) (4 * a.d), 0, 0, (int) (6 * a.d));
         l.addView(coins);
         l.addView(a.section("Adornos"));
-        l.addView(a.note("Gorros, gafas y demás: déjalos por el suelo de la casa donde quieras (arrastra y pellizca)."));
+        l.addView(a.note("Gorros, gafas y demás: se los pones a tu Digimon y le siguen la cabeza (arrastra para moverlo y pellizca para el tamaño)."));
         l.addView(grid(a, ACC));
         l.addView(a.section("Muebles y decoración"));
         l.addView(a.note("Se ponen en la casa de tu Digimon. Puedes moverlos cuando quieras."));
@@ -223,7 +332,7 @@ final class Shop {
         for (Item it : ITEMS) {
             if (it.type != type) continue;
             boolean has = owned(a, it.id);
-            boolean on = placedIndex(dec, it.id) >= 0;
+            boolean on = type == ACC ? worn.has(it.id) : placedIndex(dec, it.id) >= 0;
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -245,14 +354,15 @@ final class Shop {
             n.setTextColor(Theme.TEXT); n.setTextSize(12); n.setTypeface(Theme.font()); n.setGravity(Gravity.CENTER);
             box.addView(n);
             TextView pr = new TextView(a);
-            pr.setText(on ? "✓ Colocado" : has ? "Colocar" : it.price + " 🪙");
+            pr.setText(on ? (type == ACC ? "✓ Puesto" : "✓ Colocado") : has ? (type == ACC ? "Ponérselo" : "Colocar") : it.price + " 🪙");
             pr.setTextColor(on ? 0xFF7FE3B0 : has ? 0xFF3D9BFF : 0xFFFFE066); pr.setTextSize(12); pr.setGravity(Gravity.CENTER);
             box.addView(pr);
             Runnable again = () -> { a.refresh(); refreshPage(a); };
             box.setOnClickListener(v -> {
                 Sfx.tap(a);
                 if (!has) { buy(a, it, again); return; }
-                placeDecor(a, it, placedIndex(decor(a), it.id), again);       // adornos y muebles van por la casa
+                if (it.type == ACC) editAccessory(a, it, again);              // gorros y demas: en el Digimon
+                else placeDecor(a, it, placedIndex(decor(a), it.id), again);  // muebles: por la casa
             });
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = cell - (int) (8 * d);
@@ -363,7 +473,9 @@ final class Shop {
         if (v != null && v.optInt(3, 0) == 2) return new float[]{(float) v.optDouble(0), (float) v.optDouble(1), (float) v.optDouble(2)};
         int[] bb = Data.body(ctx, digi);
         float bodyPx = bb[3] - bb[1] + 1, bodyW = bb[2] - bb[0] + 1;
-        float[] hd = frame != null ? Data.head(ctx, digi, frame) : new float[]{0, 0, bodyW * 0.5f};
+        Bitmap rest = Data.sprite(ctx, digi);                  // siempre con el Digimon quieto: si no, el tamano cambiaria en cada fotograma
+        float[] hd = rest != null ? Data.hatAnchor(ctx, digi, rest) : null;
+        if (hd == null) hd = new float[]{(bb[0] + bb[2]) / 2f, bb[1], bodyW * 0.5f};
         float face = Data.facesRight(digi) ? 1 : -1;
         int aw = artW(it), ah = artH(it);
         float sc;
@@ -380,7 +492,8 @@ final class Shop {
 
     /** Dibuja un accesorio pegado a la cabeza del fotograma actual (sigue sus movimientos). */
     static void drawWorn(Canvas c, Item it, float[] pos, int digi, Bitmap frame, Data.Placed pl, Paint p) {
-        float[] hd = Data.head(Data.app, digi, frame);
+        float[] hd = frame != null ? Data.hatAnchor(Data.app, digi, frame) : null;
+        if (hd == null) return;
         float px = pl.sc * pos[2];
         float cx = pl.dst.left + (hd[0] + pos[0]) * pl.sc, cy = pl.dst.top + (hd[1] + pos[1]) * pl.sc;
         drawArt(c, it, cx - artW(it) * px / 2, cy - artH(it) * px / 2, px, p, false);

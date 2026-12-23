@@ -317,6 +317,57 @@ final class Data {
         return r;
     }
 
+    /**
+     * Donde va un gorro en este fotograma: {x, y de la coronilla, ancho de la cabeza} en pixeles del lienzo.
+     * Como head(), pero solo mira dentro del cuerpo (no sobre efectos ni proyectiles), ignora pelos sueltos y,
+     * si sale muy lejos de la cabeza en reposo, se queda con esa: asi el gorro no salta.
+     */
+    static synchronized float[] hatAnchor(Context c, int id, Bitmap f) {
+        float[] r = hats.get(f);
+        if (r != null) return r;
+        int[] bb = body(c, id);
+        int bodyW = Math.max(1, bb[2] - bb[0] + 1), bodyH = Math.max(1, bb[3] - bb[1] + 1);
+        float[] rest = restHead(c, id);
+        int w = f.getWidth(), h = f.getHeight();
+        int xa = Math.max(0, bb[0] - bodyW / 6), xb = Math.min(w - 1, bb[2] + bodyW / 6);
+        int ya = Math.max(0, bb[1] - bodyH / 3), yb = Math.min(h - 1, bb[3]);
+        int need = Math.max(2, bodyW / 14);                   // una fila cuenta si tiene algo mas que un pelo suelto
+        int band = Math.max(3, Math.round(bodyH * 0.12f)), wide = Math.max(5, Math.round(bodyH * 0.25f));
+        int[] row = new int[w];
+        int top = -1, n = 0, minX = w, maxX = -1; float sx = 0;
+        for (int y = ya; y <= yb; y++) {
+            f.getPixels(row, 0, w, 0, y, w, 1);
+            int cnt = 0;
+            for (int x = xa; x <= xb; x++) if ((row[x] >>> 24) >= 160) cnt++;
+            if (top < 0) { if (cnt < need) continue; top = y; }
+            if (y - top > wide) break;
+            for (int x = xa; x <= xb; x++) {
+                if ((row[x] >>> 24) < 160) continue;
+                if (y - top <= band) { sx += x; n++; }
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+            }
+        }
+        r = top < 0 || n == 0 ? rest : new float[]{sx / n + 0.5f, top, Math.max(4, maxX - minX + 1)};
+        // hacia abajo puede irse (se tumba al dormir); hacia arriba o muy a un lado es un efecto, no la cabeza
+        if (rest != null && r != rest && (Math.abs(r[0] - rest[0]) > bodyW * 0.45f || rest[1] - r[1] > bodyH * 0.3f)) r = rest;
+        hats.put(f, r);
+        return r;
+    }
+
+    private static final java.util.WeakHashMap<Bitmap, float[]> hats = new java.util.WeakHashMap<>();
+    private static final java.util.HashMap<Integer, float[]> restHeads = new java.util.HashMap<>();
+
+    /** La cabeza en el primer fotograma quieto (la referencia para que el gorro no se vaya lejos). */
+    private static float[] restHead(Context c, int id) {
+        float[] r = restHeads.get(id);
+        if (r != null) return r;
+        Bitmap b = sprite(c, id);
+        r = b != null ? head(c, id, b) : null;
+        if (r != null) restHeads.put(id, r);
+        return r;
+    }
+
     static final class Placed { final RectF dst = new RectF(), body = new RectF(); float sc; }
 
     /** Donde dibujar el fotograma b para que el cuerpo mida bodyH, este centrado en cx y con los pies en ground. */
