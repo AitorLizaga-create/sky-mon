@@ -132,6 +132,12 @@ public class TalesView extends View {
         catch (Exception e) { return null; }
     }
 
+    /** Sprite propio para el combate (tales/combate/<nombre>.png, mirando a la izquierda como los del vpet), si lo hay. */
+    private Bitmap battleSprite(U u) {
+        if (u.id == SHADOW || u.name == null) return null;
+        return Data.bitmap(getContext(), "tales/combate/" + u.name.toLowerCase().replace(" ", "_") + ".png");
+    }
+
     private U make(int id, boolean ally) {
         U u = new U();
         u.id = id; u.ally = ally;
@@ -750,6 +756,20 @@ public class TalesView extends View {
             ShadowFx.draw(c, u.x, u.y, hh, now, a, 0, now - u.hitAt < 120 && now >= u.hitAt);
             c.restore();
             u.box.set(u.x - hh * 0.32f, u.y - hh, u.x + hh * 0.32f, u.y);
+        } else if (battleSprite(u) != null) {
+            Bitmap b = battleSprite(u);
+            float ah = arenaBot - topH, bh = ah * 0.24f, sc = bh / b.getHeight();
+            RectF dst = new RectF(u.x - b.getWidth() * sc / 2, u.y - bh, u.x + b.getWidth() * sc / 2, u.y);
+            u.box.set(dst);
+            c.save();
+            if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
+            if (u.ally) c.scale(-1, 1, u.x, 0);
+            c.translate(0, -(float) Math.abs(Math.sin(now / 420.0 + i)) * 1.5f * d);      // respira
+            if (now - u.hitAt < 120 && now >= u.hitAt) px.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP));
+            if (u.ko && now > u.koAt) px.setAlpha((int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)));
+            c.drawBitmap(b, null, dst, px);
+            px.setColorFilter(null); px.setAlpha(255);
+            c.restore();
         } else {
         Bitmap b = force != null ? force : Data.frame(getContext(), u.id, "idle", now + i * 333L);
         if (b == null) b = Data.sprite(getContext(), u.id);
@@ -1023,7 +1043,8 @@ public class TalesView extends View {
             p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xFF0B1220, col, on ? 0.35f : 0.12f));
             c.drawRoundRect(r, 16 * d, 16 * d, p);
             // rostro: el sprite grande recortado por arriba (la cabeza)
-            Bitmap b = Data.sprite(getContext(), u.id);
+            Bitmap own = battleSprite(u);
+            Bitmap b = own != null ? own : Data.sprite(getContext(), u.id);
             if (b != null) {
                 int[] rows = Data.visibleRows(b);
                 float vis = rows[1] - rows[0] + 1;

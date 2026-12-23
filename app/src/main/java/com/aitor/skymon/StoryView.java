@@ -434,10 +434,23 @@ public class StoryView extends View {
      * aplastamiento) hacia quien habla, da un saltito al empezar a hablar, respira un poco y brilla mientras habla.
      * Los retratos se dibujan mirando a la derecha; si miran a la izquierda se voltean.
      */
-    private void drawPortrait(Canvas c, int i, Bitmap face, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
+    private Bitmap portrait(String who) {
+        return who == null ? null : Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+    }
+
+    /** Escala de un retrato: alto ~58% de la pantalla, sin pasar del 82% del ancho; entera si es pixel art. */
+    private float portraitScale(Bitmap face, int W, int H) {
         float sc = H * 0.58f / face.getHeight();
         if (face.getWidth() * sc > W * 0.82f) sc = W * 0.82f / face.getWidth();
-        if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);   // pixel art: escala entera, nitido
+        if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);
+        return sc;
+    }
+
+    /** Los pies de todos (retratos y la Sombra) a la misma altura, bien metidos tras la caja de texto. */
+    private float feetY(float boxTop, int H) { return boxTop + H * 0.16f; }
+
+    private void drawPortrait(Canvas c, int i, Bitmap face, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
+        float sc = portraitScale(face, W, H);
         float pw = face.getWidth() * sc, ph = face.getHeight() * sc;
         float cx = W * (i == 0 ? 0.28f : i == 1 ? 0.5f : 0.72f);
         float k = Math.min(1, (now - slotAt[i]) / 380f), ek = 1 - (1 - k) * (1 - k);
@@ -451,7 +464,7 @@ public class StoryView extends View {
         long el = now - lineAt;
         float hop = talking && el < 300 ? (float) Math.sin(Math.PI * el / 300.0) * 15 * d : 0;   // saltito al hablar
         float breathe = (float) Math.sin(now / 750.0 + i * 1.7) * 1.3f * d;
-        float bottom = boxTop + H * 0.07f + breathe - hop + rise;
+        float bottom = feetY(boxTop, H) + breathe - hop + rise;
         c.save();
         c.translate(cx + slide, 0);
         c.scale(fx, 1);
@@ -485,11 +498,14 @@ public class StoryView extends View {
         float slide = (1 - k) * 24 * d * (i == 2 ? 1 : -1);
         boolean talking = speaks(i);
         boolean dim = !speaker.isEmpty() && !talking;
-        Bitmap face = Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+        Bitmap face = portrait(who);
         if (face != null) { drawPortrait(c, i, face, W, H, boxTop, now, talking, dim); return; }
         if (low(who).equals("sombra")) {                                // la Sombra: aparece despacio, difuminada
             float ks = Math.min(1, (now - slotAt[i]) / 1800f);
-            ShadowFx.draw(c, cx, boxTop + 6 * d, H * 0.34f, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
+            float sh = H * 0.46f;                                       // tan alta como el retrato que haya en pantalla
+            for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { sh = f.getHeight() * portraitScale(f, W, H); break; } }
+            float sx = W * (i == 0 ? 0.28f : i == 1 ? 0.5f : 0.72f);
+            ShadowFx.draw(c, sx, feetY(boxTop, H), sh * 43f / 45f, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
             return;
         }
         Paint pp = new Paint(px);
