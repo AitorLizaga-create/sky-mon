@@ -160,7 +160,7 @@ public class BattleView extends View {
         if (phase == 0 && el > 1500) { phase = 1; phaseStart = now; el = 0; }
         if (phase == 1 && el > steps * STEP_MS + 400) {
             phase = 2; phaseStart = now; el = 0;
-            if (win) { Sfx.fanfare(getContext()); Fx.medium(getContext()); } else Sfx.error(getContext());
+            if (win) { Sfx.win(getContext()); Fx.medium(getContext()); } else Sfx.lose(getContext());
         }
         if (phase == 2 && el > 5000) finish();
 

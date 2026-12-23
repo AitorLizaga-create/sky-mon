@@ -4,57 +4,61 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 
-/** Efectos de sonido 8 bits (clips en res/raw) con SoundPool. */
+/**
+ * Efectos de sonido con SoundPool (res/raw).
+ * Menus y eventos: sonidos de Final Fantasy VII Rebirth (ff7_*.ogg, sin modificar; solo pasados a OGG).
+ * Golpes y carga de los combates: los clips propios (sfx_*.ogg).
+ */
 final class Sfx {
     private static SoundPool pool;
-    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch, sBeam, sBigboom;
+    // indices en S
+    private static final int TAP = 0, TAB = 1, OK = 2, ERROR = 3, FANFARE = 4, HIT = 5, COIN = 6, WHOOSH = 7, SPECIAL = 8, CRUNCH = 9,
+            BEAM = 10, BIGBOOM = 11, BATTLESTART = 12, WIN = 13, LOSE = 14, LEVELUP = 15, ITEMGET = 16, BUY = 17, OPEN = 18, CLOSE = 19,
+            EVOLVE = 20, LINK1 = 21;
+    private static final int[] RES = {R.raw.ff7_tap, R.raw.ff7_tab, R.raw.ff7_ok, R.raw.ff7_error, R.raw.ff7_fanfare, R.raw.sfx_hit,
+            R.raw.ff7_coin, R.raw.sfx_whoosh, R.raw.ff7_special, R.raw.sfx_crunch, R.raw.sfx_beam, R.raw.sfx_bigboom, R.raw.ff7_battlestart,
+            R.raw.ff7_win, R.raw.ff7_lose, R.raw.ff7_levelup, R.raw.ff7_itemget, R.raw.ff7_buy, R.raw.ff7_open, R.raw.ff7_close,
+            R.raw.ff7_evolve, R.raw.ff7_link1, R.raw.ff7_link2, R.raw.ff7_link3, R.raw.ff7_link4};
+    private static final int[] S = new int[RES.length];
 
     private static synchronized void init(Context c) {
         if (pool != null) return;
-        pool = new SoundPool.Builder().setMaxStreams(6).setAudioAttributes(new AudioAttributes.Builder()
+        pool = new SoundPool.Builder().setMaxStreams(8).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         Context a = c.getApplicationContext();
-        sTap = pool.load(a, R.raw.sfx_tap, 1);
-        sTab = pool.load(a, R.raw.sfx_tab, 1);
-        sOk = pool.load(a, R.raw.sfx_ok, 1);
-        sError = pool.load(a, R.raw.sfx_error, 1);
-        sFanfare = pool.load(a, R.raw.sfx_fanfare, 1);
-        sHit = pool.load(a, R.raw.sfx_hit, 1);
-        sCoin = pool.load(a, R.raw.sfx_coin, 1);
-        sWhoosh = pool.load(a, R.raw.sfx_whoosh, 1);
-        sLink = pool.load(a, R.raw.sfx_link, 1);
-        sSpecial = pool.load(a, R.raw.sfx_special, 1);
-        sCrunch = pool.load(a, R.raw.sfx_crunch, 1);
-        sBeam = pool.load(a, R.raw.sfx_beam, 1);
-        sBigboom = pool.load(a, R.raw.sfx_bigboom, 1);
+        for (int i = 0; i < RES.length; i++) S[i] = pool.load(a, RES[i], 1);
     }
 
-    static void tap(Context c) { play(c, 0); }
-    static void tab(Context c) { play(c, 1); }
-    static void ok(Context c) { play(c, 2); }
-    static void error(Context c) { play(c, 3); }
-    static void fanfare(Context c) { play(c, 4); }
-    static void hit(Context c) { play(c, 5); }
-    static void coin(Context c) { play(c, 6); }
-    static void whoosh(Context c) { play(c, 7); }
-    static void special(Context c) { play(c, 9); }
-    static void crunch(Context c) { play(c, 10); }
-    static void beam(Context c) { play(c, 11); }
-    static void bigboom(Context c) { play(c, 12); }
-    /** Blip de la linea de Tales: cada emblema suena un poco mas agudo (step 0..4). */
-    static void link(Context c, int step) {
-        if (!enabled(c)) return;
-        init(c);
-        pool.play(sLink, 0.8f, 0.8f, 1, 0, Math.min(2f, 1f + step * 0.12f));
-    }
+    static void tap(Context c) { play(c, TAP); }
+    static void tab(Context c) { play(c, TAB); }
+    static void ok(Context c) { play(c, OK); }
+    static void error(Context c) { play(c, ERROR); }
+    static void fanfare(Context c) { play(c, FANFARE); }
+    static void hit(Context c) { play(c, HIT); }
+    static void coin(Context c) { play(c, COIN); }
+    static void whoosh(Context c) { play(c, WHOOSH); }
+    static void special(Context c) { play(c, SPECIAL); }
+    static void crunch(Context c) { play(c, CRUNCH); }
+    static void beam(Context c) { play(c, BEAM); }
+    static void bigboom(Context c) { play(c, BIGBOOM); }
+    static void battleStart(Context c) { play(c, BATTLESTART); }
+    static void win(Context c) { play(c, WIN); }
+    static void lose(Context c) { play(c, LOSE); }
+    static void levelUp(Context c) { play(c, LEVELUP); }
+    static void itemGet(Context c) { play(c, ITEMGET); }
+    static void buy(Context c) { play(c, BUY); }
+    static void open(Context c) { play(c, OPEN); }
+    static void close(Context c) { play(c, CLOSE); }
+    static void evolve(Context c) { play(c, EVOLVE); }
+    /** Cada emblema de la linea de Tales suena con el siguiente toque (step 0..3). */
+    static void link(Context c, int step) { play(c, LINK1 + Math.max(0, Math.min(3, step))); }
 
     static boolean enabled(Context c) { return c.getSharedPreferences("skymon", 0).getBoolean("sounds", true); }
 
     private static void play(Context c, int which) {
         if (!enabled(c)) return;
         init(c);
-        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch, sBeam, sBigboom}[which];
-        pool.play(id, 0.9f, 0.9f, 1, 0, 1f);
+        pool.play(S[which], 0.9f, 0.9f, 1, 0, 1f);
     }
 
     /** Precarga los sonidos al abrir la app (SoundPool carga en segundo plano). */

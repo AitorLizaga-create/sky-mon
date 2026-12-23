@@ -624,6 +624,7 @@ public class MainActivity extends Activity {
 
     /** Combates de zona que quedan seguidos (los 3 antes del jefe van de una tirada; si pierdes se corta). */
     private int areaChain = 0;
+    private boolean gotItem;
 
     private void startBattle(boolean area) {
         if (area) areaChain = game.areaWins >= 3 ? 1 : 3 - game.areaWins;
@@ -665,7 +666,7 @@ public class MainActivity extends Activity {
         } else r1 = game.lastLevelUp ? "¡Sube a nivel " + game.level + "!" : "+" + game.lastXp + " exp";
         if (win) {
             int got = game.rollDigimental(dropChance);
-            if (got >= 0) r2 = "¡Has conseguido un Digimental!";
+            if (got >= 0) { r2 = "¡Has conseguido un Digimental!"; gotItem = true; }
             else if (area) r2 = "+1 esfuerzo";
         } else r2 = game.sick != 0 ? "Se ha puesto enfermo" : "";
         r2 = (r2.isEmpty() ? "" : r2 + "  ·  ") + "+" + coins + " 🪙";
@@ -677,10 +678,14 @@ public class MainActivity extends Activity {
         bv.setResultText(r1, r2);
         openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
         // en la aventura los 3 combates van seguidos: al acabar uno empieza el siguiente (si ganas y no toca el jefe)
+        final boolean lvl = game.lastLevelUp, item = gotItem;
+        gotItem = false;
+        Sfx.battleStart(this);
         final boolean more = area && win && !boss && --areaChain > 0 && game.areaWins < 3 && !game.isAsleep() && game.sick == 0 && game.dead == 0;
         if (!more) areaChain = 0;
         bv.setListener(() -> {
             closeOverlay();
+            if (lvl) Sfx.levelUp(this); else if (item) Sfx.itemGet(this);
             if (more) battleNow(true);
             else scene.face(win ? 0 : 2, 2200);
         });
@@ -1003,7 +1008,7 @@ public class MainActivity extends Activity {
         int from = game.id, to = game.pendingEvolution;
         FxView fx = new FxView(this, FxView.EVOLVE, from, to, 0, title);
         openOverlay(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
-        Sfx.fanfare(this); Fx.large(this);
+        Sfx.evolve(this); Fx.large(this);
         fx.setListener(() -> { game.applyEvolution(); game.lastWasArmor = false; game.save(this); closeOverlay(); refresh(); Social.onEvolved(this, from, to, title); });
     }
 
@@ -1459,7 +1464,7 @@ public class MainActivity extends Activity {
         box.setVisibility(open[0] ? View.VISIBLE : View.GONE);
         head.setOnClickListener(v -> {
             open[0] = !open[0];
-            Sfx.tab(this);
+            if (open[0]) Sfx.open(this); else Sfx.close(this);
             prefs.edit().putBoolean("fold_" + key, open[0]).apply();
             head.setText((open[0] ? "▾  " : "▸  ") + name);
             box.setVisibility(open[0] ? View.VISIBLE : View.GONE);

@@ -288,7 +288,7 @@ final class Shop {
                     } catch (Exception ignored) { }
                     Social.save(a, s);
                     Social.sendProfile(a);
-                    Sfx.coin(a);
+                    Sfx.buy(a);
                     Social.toast(a, "¡" + it.name + " comprado!", true);
                     if (it.type == ACC) editAccessory(a, it, after); else placeDecor(a, it, -1, after);
                 }).setNegativeButton("Cancelar", null).show();
