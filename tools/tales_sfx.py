@@ -46,3 +46,21 @@ thump = np.sin(2 * np.pi * np.cumsum(150 * np.exp(-t * 18) + 45) / SR) * np.exp(
 noise = lowpass(rng.standard_normal(n), 1800 * np.exp(-t * 20) + 200) * np.exp(-t * 25)
 save('sfx_crunch', thump + 0.8 * noise)
 print('ok')
+
+# beam: "chiuuum" grave: chispazo agudo ("chi") y un zumbido que cae hasta muy grave ("uuum"), 1.2 s
+n = int(SR * 1.2); t = np.arange(n) / SR
+chi = lowpass(rng.standard_normal(n), 6000 * np.ones(n)) * np.exp(-t * 30) * 0.7
+f = 70 + 520 * np.exp(-t * 4.5)                                      # cae de ~590 Hz a 70 Hz
+vib = 1 + 0.03 * np.sin(2 * np.pi * 7 * t)
+ph = 2 * np.pi * np.cumsum(f * vib) / SR
+saw = 2 * ((ph / (2 * np.pi)) % 1) - 1
+body = lowpass(saw + 0.6 * np.sin(ph) + 0.5 * np.sin(ph * 0.5), 300 + 2600 * np.exp(-t * 3)) * np.clip(t / 0.04, 0, 1) * np.exp(-t * 1.6)
+air = lowpass(rng.standard_normal(n), 900 + 2000 * np.exp(-t * 4)) * np.exp(-t * 2.2) * 0.35
+save('sfx_beam', chi + body + air)
+
+# bigboom: explosion grave y larga, 0.9 s
+n = int(SR * 0.9); t = np.arange(n) / SR
+sub = np.sin(2 * np.pi * np.cumsum(90 * np.exp(-t * 6) + 32) / SR) * np.exp(-t * 4.5)
+rumble = lowpass(rng.standard_normal(n), 2500 * np.exp(-t * 9) + 120) * np.exp(-t * 3.5)
+crack = rng.standard_normal(n) * np.exp(-t * 60) * 0.6
+save('sfx_bigboom', 1.2 * sub + rumble + crack)

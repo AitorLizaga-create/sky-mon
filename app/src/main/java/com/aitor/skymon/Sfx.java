@@ -7,7 +7,7 @@ import android.media.SoundPool;
 /** Efectos de sonido 8 bits (clips en res/raw) con SoundPool. */
 final class Sfx {
     private static SoundPool pool;
-    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch;
+    private static int sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch, sBeam, sBigboom;
 
     private static synchronized void init(Context c) {
         if (pool != null) return;
@@ -25,6 +25,8 @@ final class Sfx {
         sLink = pool.load(a, R.raw.sfx_link, 1);
         sSpecial = pool.load(a, R.raw.sfx_special, 1);
         sCrunch = pool.load(a, R.raw.sfx_crunch, 1);
+        sBeam = pool.load(a, R.raw.sfx_beam, 1);
+        sBigboom = pool.load(a, R.raw.sfx_bigboom, 1);
     }
 
     static void tap(Context c) { play(c, 0); }
@@ -37,6 +39,8 @@ final class Sfx {
     static void whoosh(Context c) { play(c, 7); }
     static void special(Context c) { play(c, 9); }
     static void crunch(Context c) { play(c, 10); }
+    static void beam(Context c) { play(c, 11); }
+    static void bigboom(Context c) { play(c, 12); }
     /** Blip de la linea de Tales: cada emblema suena un poco mas agudo (step 0..4). */
     static void link(Context c, int step) {
         if (!enabled(c)) return;
@@ -49,7 +53,7 @@ final class Sfx {
     private static void play(Context c, int which) {
         if (!enabled(c)) return;
         init(c);
-        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch}[which];
+        int id = new int[]{sTap, sTab, sOk, sError, sFanfare, sHit, sCoin, sWhoosh, sLink, sSpecial, sCrunch, sBeam, sBigboom}[which];
         pool.play(id, 0.9f, 0.9f, 1, 0, 1f);
     }
 
