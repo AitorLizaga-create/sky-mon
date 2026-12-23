@@ -59,7 +59,7 @@ public class StoryView extends View {
         void close();
     }
 
-    private static final int CPS = 42;                       // letras por segundo
+    private static final int CPS = 26;                       // letras por segundo
 
     private final Host host;
     private final float d;
@@ -231,7 +231,7 @@ public class StoryView extends View {
             } else { speaker = ""; text = l; }
             log.add((speaker.isEmpty() ? "" : speaker + ": ") + text);
             if (log.size() > 60) log.remove(0);
-            lineAt = SystemClock.uptimeMillis();
+            lineAt = SystemClock.uptimeMillis(); blipN = 0;
             save();
             invalidate();
             return;
@@ -350,7 +350,7 @@ public class StoryView extends View {
         if (!choices.isEmpty()) drawChoices(c, W, H);
         if (showLog) drawLog(c, W, H);
         // avance automatico
-        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) next();
+        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) { Sfx.chin(getContext()); next(); }
         postInvalidateOnAnimation();
     }
 
@@ -584,6 +584,8 @@ public class StoryView extends View {
         }
     }
 
+    private int blipN; private long blipAt;
+
     private void drawBox(Canvas c, int W, int H, float top, long now) {
         float m = 10 * d;
         RectF r = new RectF(m, top, W - m, H - m);
@@ -598,8 +600,14 @@ public class StoryView extends View {
             t.setStyle(Paint.Style.FILL); t.setColor(Theme.isLight(Theme.ACCENT) ? 0xFF101010 : 0xFFFFFFFF); t.setTextAlign(Paint.Align.LEFT);
             c.drawText(speaker, nr.left + 13 * d, nr.centerY() + 5 * d, t);
         }
-        // texto que se va escribiendo
+        // texto que se va escribiendo (con un sonidito por letra)
         int n = ended ? text.length() : (int) Math.min(text.length(), (now - lineAt) * CPS / 1000);
+        if (n < blipN) blipN = 0;
+        if (n > blipN) {
+            char ch = text.charAt(n - 1);
+            if (!ended && Character.isLetterOrDigit(ch) && now - blipAt > 28) { Sfx.blip(getContext()); blipAt = now; }
+            blipN = n;
+        }
         t.setTextSize(16 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFF2F4FA); t.setTextAlign(speaker.isEmpty() && ended ? Paint.Align.CENTER : Paint.Align.LEFT);
         float tx = ended ? W / 2f : r.left + 18 * d, ty = top + (speaker.isEmpty() ? 30 : 36) * d, lh = 22 * d, maxW = r.width() - 36 * d;
         if (!speaker.isEmpty() || !ended) t.setTextAlign(Paint.Align.LEFT);
@@ -715,8 +723,8 @@ public class StoryView extends View {
             return true;
         }
         long now = SystemClock.uptimeMillis();
-        if (!typedAll(now)) lineAt = now - typeMs();   // primer toque: muestra la frase entera
-        else { Sfx.tap(getContext()); next(); }
+        if (!typedAll(now)) { lineAt = now - typeMs(); blipN = text.length(); }   // primer toque: muestra la frase entera (sin el traqueteo)
+        else { Sfx.chin(getContext()); next(); }
         return true;
     }
 }
