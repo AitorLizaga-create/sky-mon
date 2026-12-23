@@ -34,6 +34,8 @@ import java.util.List;
  *                                     hablar y brilla mientras habla)
  *   @sale centro Omegamon busto      (en grande, de medio cuerpo, y brilla cuando habla)
  *   @sale izquierda Sombra como ???  (la Sombra aparece difuminada; "como" = el nombre con el que habla)
+ *   @pose Omegamon ataque            (cambia de pose: tales/personajes/omegamon_ataque_0.png, _1...; la normal es
+ *                                     omegamon_normal_0.png, _1, _2... y se anima sola, p. ej. respirando)
  *   @quita Taichi                    (o "@quita todos")
  *   @efecto golpe                    (golpe: temblor + destello + sonido; tambien "flash" y "temblor")
  *   Narrador: texto                  (igual que narracion)
@@ -74,6 +76,8 @@ public class StoryView extends View {
     private final String[] slot = new String[3];             // izquierda, centro, derecha
     private final String[] slotAlias = new String[3];        // nombre con el que habla (p. ej. "???")
     private final boolean[] slotBust = new boolean[3];       // de medio cuerpo y en grande
+    private final String[] slotPose = {"normal", "normal", "normal"};
+    private final long[] poseAt = new long[3];
     private final long[] slotAt = new long[3];
     private String title, effect;                            // titulo de capitulo / efecto en curso
     private long titleAt, effectAt, holdUntil;               // mientras holdUntil > 0 la historia espera sola
@@ -110,6 +114,7 @@ public class StoryView extends View {
                 slot[i] = f[0].isEmpty() ? null : f[0];
                 slotBust[i] = f.length > 1 && "1".equals(f[1]);
                 slotAlias[i] = f.length > 2 && !f[2].isEmpty() ? f[2] : null;
+                slotPose[i] = f.length > 3 && !f[3].isEmpty() ? f[3] : "normal";
             }
             faceCur[2] = -1;
             if (pos > 0) pos--;                                  // vuelve a mostrar la frase en la que estabas
@@ -133,7 +138,7 @@ public class StoryView extends View {
         StringBuilder sl = new StringBuilder();
         for (int i = 0; i < 3; i++) {
             if (i > 0) sl.append('|');
-            if (slot[i] != null) sl.append(slot[i]).append('~').append(slotBust[i] ? "1" : "0").append('~').append(slotAlias[i] == null ? "" : slotAlias[i]);
+            if (slot[i] != null) sl.append(slot[i]).append('~').append(slotBust[i] ? "1" : "0").append('~').append(slotAlias[i] == null ? "" : slotAlias[i]).append('~').append(slotPose[i]);
         }
         prefs.edit().putString("story_file", chapter).putInt("story_pos", pos).putString("story_bg", bgName).putString("story_slots", sl.toString()).apply();
     }
@@ -163,13 +168,19 @@ public class StoryView extends View {
                         boolean bust = who.toLowerCase().endsWith(" busto");
                         if (bust) who = who.substring(0, who.length() - 6).trim();
                         for (int i = 0; i < 3; i++) if (who.equalsIgnoreCase(slot[i])) slot[i] = null;   // si ya estaba en otro sitio, se mueve
-                        slot[s] = who; slotAlias[s] = alias; slotBust[s] = bust; slotAt[s] = SystemClock.uptimeMillis();
+                        slot[s] = who; slotAlias[s] = alias; slotBust[s] = bust; slotAt[s] = SystemClock.uptimeMillis(); slotPose[s] = "normal";
                         faceCur[s] = s == 2 ? -1 : 1;                      // entra mirando al centro
                         break;
                     }
                     case "quita": {
                         String who = l.substring(l.indexOf(' ') + 1).trim();
                         for (int i = 0; i < 3; i++) if ("todos".equalsIgnoreCase(who) || who.equalsIgnoreCase(slot[i]) || who.equalsIgnoreCase(slotAlias[i])) slot[i] = null;
+                        break;
+                    }
+                    case "pose": {
+                        String pose = low(l.substring(l.lastIndexOf(' ') + 1).trim());
+                        String who = l.substring(l.indexOf(' ') + 1, l.lastIndexOf(' ')).trim();
+                        for (int i = 0; i < 3; i++) if (who.equalsIgnoreCase(slot[i]) || who.equalsIgnoreCase(slotAlias[i])) { slotPose[i] = pose; poseAt[i] = SystemClock.uptimeMillis(); }
                         break;
                     }
                     case "capitulo": {
@@ -435,8 +446,37 @@ public class StoryView extends View {
      * aplastamiento) hacia quien habla, da un saltito al empezar a hablar, respira un poco y brilla mientras habla.
      * Los retratos se dibujan mirando a la derecha; si miran a la izquierda se voltean.
      */
+    private final java.util.HashMap<String, List<Bitmap>> poseFrames = new java.util.HashMap<>();
+
+    /** Fotogramas de una pose (nombre_pose_0.png, _1...); vacio si no hay. */
+    private List<Bitmap> frames(String who, String pose) {
+        String key = low(who).replace(" ", "_") + "_" + pose;
+        List<Bitmap> l = poseFrames.get(key);
+        if (l == null) {
+            l = new ArrayList<>();
+            for (int k = 0; k < 16; k++) { Bitmap b = Data.bitmap(getContext(), "tales/personajes/" + key + "_" + k + ".png"); if (b == null) break; l.add(b); }
+            poseFrames.put(key, l);
+        }
+        return l;
+    }
+
+    /** Retrato base (para medir): el primer fotograma de la pose normal, o nombre.png. */
     private Bitmap portrait(String who) {
-        return who == null ? null : Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+        if (who == null) return null;
+        List<Bitmap> l = frames(who, "normal");
+        if (!l.isEmpty()) return l.get(0);
+        return Data.bitmap(getContext(), "tales/personajes/" + low(who).replace(" ", "_") + ".png");
+    }
+
+    /** El fotograma que toca: la pose actual animada en vaiven (0,1,2,1,0...), cada 260 ms. */
+    private Bitmap portraitFrame(int i, long now) {
+        List<Bitmap> l = frames(slot[i], slotPose[i]);
+        if (l.isEmpty()) l = frames(slot[i], "normal");
+        if (l.isEmpty()) return portrait(slot[i]);
+        int n = l.size();
+        if (n == 1) return l.get(0);
+        int per = 2 * n - 2, t = (int) ((now / 260) % per);
+        return l.get(t < n ? t : per - t);
     }
 
     /** Donde esta la cintura en los retratos (fraccion de su alto desde arriba): se ven de cintura para arriba. */
@@ -453,8 +493,8 @@ public class StoryView extends View {
     /** La cintura de todos (retratos y la Sombra) a la misma altura, justo tras el borde de la caja de texto. */
     private float waistY(float boxTop, int H) { return boxTop + H * 0.03f; }
 
-    private void drawPortrait(Canvas c, int i, Bitmap face, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
-        float sc = portraitScale(face, W, H);
+    private void drawPortrait(Canvas c, int i, Bitmap face, Bitmap base, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
+        float sc = portraitScale(base, W, H);                         // todas las poses a la misma escala
         float pw = face.getWidth() * sc, ph = face.getHeight() * sc;
         float cx = W * (i == 0 ? 0.26f : i == 1 ? 0.5f : 0.74f);
         float k = Math.min(1, (now - slotAt[i]) / 380f), ek = 1 - (1 - k) * (1 - k);
@@ -467,6 +507,8 @@ public class StoryView extends View {
         float fx = Math.abs(faceCur[i]) < 0.12f ? Math.signum(faceCur[i] == 0 ? 1 : faceCur[i]) * 0.12f : faceCur[i];
         long el = now - lineAt;
         float hop = talking && el < 300 ? (float) Math.sin(Math.PI * el / 300.0) * 15 * d : 0;   // saltito al hablar
+        long pe = now - poseAt[i];
+        if (pe < 220) hop += (float) Math.sin(Math.PI * pe / 220.0) * 10 * d;                      // y otro al cambiar de pose
         float breathe = (float) Math.sin(now / 750.0 + i * 1.7) * 1.3f * d;
         float bottom = waistY(boxTop, H) + ph * (1 - WAIST) + breathe - hop + rise;
         c.save();
@@ -503,7 +545,7 @@ public class StoryView extends View {
         boolean talking = speaks(i);
         boolean dim = !speaker.isEmpty() && !talking;
         Bitmap face = portrait(who);
-        if (face != null) { drawPortrait(c, i, face, W, H, boxTop, now, talking, dim); return; }
+        if (face != null) { drawPortrait(c, i, portraitFrame(i, now), face, W, H, boxTop, now, talking, dim); return; }
         if (low(who).equals("sombra")) {                                // la Sombra: aparece despacio, difuminada
             float ks = Math.min(1, (now - slotAt[i]) / 1800f);
             // a la misma escala que el retrato que haya en pantalla: de la cabeza a la cintura mide lo mismo

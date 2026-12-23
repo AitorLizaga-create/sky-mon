@@ -7,7 +7,9 @@ Narrador: Año 20XX en Banícula, Terrane.
 Omegamon: ¡¿Qué es lo que buscas?!
 @sale izquierda Sombra como ???
 ???: ……
+@pose Omegamon ataque
 Omegamon: Sea lo que sea... ¡No te dejaré entrar en mi mundo!
+@pose Omegamon espada
 @efecto golpe
 @combate Omegamon vs Sombra
 @quita todos
