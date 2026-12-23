@@ -693,25 +693,20 @@ public class MainActivity extends Activity {
 
     // ================================================================== TALES (prototipo de combate)
 
-    /** Tu compañero + 2 Digimon que ya has tenido contra 3 al azar. Todos con la misma base: el cuidado no cuenta aqui. */
+    /** Tales: el modo historia (novela visual); los combates de emblemas salen dentro de la historia. */
     private void openTales() {
-        java.util.List<Integer> pool = new java.util.ArrayList<>();
-        for (Data.Digi g : Data.digis) if (g.stage >= 3 && g.stage <= 4 && Data.sprite(this, g.id) != null) pool.add(g.id);
-        java.util.Collections.shuffle(pool);
-        int[] al = new int[3], en = new int[3];
-        int n = 0;
-        if (game.hasPet() && game.dead == 0 && Data.sprite(this, game.id) != null) al[n++] = game.id;
-        java.util.List<Integer> mine = new java.util.ArrayList<>();
-        for (int id : gotSet()) if (Data.digi(id) != null && Data.digi(id).stage >= 2 && Data.sprite(this, id) != null && (n == 0 || id != al[0])) mine.add(id);
-        java.util.Collections.shuffle(mine);
-        for (int id : mine) if (n < 3) al[n++] = id;
-        int k = 0;
-        while (n < 3) al[n++] = pool.get(k++ % pool.size());
-        for (int i = 0; i < 3; i++) en[i] = pool.get((k + 3 + i) % pool.size());
-        android.graphics.Bitmap bg = Data.areaBg(this, rnd.nextInt(Math.max(1, Data.areas.size())));
-        TalesView tv = new TalesView(this, al, en, bg);
-        tv.setListener(this::closeOverlay);
-        openOverlay(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        FrameLayout.LayoutParams full = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        StoryView sv = new StoryView(this, new StoryView.Host() {
+            @Override public void battle(int[] allies, int[] enemies, android.graphics.Bitmap bg, TalesView.ResultListener onResult) {
+                if (bg == null) bg = Data.areaBg(MainActivity.this, game.areaCur);
+                TalesView tv = new TalesView(MainActivity.this, allies, enemies, bg);
+                tv.setListener(() -> overlay.removeView(tv));                       // salir del combate: vuelves a la historia
+                tv.setResultListener(won -> { overlay.removeView(tv); onResult.onResult(won); });
+                overlay.addView(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            @Override public void close() { closeOverlay(); }
+        });
+        openOverlay(sv, full, false);
     }
 
     // ================================================================== ESTADO (backup, congelar, hora)

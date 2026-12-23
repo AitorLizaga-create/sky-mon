@@ -27,6 +27,10 @@ import java.util.Random;
  */
 public class TalesView extends View {
     interface Listener { void onClose(); }
+    /** Combate dentro de la historia: al acabar avisa de si has ganado (y la historia sigue por ahi). */
+    interface ResultListener { void onResult(boolean won); }
+    private ResultListener result;
+    void setResultListener(ResultListener r) { result = r; }
 
     // ------------------------------------------------------------------ emblemas
     static final String[] CREST = {"valor", "amistad", "amor", "sinceridad", "conocimiento", "fiabilidad", "esperanza", "luz"};
@@ -1047,6 +1051,11 @@ public class TalesView extends View {
         float bw = 130 * d, bh = 42 * d, y = H * 0.52f;
         rAgain.set(W / 2f - bw - 6 * d, y, W / 2f - 6 * d, y + bh);
         rExit.set(W / 2f + 6 * d, y, W / 2f + bw + 6 * d, y + bh);
+        if (result != null) {                               // en la historia: continuar (o reintentar si has perdido)
+            if (won) { rAgain.setEmpty(); rExit.set(W / 2f - bw / 2, y, W / 2f + bw / 2, y + bh); pill(c, rExit, "Continuar", 0xFFE0701A); }
+            else { pill(c, rAgain, "Reintentar", 0xFFE0701A); pill(c, rExit, "Continuar", 0xFF34405C); }
+            return;
+        }
         pill(c, rAgain, "Otra vez", 0xFFE0701A);
         pill(c, rExit, "Salir", 0xFF34405C);
     }
@@ -1171,7 +1180,7 @@ public class TalesView extends View {
         if (phase == END) {
             if (act == MotionEvent.ACTION_UP) {
                 if (rAgain.contains(x, y)) restart();
-                else if (rExit.contains(x, y) && listener != null) listener.onClose();
+                else if (rExit.contains(x, y)) { if (result != null) result.onResult(won); else if (listener != null) listener.onClose(); }
             }
             return true;
         }
