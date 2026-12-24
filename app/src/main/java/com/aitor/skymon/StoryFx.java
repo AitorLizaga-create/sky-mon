@@ -141,111 +141,138 @@ final class StoryFx {
     }
 
     // ------------------------------------------------------------------ habitacion
-    private static Bitmap roomBase; private static int roomW, roomH, gw, gh;
-    private static final Paint rp = new Paint();
-    static { rp.setAntiAlias(false); rp.setFilterBitmap(false); rp.setDither(false); }
+    // De noche, en azules, con la luz de la luna entrando en diagonal por el ventanal. Dibujada con formas suaves a
+    // un tercio de la resolucion, difuminada un poco y ampliada con suavizado (queda algo borrosa, como de fondo).
+    private static Bitmap roomBase; private static int roomW, roomH;
+    private static final Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private static void r(Canvas c, float x0, float y0, float x1, float y1, int col) { rp.setColor(col); c.drawRect(x0, y0, x1, y1, rp); }
+    private static float U, V;                                        // tamaño de la habitacion pequeña
+    private static void rect(Canvas c, float u0, float v0, float u1, float v1, int col) { ap.setShader(null); ap.setColor(col); c.drawRect(u0 * U, v0 * V, u1 * U, v1 * V, ap); }
+    private static void vgrad(Canvas c, float u0, float v0, float u1, float v1, int top, int bot) {
+        ap.setShader(new LinearGradient(0, v0 * V, 0, v1 * V, top, bot, Shader.TileMode.CLAMP));
+        c.drawRect(u0 * U, v0 * V, u1 * U, v1 * V, ap); ap.setShader(null);
+    }
+    private static void poly(Canvas c, int col, float... uv) {
+        android.graphics.Path pa = new android.graphics.Path();
+        pa.moveTo(uv[0] * U, uv[1] * V);
+        for (int i = 2; i < uv.length; i += 2) pa.lineTo(uv[i] * U, uv[i + 1] * V);
+        pa.close(); ap.setShader(null); ap.setColor(col); c.drawPath(pa, ap);
+    }
 
-    /** Dibuja la habitacion fija en una rejilla pequeña (~110 px de ancho) que luego se amplia sin suavizar. */
     private static void buildRoom(int W, int H) {
-        gw = 110; gh = Math.max(160, Math.round(110f * H / W));
-        Bitmap b = Bitmap.createBitmap(gw, gh, Bitmap.Config.ARGB_8888);
+        int w = Math.max(120, W / 3), h = Math.max(200, H / 3);
+        U = w; V = h;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        int floorY = (int) (gh * 0.64f);
-        // pared con rayas suaves
-        r(c, 0, 0, gw, floorY, 0xFF2E2840);
-        for (int x = 0; x < gw; x += 6) r(c, x, 0, x + 3, floorY, 0xFF322B46);
-        r(c, 0, floorY - 3, gw, floorY, 0xFF1C1828);                 // rodapie
-        // suelo de tablas
-        for (int y = floorY, k = 0; y < gh; y += 5, k++) {
-            r(c, 0, y, gw, y + 5, k % 2 == 0 ? 0xFF4A3426 : 0xFF432F22);
-            r(c, 0, y + 4, gw, y + 5, 0xFF33241A);
-            for (int x = (k * 17) % 23; x < gw; x += 23) r(c, x, y, x + 1, y + 4, 0xFF33241A);
+        // pared y techo
+        vgrad(c, 0, 0, 1, 0.62f, 0xFF10163A, 0xFF1E2C66);
+        rect(c, 0, 0, 1, 0.045f, 0xFF0A0F2A);
+        rect(c, 0, 0.045f, 1, 0.05f, 0xFF1A2350);
+        // suelo con brillo
+        vgrad(c, 0, 0.62f, 1, 1, 0xFF1C2862, 0xFF0C1234);
+        rect(c, 0, 0.615f, 1, 0.625f, 0xFF0B1030);                       // rodapie
+        // ventanal a la derecha
+        float wx0 = 0.50f, wx1 = 0.95f, wy0 = 0.09f, wy1 = 0.57f;
+        vgrad(c, wx0, wy0, wx1, wy1, 0xFF081244, 0xFF2D58C0);
+        java.util.Random r = new java.util.Random(7);
+        ap.setShader(null);
+        for (int i = 0; i < 70; i++) {                                    // estrellas
+            float x = wx0 + r.nextFloat() * (wx1 - wx0), y = wy0 + r.nextFloat() * (wy1 - wy0) * 0.75f;
+            ap.setColor(((60 + r.nextInt(180)) << 24) | 0xE6EEFF);
+            c.drawCircle(x * U, y * V, 0.5f + r.nextFloat() * 0.9f, ap);
         }
-        // ventana con el amanecer
-        int wx0 = 14, wy0 = (int) (gh * 0.17f), wx1 = 54, wy1 = (int) (gh * 0.40f);
-        int[] sky = {0xFF2F3A78, 0xFF4B4A8E, 0xFF8A5C8E, 0xFFC9727A, 0xFFE89A6E, 0xFFF6C58A};
-        int hh = wy1 - wy0;
-        for (int i = 0; i < sky.length; i++) r(c, wx0, wy0 + hh * i / sky.length, wx1, wy0 + hh * (i + 1) / sky.length, sky[i]);
-        rp.setColor(0xFFFFE2A8); c.drawCircle(wx0 + 27, wy1 - 2, 6, rp);              // el sol saliendo
-        for (int x = wx0; x < wx1; x += 4) {                                          // ciudad a lo lejos
-            int bh2 = 3 + ((x * 7) % 9);
-            r(c, x, wy1 - bh2, x + 4, wy1, 0xFF2A2442);
-            if ((x / 4) % 3 == 0) r(c, x + 1, wy1 - bh2 + 2, x + 2, wy1 - bh2 + 3, 0xFFF7D27A);
+        ap.setShader(new RadialGradient(0.80f * U, 0.17f * V, 0.16f * U, 0x88B8D4FF, 0x00B8D4FF, Shader.TileMode.CLAMP));
+        c.drawCircle(0.80f * U, 0.17f * V, 0.16f * U, ap); ap.setShader(null);
+        ap.setColor(0xFFF2F6FF); c.drawCircle(0.80f * U, 0.17f * V, 0.035f * U, ap);       // luna
+        for (int i = 0; i < 9; i++) rect(c, wx0 + 0.02f + i * 0.05f, 0.47f, wx0 + 0.035f + i * 0.05f, wy1, 0xFF0E1A4A);  // barandilla
+        rect(c, wx0, 0.465f, wx1, 0.475f, 0xFF0E1A4A);
+        int fr = 0xFF0A1030;                                              // marcos
+        rect(c, wx0 - 0.012f, wy0 - 0.008f, wx1 + 0.012f, wy0, fr); rect(c, wx0 - 0.012f, wy1, wx1 + 0.012f, wy1 + 0.01f, fr);
+        rect(c, wx0 - 0.012f, wy0, wx0, wy1, fr); rect(c, wx1, wy0, wx1 + 0.012f, wy1, fr);
+        rect(c, 0.722f, wy0, 0.732f, wy1, fr); rect(c, wx0, 0.30f, wx1, 0.307f, fr);
+        vgrad(c, 0.955f, 0.06f, 1f, 0.62f, 0x553C64C8, 0x22203C90);       // cortina fina
+        // la luz de la luna: los cristales proyectados en diagonal hacia la izquierda y el suelo
+        int beam = 0x4C8CB4FF;
+        c.save();
+        c.clipOutRect((wx0 - 0.012f) * U, (wy0 - 0.008f) * V, (wx1 + 0.012f) * U, (wy1 + 0.01f) * V);   // la luz no tapa el cristal
+        poly(c, beam, wx0, wy0 + 0.04f, 0.72f, wy0 + 0.04f, 0.42f, 0.40f, 0.12f, 0.40f);
+        poly(c, beam, wx0, 0.32f, 0.72f, 0.32f, 0.40f, 0.66f, 0.10f, 0.66f);
+        poly(c, 0x3A8CB4FF, 0.73f, 0.32f, wx1, 0.32f, 0.70f, 0.70f, 0.42f, 0.70f);
+        c.restore();
+        // estanteria a la izquierda
+        rect(c, 0.03f, 0.12f, 0.22f, 0.47f, 0xFF0D1436);
+        int[] bk = {0xFF2A3C7A, 0xFF3C2E6E, 0xFF22466E, 0xFF4A3A6A, 0xFF2E5078, 0xFF3A3070};
+        for (int sh = 0; sh < 4; sh++) {
+            float y = 0.13f + sh * 0.085f;
+            for (int k = 0; k < 7; k++) rect(c, 0.045f + k * 0.024f, y + 0.012f + (k % 3) * 0.006f, 0.064f + k * 0.024f, y + 0.075f, bk[(k + sh) % bk.length]);
+            rect(c, 0.03f, y + 0.075f, 0.22f, y + 0.083f, 0xFF1A2454);
         }
-        r(c, wx0 - 2, wy0 - 2, wx1 + 2, wy0, 0xFF6A5444); r(c, wx0 - 2, wy1, wx1 + 2, wy1 + 3, 0xFF6A5444);
-        r(c, wx0 - 2, wy0, wx0, wy1, 0xFF6A5444); r(c, wx1, wy0, wx1 + 2, wy1, 0xFF6A5444);
-        r(c, (wx0 + wx1) / 2 - 1, wy0, (wx0 + wx1) / 2 + 1, wy1, 0xFF6A5444); r(c, wx0, (wy0 + wy1) / 2 - 1, wx1, (wy0 + wy1) / 2, 0xFF6A5444);
-        // cortinas
-        for (int side = 0; side < 2; side++) {
-            int cx0 = side == 0 ? wx0 - 8 : wx1 - 1, cx1 = cx0 + 9;
-            r(c, cx0, wy0 - 5, cx1, wy1 + 12, 0xFF6B3B5C);
-            for (int x = cx0 + 2; x < cx1; x += 3) r(c, x, wy0 - 5, x + 1, wy1 + 12, 0xFF55304A);
-        }
-        r(c, wx0 - 11, wy0 - 7, wx1 + 11, wy0 - 5, 0xFF3A3030);                         // barra
-        // cartel en la pared: un emblema
-        int px0 = 66, py0 = (int) (gh * 0.15f);
-        r(c, px0, py0, px0 + 22, py0 + 30, 0xFFE8E2D4); r(c, px0 + 2, py0 + 2, px0 + 20, py0 + 28, 0xFF1B2F4A);
-        rp.setColor(0xFFF0A040); c.drawCircle(px0 + 11, py0 + 13, 6, rp);
-        rp.setColor(0xFF1B2F4A); c.drawCircle(px0 + 11, py0 + 13, 3, rp);
-        r(c, px0 + 10, py0 + 4, px0 + 12, py0 + 22, 0xFFF0A040); r(c, px0 + 5, py0 + 23, px0 + 17, py0 + 25, 0xFFF0A040);
-        // reloj
-        rp.setColor(0xFFDCD6C8); c.drawCircle(98, py0 + 6, 6, rp); rp.setColor(0xFF2E2840); c.drawCircle(98, py0 + 6, 4.5f, rp);
-        r(c, 97.5f, py0 + 2, 98.5f, py0 + 6, 0xFFDCD6C8); r(c, 98, py0 + 5.5f, 101, py0 + 6.5f, 0xFFDCD6C8);
-        // estanteria con libros
-        int sy = (int) (gh * 0.38f);
-        r(c, 66, sy, 104, sy + 3, 0xFF5A3E2C);
-        int[] bk = {0xFFB8423A, 0xFF3A6EA8, 0xFFE0B040, 0xFF4A8A5A, 0xFF8A4AA8, 0xFFD0D0D0, 0xFF3A6EA8, 0xFFB8423A};
-        for (int i = 0, x = 67; i < bk.length && x < 102; i++) { int bh3 = 8 + (i * 5) % 5, bw = 2 + (i % 2); r(c, x, sy - bh3, x + bw, sy, bk[i]); x += bw + (i == 4 ? 4 : 0); }
-        // mesa con lampara y el vpet
-        int dy = floorY - 16;
-        r(c, 2, dy, 50, dy + 3, 0xFF6A4A34); r(c, 2, dy + 3, 50, dy + 4, 0xFF4A3426);
-        r(c, 4, dy + 4, 7, floorY + 6, 0xFF4A3426); r(c, 45, dy + 4, 48, floorY + 6, 0xFF4A3426);
-        r(c, 8, dy - 2, 16, dy, 0xFF3A3A44); r(c, 11, dy - 12, 13, dy - 2, 0xFF3A3A44); r(c, 7, dy - 16, 17, dy - 11, 0xFFE0C070);  // lampara
-        r(c, 31, dy - 7, 38, dy, 0xFFE8E2D0); r(c, 30, dy - 6, 39, dy - 1, 0xFFE8E2D0); r(c, 32, dy - 5, 37, dy - 2, 0xFF7E9C7E);    // vpet
-        r(c, 22, dy - 3, 28, dy, 0xFFE8E2D4); r(c, 23, dy - 4, 27, dy - 3, 0xFFCFC8B8);                                            // libreta
-        // cama (revuelta: se acaba de despertar)
-        int by = floorY - 22;
-        r(c, 100, by - 22, 110, floorY + 10, 0xFF4A3426); r(c, 101, by - 21, 109, by - 18, 0xFF5A4030);                            // cabecero
-        r(c, 52, by, 101, by + 6, 0xFFD8D0C0);                                                                                       // colchon
-        r(c, 52, by + 6, 101, floorY + 12, 0xFF3A5A9A);                                                                              // manta
-        for (int x = 56; x < 100; x += 7) r(c, x, by + 6, x + 1, floorY + 12, 0xFF2E4A82);
-        r(c, 60, by - 2, 80, by + 4, 0xFF3A5A9A); r(c, 62, by - 3, 76, by - 1, 0xFF4A6AAA);                                         // manta arrugada
-        r(c, 85, by - 5, 99, by + 2, 0xFFF0ECE2); r(c, 86, by + 1, 98, by + 2, 0xFFCFC8B8);                                         // almohada
-        r(c, 52, floorY + 12, 101, floorY + 15, 0xFF4A3426);
-        // alfombra
-        r(c, 18, floorY + 18, 70, floorY + 30, 0xFF5A2E4A); r(c, 20, floorY + 20, 68, floorY + 28, 0xFF7A3E5E);
-        for (int x = 22; x < 67; x += 6) r(c, x, floorY + 23, x + 3, floorY + 25, 0xFF9A5A6E);
+        // cuadro
+        rect(c, 0.28f, 0.15f, 0.42f, 0.29f, 0xFF2A3670); rect(c, 0.29f, 0.16f, 0.41f, 0.28f, 0xFF16204E);
+        ap.setColor(0x665A7AD0); c.drawCircle(0.35f * U, 0.22f * V, 0.035f * U, ap);
+        // mesa bajo la ventana con flexo, portatil y el vpet
+        rect(c, 0.54f, 0.52f, 0.86f, 0.535f, 0xFF16204A);
+        rect(c, 0.56f, 0.535f, 0.575f, 0.66f, 0xFF0F1640); rect(c, 0.82f, 0.535f, 0.835f, 0.66f, 0xFF0F1640);
+        rect(c, 0.70f, 0.535f, 0.835f, 0.63f, 0xFF131C46);                // cajonera
+        ap.setStrokeWidth(Math.max(1, U * 0.008f)); ap.setColor(0xFF0B1236); ap.setStyle(Paint.Style.STROKE);
+        c.drawLine(0.60f * U, 0.52f * V, 0.62f * U, 0.43f * V, ap); c.drawLine(0.62f * U, 0.43f * V, 0.69f * U, 0.40f * V, ap);
+        ap.setStyle(Paint.Style.FILL);
+        poly(c, 0xFF0B1236, 0.67f, 0.395f, 0.72f, 0.405f, 0.71f, 0.425f, 0.68f, 0.42f);
+        poly(c, 0xFF0B1236, 0.64f, 0.52f, 0.66f, 0.47f, 0.73f, 0.47f, 0.72f, 0.52f);   // portatil
+        rect(c, 0.765f, 0.497f, 0.80f, 0.52f, 0xFFB8C4E0);                // vpet
+        rect(c, 0.772f, 0.502f, 0.793f, 0.513f, 0xFF7A9CA0);
+        // cama a la izquierda (revuelta)
+        rect(c, 0, 0.48f, 0.05f, 0.70f, 0xFF0C1234);                      // cabecero
+        rect(c, 0, 0.56f, 0.46f, 0.60f, 0xFF8496C8);                      // sabana
+        poly(c, 0xFF2C3C86, 0, 0.59f, 0.10f, 0.565f, 0.22f, 0.58f, 0.30f, 0.555f, 0.46f, 0.585f, 0.47f, 0.70f, 0, 0.70f);   // manta
+        poly(c, 0x445A7AE0, 0.10f, 0.565f, 0.22f, 0.58f, 0.30f, 0.555f, 0.33f, 0.60f, 0.12f, 0.62f);                       // la luz sobre la manta
+        poly(c, 0xFFB4C2E6, 0.05f, 0.535f, 0.17f, 0.53f, 0.18f, 0.565f, 0.06f, 0.57f);                                      // almohada
+        rect(c, 0.46f, 0.585f, 0.48f, 0.72f, 0xFF0C1234);
+        // reflejo de la ventana en el suelo
+        poly(c, 0x2A9CC0FF, 0.40f, 0.70f, 0.70f, 0.70f, 0.62f, 0.86f, 0.22f, 0.86f);
+        // difuminado (dos pasadas de caja 3x3)
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        for (int pass = 0; pass < 2; pass++) px = box(px, w, h);
+        b.setPixels(px, 0, w, 0, 0, w, h);
         roomBase = b; roomW = W; roomH = H;
+    }
+
+    private static int[] box(int[] s, int w, int h) {
+        int[] o = new int[s.length];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int a = 0, rr = 0, g = 0, bb = 0, n = 0;
+            for (int dy = -1; dy <= 1; dy++) { int yy = y + dy; if (yy < 0 || yy >= h) continue;
+                for (int dx = -1; dx <= 1; dx++) { int xx = x + dx; if (xx < 0 || xx >= w) continue;
+                    int v = s[yy * w + xx]; a += v >>> 24; rr += (v >> 16) & 255; g += (v >> 8) & 255; bb += v & 255; n++; } }
+            o[y * w + x] = ((a / n) << 24) | ((rr / n) << 16) | ((g / n) << 8) | (bb / n);
+        }
+        return o;
     }
 
     private static void room(Canvas c, int W, int H, long now) {
         if (roomBase == null || roomW != W || roomH != H) buildRoom(W, H);
-        c.drawBitmap(roomBase, null, new android.graphics.RectF(0, 0, W, H), rp);
-        float sx = W / (float) gw, sy = H / (float) gh;
-        c.save();
-        c.scale(sx, sy);
-        int floorY = (int) (gh * 0.64f), wy0 = (int) (gh * 0.17f), wy1 = (int) (gh * 0.40f);
-        // haz de luz de la ventana hacia el suelo
-        android.graphics.Path beam = new android.graphics.Path();
-        beam.moveTo(14, wy0); beam.lineTo(54, wy0); beam.lineTo(86, floorY + 26); beam.lineTo(34, floorY + 26); beam.close();
-        float fl = 0.85f + 0.15f * (float) Math.sin(now / 1900.0);
-        soft.setShader(new LinearGradient(0, wy0, 0, floorY + 26, ((int) (60 * fl) << 24) | 0xFFC88A, 0x10FFC88A, Shader.TileMode.CLAMP));
-        c.drawPath(beam, soft);
-        soft.setShader(null);
-        // polvo flotando en la luz
-        for (int i = 0; i < 18; i++) {
-            float ph = (now / (9000f + i * 700) + i * 0.137f) % 1f;
-            float y = wy0 + (floorY + 20 - wy0) * ph;
-            float x = 22 + (i * 37 % 40) + (y - wy0) * 0.55f + (float) Math.sin(now / 1300.0 + i) * 2;
-            int a = (int) (150 * Math.sin(ph * Math.PI));
-            r(c, x, y, x + 0.8f, y + 0.8f, (a << 24) | 0xFFF2D8);
+        Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
+        c.drawBitmap(roomBase, null, new android.graphics.RectF(0, 0, W, H), fp);
+        // polvo flotando en la luz de la luna
+        for (int i = 0; i < 22; i++) {
+            float ph = (now / (11000f + i * 900) + i * 0.137f) % 1f;
+            float v = 0.12f + 0.55f * ph;
+            float u = 0.18f + (i * 37 % 40) / 100f + (v - 0.12f) * -0.35f + (float) Math.sin(now / 1500.0 + i) * 0.01f;
+            int a = (int) (120 * Math.sin(ph * Math.PI));
+            soft.setShader(null); soft.setColor((a << 24) | 0xCFE0FF);
+            c.drawCircle(u * W, v * H, 1.6f + (i % 3), soft);
         }
-        // el vpet de la mesa: a veces un pixel morado
-        int dy = floorY - 16;
+        // la luz respira un poco
+        int la = (int) (18 + 12 * Math.sin(now / 2100.0));
+        soft.setColor((la << 24) | 0x8CB4FF);
+        c.drawRect(0, 0, W, H * 0.70f, soft);
+        // el vpet de la mesa: a veces un destello morado
         long t = now % 4600;
-        if (t < 160 || (t > 260 && t < 330)) r(c, 34, dy - 4, 35, dy - 3, 0xFFB04CFF);
-        c.restore();
+        if (t < 160 || (t > 260 && t < 330)) {
+            float cx = 0.7825f * W, cy = 0.5075f * H;
+            soft.setShader(new RadialGradient(cx, cy, W * 0.04f, 0xCCB04CFF, 0x00B04CFF, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, W * 0.04f, soft); soft.setShader(null);
+        }
     }
 }
