@@ -39,6 +39,9 @@ import java.util.List;
  *   @quita Taichi                    (o "@quita todos")
  *   @efecto golpe                    (golpe: temblor + destello + sonido; tambien "flash" y "temblor")
  *   Narrador: texto                  (igual que narracion)
+ *   Yo: texto                        (habla el protagonista: sin nombre en el bocadillo)
+ *   @efecto despertar                (ojos que se abren: parpadeo desde negro)
+ *   @fondo habitacion                (la habitacion del protagonista, en pixel art; tambien "blanco")
  *   Taichi: ¿Dónde estamos?          (dialogo: "Nombre: texto"; quien habla se ilumina y los demas se oscurecen)
  *   El viento sopla entre los árboles.   (narracion: sin nombre)
  *   @elige
@@ -192,9 +195,10 @@ public class StoryView extends View {
                     }
                     case "efecto": {
                         effect = low(a1); effectAt = SystemClock.uptimeMillis();
-                        holdUntil = effectAt + ("golpe".equals(effect) ? 800 : 550);
-                        if (!"temblor".equals(effect)) { Sfx.bigboom(getContext()); Sfx.hit(getContext()); }
-                        Fx.large(getContext());
+                        holdUntil = effectAt + ("golpe".equals(effect) ? 800 : "despertar".equals(effect) ? 2000 : "temblor".equals(effect) ? 700 : 550);
+                        if ("golpe".equals(effect) || "flash".equals(effect)) { Sfx.bigboom(getContext()); Sfx.hit(getContext()); }
+                        if ("despertar".equals(effect)) { speaker = ""; text = ""; }
+                        else Fx.large(getContext());
                         invalidate();
                         return;
                     }
@@ -320,8 +324,9 @@ public class StoryView extends View {
         // temblor del efecto
         c.save();
         long ee = now - effectAt;
-        if (effect != null && !"flash".equals(effect) && ee < 420 && !Fx.reduceShake(getContext())) {
-            float k = 1 - ee / 420f, a = 12 * d * k * k;
+        long shk = "temblor".equals(effect) ? 650 : 420;
+        if (effect != null && !"flash".equals(effect) && !"despertar".equals(effect) && ee < shk && !Fx.reduceShake(getContext())) {
+            float k = 1 - ee / (float) shk, a = ("temblor".equals(effect) ? 16 : 12) * d * k;
             c.translate((float) (Math.random() - 0.5) * 2 * a, (float) (Math.random() - 0.5) * 2 * a);
         }
         if (fxBg != null) StoryFx.draw(c, fxBg, W, H, now, d);
@@ -335,10 +340,11 @@ public class StoryView extends View {
         for (int i = 0; i < 3; i++) if (slot[i] != null && slotBust[i]) drawBust(c, i, W, H, boxTop, now);     // los bustos detras
         for (int pass = 0; pass < 2; pass++)                          // quien habla, delante
             for (int i = 0; i < 3; i++) if (slot[i] != null && !slotBust[i] && speaks(i) == (pass == 1)) drawChar(c, i, W, H, boxTop, now);
-        if (title == null) drawBox(c, W, H, boxTop, now);
+        if (title == null && !"despertar".equals(effect)) drawBox(c, W, H, boxTop, now);
         c.restore();
+        if ("despertar".equals(effect)) drawEyes(c, W, H, ee);
         // destello del golpe
-        if (effect != null && !"temblor".equals(effect) && ee < 380) {
+        if (effect != null && ("golpe".equals(effect) || "flash".equals(effect)) && ee < 380) {
             float k = 1 - ee / 380f;
             p.setStyle(Paint.Style.FILL);
             p.setColor(((int) ((Fx.reduceFlash(getContext()) ? 90 : 255) * k) << 24) | 0xFFFFFF);
@@ -356,6 +362,30 @@ public class StoryView extends View {
 
     private long typeMs() { return text.length() * 1000L / CPS; }
     private boolean typedAll(long now) { return now - lineAt >= typeMs(); }
+
+    /** Despertar: parpados que se abren a medias, se cierran y se abren del todo, con algo de neblina blanca. */
+    private void drawEyes(Canvas c, int W, int H, long e) {
+        float o;
+        if (e < 500) o = 0;
+        else if (e < 900) o = 0.35f * ease((e - 500) / 400f);
+        else if (e < 1150) o = 0.35f - 0.30f * ease((e - 900) / 250f);
+        else if (e < 1850) o = 0.05f + 0.95f * ease((e - 1150) / 700f);
+        else o = 1;
+        float half = H / 2f * (1 - o), soft = 40 * d;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(((int) (150 * (1 - o)) << 24) | 0xFFFFFF); c.drawRect(0, 0, W, H, p);   // neblina
+        p.setColor(0xFF000000);
+        c.drawRect(0, 0, W, half, p); c.drawRect(0, H - half, W, H, p);
+        if (o < 1) {
+            p.setShader(new android.graphics.LinearGradient(0, half, 0, half + soft, 0xFF000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, half, W, half + soft, p);
+            p.setShader(new android.graphics.LinearGradient(0, H - half, 0, H - half - soft, 0xFF000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, H - half - soft, W, H - half, p);
+            p.setShader(null);
+        }
+    }
+
+    private static float ease(float f) { f = Math.max(0, Math.min(1, f)); return f * f * (3 - 2 * f); }
 
     /** Titulo del capitulo: fundido a negro con el nombre en grande. */
     private void drawTitle(Canvas c, int W, int H, long now) {
@@ -592,7 +622,8 @@ public class StoryView extends View {
         p.setStyle(Paint.Style.FILL); p.setColor(0xE60C1220); c.drawRoundRect(r, 14 * d, 14 * d, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor((Theme.ACCENT & 0xFFFFFF) | 0xAA000000); c.drawRoundRect(r, 14 * d, 14 * d, p);
         // nombre
-        if (!speaker.isEmpty()) {
+        boolean me = low(speaker).equals("yo");
+        if (!speaker.isEmpty() && !me) {
             t.setTextSize(15 * d);
             float nw = t.measureText(speaker) + 26 * d;
             RectF nr = new RectF(m + 14 * d, top - 16 * d, m + 14 * d + nw, top + 14 * d);
@@ -609,9 +640,10 @@ public class StoryView extends View {
             blipN = n;
         }
         t.setTextSize(16 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFF2F4FA); t.setTextAlign(speaker.isEmpty() && ended ? Paint.Align.CENTER : Paint.Align.LEFT);
-        float tx = ended ? W / 2f : r.left + 18 * d, ty = top + (speaker.isEmpty() ? 30 : 36) * d, lh = 22 * d, maxW = r.width() - 36 * d;
+        float tx = ended ? W / 2f : r.left + 18 * d, ty = top + (speaker.isEmpty() || low(speaker).equals("yo") ? 30 : 36) * d, lh = 22 * d, maxW = r.width() - 36 * d;
         if (!speaker.isEmpty() || !ended) t.setTextAlign(Paint.Align.LEFT);
         if (speaker.isEmpty() && !ended) t.setColor(0xFFCFD6E6);                            // la narracion algo mas apagada
+        for (int i = 0; i < 3; i++) if (speaks(i) && low(slot[i]).equals("sombra")) t.setColor(0xFFD2A6FF);   // la Sombra habla en morado
         for (String row : wrap(text.substring(0, n), maxW)) { c.drawText(row, tx, ty, t); ty += lh; }
         // indicador de "toca para seguir"
         if ((typedAll(now) || ended) && choices.isEmpty() && !waitingBattle && (now / 400) % 2 == 0) {

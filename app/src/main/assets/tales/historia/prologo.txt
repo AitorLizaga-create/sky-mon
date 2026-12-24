@@ -1,16 +1,72 @@
 # Prólogo
 @capitulo Prólogo
 @fondo estrella fugaz
+Narrador: Dicen que, cuando una estrella cruza el cielo de Banícula, alguien al otro lado está soñando.
 Narrador: Año 20XX en Banícula, Terrane.
+Narrador: Aquella noche cruzó una.
+@fondo negro
+Narrador: Y muy lejos de allí, donde los datos se apagan y empieza el silencio...
 @fondo espacio
+Narrador: ...alguien vigila la frontera.
 @sale derecha Omegamon
-Omegamon: ¡¿Qué es lo que buscas?!
+Omegamon: ...
+Omegamon: Otra vez esta sensación.
+Omegamon: Algo está rozando el borde de mi mundo. Algo que no debería existir.
+Omegamon: Muéstrate.
 @sale izquierda Sombra como ???
 ???: ……
+Omegamon: ¡¿Qué es lo que buscas?!
+???: Bus... co...
+???: La... puer... ta...
+Omegamon: Ninguna puerta se abre para algo como tú.
+Omegamon: No tienes nombre. No tienes forma. Ni siquiera tus datos son estables.
+???: No... me... ha... ce... fal... ta...
+???: Él... me... es... tá... lla... man... do...
+Omegamon: ¿«Él»?
+Omegamon: ...
 @pose Omegamon ataque
 Omegamon: Sea lo que sea... ¡No te dejaré entrar en mi mundo!
 @pose Omegamon espada
 @efecto golpe
 @combate Omegamon vs Sombra
+@si_pierde derrota
+@pose Omegamon normal
+Omegamon: Se acabó.
+???: Je...
+???: Je... je... je...
+Omegamon: ¿De qué te ríes?
+???: Ya... lo... he... vis... to...
+???: Hay... al... guien... mi... ran... do...
+@salta despues
+@etiqueta derrota
+@pose Omegamon normal
+Omegamon: Gh... ¿Cómo es posible...?
+???: Dé... bil...
+???: La... puer... ta... ya... es... tá... a... bier... ta...
+@etiqueta despues
+Omegamon: ¡Espera! ¿Quién te está llamando?
+@quita Omegamon
+Narrador: La Sombra se gira despacio.
+Narrador: No hacia Omegamon.
+Narrador: Hacia ti.
+???: Te... en... con... tré...
+@efecto flash
 @quita todos
+@fondo negro
+Yo: ¡...!
+@fondo habitacion
+@efecto despertar
+@efecto temblor
+Yo: ¡Ah...!
+Yo: ...
+Yo: Ha sido... un sueño.
+Yo: Otra vez ese sueño.
+Narrador: La luz del amanecer se cuela entre las cortinas. El corazón todavía te late deprisa.
+Yo: Omegamon... y esa cosa negra, hecha de trozos...
+Yo: «Te encontré».
+Yo: ...
+Yo: Solo ha sido un sueño. Solo ha sido un sueño.
+Narrador: Sobre la mesa, la pantalla del vpet parpadea un instante.
+Narrador: Un píxel morado. Luego, nada.
+Yo: ...¿Eh?
 @fin

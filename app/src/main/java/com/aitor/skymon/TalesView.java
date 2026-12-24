@@ -460,10 +460,11 @@ public class TalesView extends View {
         // camara: se acerca al choque mientras pelean y se aleja al acabar (suave)
         updateCamera(cur, now, W);
         c.save();
-        float vw = W / camZ, vh = (arenaBot - topH) / camZ;
+        float cz = camShow;
+        float vw = W / cz, vh = (arenaBot - topH) / cz;
         float vl = Math.max(0, Math.min(W - vw, camX - vw / 2)), vt = Math.max(topH, Math.min(arenaBot - vh, camY - vh / 2));
         c.translate(0, topH);                              // el punto (vl, vt) del mundo va a (0, topH) de la pantalla
-        c.scale(camZ, camZ);
+        c.scale(cz, cz);
         c.translate(-vl, -vt);
         if (bg != null) {
             float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
@@ -498,26 +499,30 @@ public class TalesView extends View {
     }
 
     // camara de la arena
-    private float camZ = 1, camX = -1, camY = -1;
+    private float camZ = 1, camX = -1, camY = -1, camShow = 1;
     private long camLast;
 
     /** Objetivo: durante un ataque, acercarse (x1,45; x1,6 en especiales) al punto medio entre los que chocan; si no, plano general. */
     private void updateCamera(Atk cur, long now, int W) {
         float ah = arenaBot - topH;
         float tz = 1, tx = W / 2f, ty = topH + ah / 2;
+        float punch = 0;
         if (cur != null && now >= cur.start) {
             long end = cur.start + DASH + cur.fire + HOLD;           // hasta que empiezan a volver
             if (now < end) {
-                tz = cur.special ? 1.6f : 1.45f;
+                tz = cur.special ? 2.0f : cur.strong ? 1.85f : 1.7f;
                 tx = (cur.a.x + cur.b.x) / 2;
-                ty = Math.min(cur.a.y, cur.b.y) - ah * 0.12f;
+                ty = Math.min(cur.a.y, cur.b.y) - ah * 0.13f;
+                long he = now - cur.b.hitAt;                         // empujon de zoom en el impacto
+                if (cur.hit && he >= 0 && he < 260) punch = 0.22f * (1 - he / 260f);
             }
         }
         if (camX < 0) { camX = tx; camY = ty; camLast = now; }
         float dt = Math.min(0.1f, Math.max(0, (now - camLast) / 1000f));
         camLast = now;
-        float k = 1 - (float) Math.exp(-dt * (tz > camZ ? 7f : 4.5f));   // acerca rapido, aleja algo mas despacio
+        float k = 1 - (float) Math.exp(-dt * (tz > camZ ? 10f : 7f));   // se acerca a cada choque y se aleja al volver
         camZ += (tz - camZ) * k; camX += (tx - camX) * k; camY += (ty - camY) * k;
+        camShow = camZ + punch;
     }
 
     /** Rejilla de neon rosa en perspectiva que avanza despacio hacia el fondo (oscurecida para que se vea lo de delante). */
