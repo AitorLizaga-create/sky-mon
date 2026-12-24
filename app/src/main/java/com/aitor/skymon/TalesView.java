@@ -53,7 +53,7 @@ public class TalesView extends View {
     static final class Num { float x, y; String s; long t0; boolean big; }
 
     /** Un ataque: atacante(s) y defensor se lanzan al centro, frenan, el atacante lanza su ataque, impacto y vuelven. */
-    static final class Atk { U a, a2, b; int dmg, tier; long start, fire; boolean hit, ownAnim, special, whoosh, strong, charged, ranged; }
+    static final class Atk { U a, a2, b; int dmg, tier; long start, fire; boolean hit, ownAnim, special, whoosh, strong, charged, ranged; String san; }
 
     private static final long DASH = 340, HOLD = 300, BACK = 320, CHARGE = 420;
     private static final int TEAM_HP = 180, SP_MAX = 12, SPECIAL_DMG = 36;
@@ -305,8 +305,10 @@ public class TalesView extends View {
         Sheet sh = sheetOf(a);
         if (sh != null) {                                    // hoja propia: espada de cerca o cañon (los fuertes) de lejos
             k.ownAnim = true;
-            k.ranged = (k.strong || !sh.has("sword")) && sh.has("cannon");
-            org.json.JSONObject m = sh.a(k.ranged ? "cannon" : "sword");
+            boolean sp = k.special && sh.has("special");             // ataque especial propio (p. ej. Darkness Claw)
+            k.ranged = !sp && (k.strong || !sh.has("sword")) && sh.has("cannon");
+            k.san = sp ? "special" : k.ranged ? "cannon" : "sword";
+            org.json.JSONObject m = sh.a(k.san);
             int ms = m != null ? m.optInt("ms", 60) : 60;
             k.fire = m == null ? 400 : k.ranged ? m.optInt("fire", m.optInt("n", 8) - 4) * ms + 280L : m.optInt("hit", m.optInt("n", 8) / 2) * (long) ms;
             k.charged = false; k.hit = false; k.whoosh = false; k.start = now;
@@ -630,7 +632,7 @@ public class TalesView extends View {
         Sheet sh = sheetOf(a);
         if (sh != null) {
             long e = now - k.start;
-            String atk = k.ranged ? "cannon" : "sword";
+            String atk = k.san != null ? k.san : k.ranged ? "cannon" : "sword";
             if (e < DASH) { a.anim = sh.has("run") ? "run" : "walk"; a.frame = frameAt(sh, a.anim, e, true); }
             else if (e < DASH + k.fire + HOLD) {
                 a.anim = atk;
@@ -876,7 +878,7 @@ public class TalesView extends View {
             Sheet sh = sheetOf(u);
             String anim = u.anim; int fr = u.frame;
             if (anim == null) {
-                if (u.ko) { anim = "hurt"; fr = 99; }
+                if (u.ko) { anim = sh.has("down") ? "down" : "hurt"; fr = 99; }
                 else if (now - u.hitAt < 420 && now >= u.hitAt) { anim = "hurt"; fr = frameAt(sh, "hurt", now - u.hitAt, false); }
                 else { anim = "idle"; fr = frameAt(sh, "idle", now + i * 333L, true); }
             }
