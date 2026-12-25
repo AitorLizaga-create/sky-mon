@@ -492,9 +492,10 @@ final class ClashCinematic extends View {
             spaceBg(c, W, H, T);
             float h = H * 0.22f, sx = W * 0.34f, sy = H * 0.62f, fx = sx + h * 0.30f, fy = sy - h * 0.48f;
             float open = ease((T - T_PUSH) / 300f);
-            beam(c, W * 1.1f, fy, fx, fy, h * 1.2f, 0xFFFF8A1E, T);                                  // llega de la luna
-            beam(c, fx - h * 0.05f, fy - h * 0.25f, -W * 0.1f, fy - H * 0.30f * open - h * 0.3f, h * 0.55f, 0xFFFF8A1E, T + 11);   // mitad de arriba
-            beam(c, fx - h * 0.05f, fy + h * 0.25f, -W * 0.1f, fy + H * 0.26f * open + h * 0.3f, h * 0.55f, 0xFFFF8A1E, T + 23);  // mitad de abajo
+            // las dos mitades salen pegadas al final del rayo (empiezan dentro de el) y se abren poco
+            beam(c, fx + h * 0.15f, fy - h * 0.24f, -W * 0.1f, fy - H * 0.10f * open - h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
+            beam(c, fx + h * 0.15f, fy + h * 0.24f, -W * 0.1f, fy + H * 0.08f * open + h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
+            beam(c, W * 1.1f, fy, fx, fy, h * 1.2f, 0xFFFF8A1E, T);                                  // llega de la luna (por encima)
             aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - h * 0.5f);
             ShadowFx.draw(c, sx, sy, h, T, 255, 0, (T / 90) % 4 == 0);
@@ -519,8 +520,8 @@ final class ClashCinematic extends View {
         float bt = W * 0.07f;
         beam(c, ix, iy, sx, sy, bt, 0xFFFF8A1E, T);                                   // de la luna hasta la Sombra
         float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos
-        beam(c, sx, sy - bt * 0.25f, bx, by - W * 0.55f, bt * 0.5f, 0xFFFF8A1E, T + 11);
-        beam(c, sx, sy + bt * 0.25f, bx, by + W * 0.45f, bt * 0.5f, 0xFFFF8A1E, T + 23);
+        beam(c, sx - dx * bt * 0.3f, sy - bt * 0.22f, bx, by - W * 0.22f, bt * 0.56f, 0xFFFF8A1E, T + 11, false);
+        beam(c, sx - dx * bt * 0.3f, sy + bt * 0.22f, bx, by + W * 0.18f, bt * 0.56f, 0xFFFF8A1E, T + 23, false);
         orb(c, ix, iy, W * 0.06f, 0xFFFFB040, T);
         float h = H * 0.11f;
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
@@ -995,7 +996,10 @@ final class ClashCinematic extends View {
         p.setColor(0xFFFFFFFF); c.drawCircle(x, y, pr * 0.6f, p);
     }
 
-    private void beam(Canvas c, float x0, float y0, float x1, float y1, float thick, int col, long T) {
+    private void beam(Canvas c, float x0, float y0, float x1, float y1, float thick, int col, long T) { beam(c, x0, y0, x1, y1, thick, col, T, true); }
+
+    /** taper=false: el rayo empieza ya con todo su grosor (para las mitades que salen de otro rayo, sin hueco). */
+    private void beam(Canvas c, float x0, float y0, float x1, float y1, float thick, int col, long T, boolean taper) {
         float len = (float) Math.hypot(x1 - x0, y1 - y0);
         if (len < 1) return;
         float ang = (float) Math.toDegrees(Math.atan2(y1 - y0, x1 - x0));
@@ -1005,17 +1009,18 @@ final class ClashCinematic extends View {
             float th = thick * (layer == 0 ? 1.6f : layer == 1 ? 1f : 0.45f);
             int cc = layer == 0 ? ((0x50 << 24) | (lighten(col) & 0xFFFFFF)) : layer == 1 ? col : 0xFFFFFFFF;
             Path pa = new Path();
-            pa.moveTo(x0, y0 - th * 0.3f);
+            float tp = taper ? 4 : 1e6f;
+            pa.moveTo(x0, y0 - (taper ? th * 0.3f : th * 0.46f));
             int n = 14;
             for (int i = 1; i <= n; i++) {
                 float f = i / (float) n, w = th / 2 * (0.93f + 0.07f * (float) Math.sin(T / 30.0 + i * 0.7 + layer));
-                pa.lineTo(x0 + len * f, y0 - w * Math.min(1, f * 4));
+                pa.lineTo(x0 + len * f, y0 - w * Math.min(1, f * tp));
             }
             for (int i = n; i >= 1; i--) {
                 float f = i / (float) n, w = th / 2 * (0.93f + 0.07f * (float) Math.sin(T / 33.0 + i * 0.9 + layer));
-                pa.lineTo(x0 + len * f, y0 + w * Math.min(1, f * 4));
+                pa.lineTo(x0 + len * f, y0 + w * Math.min(1, f * tp));
             }
-            pa.lineTo(x0, y0 + th * 0.3f);
+            pa.lineTo(x0, y0 + (taper ? th * 0.3f : th * 0.46f));
             pa.close();
             p.setStyle(Paint.Style.FILL); p.setColor(cc);
             c.drawPath(pa, p);
