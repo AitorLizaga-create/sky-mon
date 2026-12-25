@@ -1093,12 +1093,19 @@ public class TalesView extends View {
     private void drawGauge(Canvas c, long now) {
         RectF r = rGauge;
         float f = sp / (float) SP_MAX;
-        boolean full = sp >= SP_MAX && phase == PLAN;
+        boolean full = sp >= SP_MAX;
         float pulse = full ? 0.5f + 0.5f * (float) Math.sin(now / 150.0) : 0;
-        if (full) for (int g = 2; g >= 1; g--) {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 3 * d);
-            p.setColor(((int) ((30 + 40 * pulse) / g) << 24) | 0xC86A1A);
-            c.drawRect(r, p);
+        if (full) {                                                   // llena: brilla con un halo naranja que palpita
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.RadialGradient(r.centerX(), r.centerY(), r.height() * 0.75f,
+                    ((int) (90 + 70 * pulse) << 24) | 0xFF9A2A, 0x00FF9A2A, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(r.centerX(), r.centerY(), r.height() * 0.75f, p);
+            p.setShader(null);
+            for (int g = 3; g >= 1; g--) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 4 * d);
+                p.setColor(((int) ((70 + 90 * pulse) / g) << 24) | 0xFFA83A);
+                c.drawRect(r, p);
+            }
         }
         p.setStyle(Paint.Style.FILL); p.setColor(0xF2030509); c.drawRect(r, p);
         float top = r.bottom - r.height() * f;
@@ -1111,7 +1118,20 @@ public class TalesView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(full ? 0xFF9A6A30 : 0xFF2A2418);
         c.drawRect(r, p);
         if (full) {
-            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(9 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFE8C48A);
+            float sy = r.bottom - r.height() * ((now % 900) / 900f);    // destello que sube por la barra
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.LinearGradient(0, sy - 18 * d, 0, sy + 18 * d, 0x00FFF0C0, 0x00FFF0C0, android.graphics.Shader.TileMode.CLAMP));
+            p.setShader(new android.graphics.RadialGradient(r.centerX(), sy, r.width(), 0xCCFFF0C0, 0x00FFF0C0, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(r.left + 2 * d, Math.max(r.top, sy - r.width()), r.right - 2 * d, Math.min(r.bottom, sy + r.width()), p);
+            p.setShader(null);
+            Random rr = new Random(now / 120);                          // chispas que suben
+            for (int i = 0; i < 6; i++) {
+                float ph = ((now / 1000f) + i * 0.17f) % 1f;
+                float x = r.left + rr.nextFloat() * r.width(), y = r.bottom - r.height() * ph;
+                p.setColor(((int) (255 * (1 - ph)) << 24) | 0xFFD27A);
+                c.drawCircle(x, y, (1 + rr.nextFloat() * 1.5f) * d, p);
+            }
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(9 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFF0D0);
             c.save(); c.rotate(-90, r.centerX(), r.centerY());
             c.drawText("¡ESPECIAL!", r.centerX(), r.centerY() + 3 * d, t);
             c.restore();
