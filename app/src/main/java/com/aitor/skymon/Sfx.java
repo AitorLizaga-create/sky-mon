@@ -14,11 +14,12 @@ final class Sfx {
     // indices en S
     private static final int TAP = 0, TAB = 1, OK = 2, ERROR = 3, FANFARE = 4, HIT = 5, COIN = 6, WHOOSH = 7, SPECIAL = 8, CRUNCH = 9,
             BEAM = 10, BIGBOOM = 11, BATTLESTART = 12, WIN = 13, LOSE = 14, LEVELUP = 15, ITEMGET = 16, BUY = 17, OPEN = 18, CLOSE = 19,
-            EVOLVE = 20, LINK1 = 21, BLIP = 25, CHIN = 26;
+            EVOLVE = 20, LINK1 = 21, BLIP = 25, CHIN = 26, AURA_ON = 27, CLASH = 28, MASH1 = 29, LIMITMAX = 33, CRYSTAL = 34;
     private static final int[] RES = {R.raw.ff7_tap, R.raw.ff7_tab, R.raw.ff7_ok, R.raw.ff7_error, R.raw.ff7_fanfare, R.raw.sfx_hit,
             R.raw.ff7_coin, R.raw.sfx_whoosh, R.raw.ff7_special, R.raw.sfx_crunch, R.raw.sfx_beam, R.raw.sfx_bigboom, R.raw.ff7_battlestart,
             R.raw.ff7_win, R.raw.ff7_lose, R.raw.ff7_levelup, R.raw.ff7_itemget, R.raw.ff7_buy, R.raw.ff7_open, R.raw.ff7_close,
-            R.raw.ff7_evolve, R.raw.ff7_link1, R.raw.ff7_link2, R.raw.ff7_link3, R.raw.ff7_link4, R.raw.sfx_blip, R.raw.sfx_chin};
+            R.raw.ff7_evolve, R.raw.ff7_link1, R.raw.ff7_link2, R.raw.ff7_link3, R.raw.ff7_link4, R.raw.sfx_blip, R.raw.sfx_chin,
+            R.raw.ff7_aura_on, R.raw.ff7_clash, R.raw.ff7_mash1, R.raw.ff7_mash2, R.raw.ff7_mash3, R.raw.ff7_mash4, R.raw.ff7_limitmax, R.raw.ff7_crystal};
     private static final int[] S = new int[RES.length];
 
     private static synchronized void init(Context c) {
@@ -59,6 +60,13 @@ final class Sfx {
         init(c);
         pool.play(S[BLIP], 0.32f, 0.32f, 0, 0, 0.94f + (float) Math.random() * 0.12f);
     }
+    // cinematica de Tales (FF7 Rebirth)
+    static void auraOn(Context c) { play(c, AURA_ON); }
+    static void clash(Context c) { play(c, CLASH); }
+    static void mash(Context c, int i) { play(c, MASH1 + Math.floorMod(i, 4)); }
+    static void limitMax(Context c) { play(c, LIMITMAX); }
+    static void crystal(Context c) { play(c, CRYSTAL); }
+
     /** Al pasar al siguiente bocadillo. */
     static void chin(Context c) { play(c, CHIN); }
 

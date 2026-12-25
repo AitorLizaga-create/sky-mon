@@ -25,9 +25,12 @@ Omegamon: No tienes nombre. No tienes forma. Ni siquiera tus datos son estables.
 Omegamon: ¿«Él»?
 Omegamon: ...
 @pose Omegamon ataque
+@musica epica
 Omegamon: Sea lo que sea... ¡No te dejaré entrar en mi mundo!
 @pose Omegamon espada
 @efecto golpe
+@cinematica choque
+@fondo superficie lunar
 @combate Omegamon vs Sombra
 @si_pierde derrota
 @pose Omegamon normal
@@ -50,6 +53,7 @@ Narrador: La Sombra se gira despacio.
 Narrador: No hacia Omegamon.
 Narrador: Hacia ti.
 ???: Te... en... con... tré...
+@musica para
 @efecto flash
 @quita todos
 @fondo negro

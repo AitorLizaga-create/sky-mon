@@ -704,6 +704,12 @@ public class MainActivity extends Activity {
                 tv.setResultListener(won -> { overlay.removeView(tv); onResult.onResult(won); });
                 overlay.addView(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
+            @Override public void cinematic(String name, Runnable done) {
+                ClashCinematic cv = new ClashCinematic(MainActivity.this, () -> { overlay.removeView(cvHolder[0]); done.run(); });
+                cvHolder[0] = cv;
+                overlay.addView(cv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            private final View[] cvHolder = new View[1];
             @Override public void close() { closeOverlay(); }
         });
         openOverlay(sv, full, false);

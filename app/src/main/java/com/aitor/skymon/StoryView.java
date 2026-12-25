@@ -41,6 +41,8 @@ import java.util.List;
  *   Narrador: texto                  (igual que narracion)
  *   Yo: texto                        (habla el protagonista: sin nombre en el bocadillo)
  *   @efecto despertar                (ojos que se abren: parpadeo desde negro)
+ *   @musica epica                    (empieza en bucle res/raw/tales_epica; "@musica para" la apaga poco a poco)
+ *   @cinematica choque               (la cinematica del choque con la Sombra; al acabar sigue la historia)
  *   @fondo habitacion                (la habitacion del protagonista, en pixel art; tambien "blanco")
  *   Taichi: ¿Dónde estamos?          (dialogo: "Nombre: texto"; quien habla se ilumina y los demas se oscurecen)
  *   El viento sopla entre los árboles.   (narracion: sin nombre)
@@ -59,6 +61,7 @@ import java.util.List;
 public class StoryView extends View {
     interface Host {
         void battle(int[] allies, int[] enemies, Bitmap bg, TalesView.ResultListener onResult);
+        void cinematic(String name, Runnable done);
         void close();
     }
 
@@ -83,6 +86,7 @@ public class StoryView extends View {
     private final long[] poseAt = new long[3];
     private final long[] slotAt = new long[3];
     private String title, effect;                            // titulo de capitulo / efecto en curso
+    private boolean waitingCine;
     private long titleAt, effectAt, holdUntil;               // mientras holdUntil > 0 la historia espera sola
     private String speaker = "", text = "";
     private long lineAt;
@@ -146,6 +150,14 @@ public class StoryView extends View {
         prefs.edit().putString("story_file", chapter).putInt("story_pos", pos).putString("story_bg", bgName).putString("story_slots", sl.toString()).apply();
     }
 
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); Music.stopAll(); }
+
+    /** La musica se pausa si sales de la app y sigue al volver. */
+    @Override protected void onWindowVisibilityChanged(int v) {
+        super.onWindowVisibilityChanged(v);
+        if (v == VISIBLE) Music.resumeAll(); else Music.pauseAll();
+    }
+
     /** ¿Este personaje en pantalla es el que habla? (por su nombre o por el nombre con el que habla) */
     private boolean speaks(int i) {
         return !speaker.isEmpty() && slot[i] != null && (speaker.equalsIgnoreCase(slot[i]) || speaker.equalsIgnoreCase(slotAlias[i]));
@@ -185,6 +197,21 @@ public class StoryView extends View {
                         String who = l.substring(l.indexOf(' ') + 1, l.lastIndexOf(' ')).trim();
                         for (int i = 0; i < 3; i++) if (who.equalsIgnoreCase(slot[i]) || who.equalsIgnoreCase(slotAlias[i])) { slotPose[i] = pose; poseAt[i] = SystemClock.uptimeMillis(); }
                         break;
+                    }
+                    case "musica": {
+                        String m = low(a1);
+                        if (m.equals("para") || m.equals("stop") || m.equals("fin")) Music.stopSong();
+                        else {
+                            int res = getResources().getIdentifier("tales_" + m, "raw", getContext().getPackageName());
+                            if (res != 0) Music.song(getContext(), res);
+                        }
+                        break;
+                    }
+                    case "cinematica": {
+                        save();
+                        waitingCine = true;
+                        host.cinematic(low(a1), () -> { waitingCine = false; next(); });
+                        return;
                     }
                     case "capitulo": {
                         title = l.substring(l.indexOf(' ') + 1).trim();
@@ -356,7 +383,7 @@ public class StoryView extends View {
         if (!choices.isEmpty()) drawChoices(c, W, H);
         if (showLog) drawLog(c, W, H);
         // avance automatico
-        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) { Sfx.chin(getContext()); next(); }
+        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && !waitingCine && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) { Sfx.chin(getContext()); next(); }
         postInvalidateOnAnimation();
     }
 
