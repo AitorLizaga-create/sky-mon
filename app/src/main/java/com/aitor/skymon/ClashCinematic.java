@@ -658,15 +658,17 @@ final class ClashCinematic extends View {
             spaceBg(c, W, H, T);
             float h = H * 0.22f, sx = W * 0.34f, sy = H * 0.62f, fx = sx + h * 0.30f, fy = sy - h * 0.48f;
             float open = ease((T - T_PUSH) / 300f);
-            // las dos mitades salen pegadas al final del rayo (empiezan dentro de el) y se abren poco
-            beam(c, fx + h * 0.15f, fy - h * 0.24f, -W * 0.1f, fy - H * 0.10f * open - h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
-            beam(c, fx + h * 0.15f, fy + h * 0.24f, -W * 0.1f, fy + H * 0.08f * open + h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
-            beam(c, W * 1.1f, fy, fx, fy, h * 1.2f, 0xFFFF8A1E, T, false);                                  // llega de la luna (por encima)
+            // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
+            // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
+            float TH = h * 1.6f, hq = TH * 0.31f;
+            beam(c, fx + TH * 0.08f, fy - hq, -W * 0.1f, fy - hq - H * 0.12f * open - h * 0.2f, TH * 0.5f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
+            beam(c, fx + TH * 0.08f, fy + hq, -W * 0.1f, fy + hq + H * 0.10f * open + h * 0.2f, TH * 0.5f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
+            beam(c, W * 1.1f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);                                         // llega de la luna (por encima)
             aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - h * 0.5f);
             ShadowFx.draw(c, sx, sy, h, T, 255, 0, (T / 90) % 4 == 0);
             c.restore();
-            ball(c, fx, fy, W * 0.07f, T);
+            ball(c, fx, fy, W * 0.09f, T);
             spark(c, fx, fy, W * 0.14f, W * 0.18f, T);
             if (T - T_PUSH < 400) impact(c, fx, fy, T - T_PUSH, W * 0.4f, 0xFFFFFFFF);
             return;
@@ -682,11 +684,11 @@ final class ClashCinematic extends View {
         c.save();
         applyCam(c, W, H);
         drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
-        float bt = W * 0.07f;
+        float bt = W * 0.11f, bq = bt * 0.31f;
         beam(c, ix, iy, sx, sy, bt, 0xFFFF8A1E, T);                                   // de la luna hasta la Sombra
-        float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos
-        beam(c, sx - dx * bt * 0.3f, sy - bt * 0.22f, bx, by - W * 0.22f, bt * 0.56f, 0xFFFF8A1E, T + 11, false);
-        beam(c, sx - dx * bt * 0.3f, sy + bt * 0.22f, bx, by + W * 0.18f, bt * 0.56f, 0xFFFF8A1E, T + 23, false);
+        float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos desde ahi
+        beam(c, sx - dx * bt * 0.08f, sy - bq, bx, by - bq - W * 0.22f, bt * 0.5f, 0xFFFF8A1E, T + 11, false);
+        beam(c, sx - dx * bt * 0.08f, sy + bq, bx, by + bq + W * 0.18f, bt * 0.5f, 0xFFFF8A1E, T + 23, false);
         float h = H * 0.11f;
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
         ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
