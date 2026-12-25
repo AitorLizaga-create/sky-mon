@@ -647,7 +647,8 @@ async function onlineHost() {
 }
 async function hostBattle(code, g) {
   online = true;
-  const chance = Math.min(95, G.winChance(game.id, game.strength, game.level, game.training, !!game.sick, g.id, g.strength ?? 2, g.level || 1, g.sick ? -20 : 0) + game.trainBoost);
+  const wc = G.winChance(game.id, game.strength, game.level, game.training, !!game.sick, g.id, g.strength ?? 2, g.level || 1, g.sick ? -20 : 0);
+  const chance = wc >= 100 || wc <= 0 ? wc : Math.min(95, wc + game.trainBoost);
   const hostWins = rnd(100) < chance, seed = rnd(2147483647);
   const [, err] = await api('POST', '/api/result', { code, result: { hostWins, seed } });
   if (!online) return;

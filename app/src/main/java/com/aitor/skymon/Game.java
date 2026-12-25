@@ -286,10 +286,16 @@ final class Game {
         return 0;
     }
 
+    /**
+     * Probabilidad (0-100) de que gane A. Si uno tiene un 10% mas de poder (o mas), gana siempre (100 / 0);
+     * solo cuando estan a menos de un 10% se calcula con fuerza, tipo, entreno, enfermedad...
+     */
     static int winChance(int idA, int strA, int lvlA, int trA, boolean sickA, int idB, int strB, int lvlB, int bonusB) {
         Data.Digi a = Data.digi(idA), b = Data.digi(idB);
         if (a == null || b == null) return 50;
         int pA = power(idA, lvlA), pB = power(idB, lvlB);
+        if (pA >= pB * 1.10f) return 100;
+        if (pB >= pA * 1.10f) return 0;
         // diferencia de poder relativa: el doble de poder = +45
         int pw = Math.round(90f * (pA - pB) / (pA + pB));
         int c = 50 + pw + 3 * (strA - strB)
@@ -298,8 +304,11 @@ final class Game {
         return Math.max(5, Math.min(95, c));
     }
 
+    /** Suma el empujon del entreno sin pasar del 95%, salvo que el combate ya este decidido por poder (0 o 100). */
+    static int withBoost(int chance, int boost) { return chance >= 100 || chance <= 0 ? chance : Math.min(95, chance + boost); }
+
     boolean battleAgainst(int enemyId, int enemyLevel, int bonus, boolean area) {
-        int chance = Math.min(95, winChance(id, strength, level, training, sick != 0, enemyId, 2, enemyLevel, bonus) + trainBoost);
+        int chance = withBoost(winChance(id, strength, level, training, sick != 0, enemyId, 2, enemyLevel, bonus), trainBoost);
         return battleResult(enemyId, enemyLevel, bonus, area, rnd.nextInt(100) < chance);
     }
 

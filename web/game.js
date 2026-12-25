@@ -100,6 +100,8 @@ G.winChance = (idA, strA, lvlA, trA, sickA, idB, strB, lvlB, bonusB) => {
   const a = digi(idA), b = digi(idB);
   if (!a || !b) return 50;
   const pA = G.power(idA, lvlA), pB = G.power(idB, lvlB);
+  if (pA >= pB * 1.10) return 100;     // un 10% mas de poder: gana siempre
+  if (pB >= pA * 1.10) return 0;
   const c = 50 + Math.round(90 * (pA - pB) / (pA + pB)) + 3 * (strA - strB) + (b.stage <= 1 && a.stage > b.stage ? 10 : 0)
     + G.attrBonus(a.attr, b.attr) + (trA > 160 ? 5 : 0) - (sickA ? 20 : 0) - bonusB;
   return Math.max(5, Math.min(95, c));
@@ -255,7 +257,8 @@ class Pet {
     if (this.calling === 2 && this.strength > 0) this.calling = 0;
   }
   battleAgainst(enemyId, enemyLevel, bonus, area) {
-    const chance = Math.min(95, G.winChance(this.id, this.strength, this.level, this.training, !!this.sick, enemyId, 2, enemyLevel, bonus) + this.trainBoost);
+    const wc = G.winChance(this.id, this.strength, this.level, this.training, !!this.sick, enemyId, 2, enemyLevel, bonus);
+    const chance = wc >= 100 || wc <= 0 ? wc : Math.min(95, wc + this.trainBoost);
     return this.battleResult(enemyId, enemyLevel, bonus, area, rnd(100) < chance);
   }
   battleResult(enemyId, enemyLevel, bonus, area, win) {

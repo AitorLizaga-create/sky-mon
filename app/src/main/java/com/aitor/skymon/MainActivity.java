@@ -865,8 +865,8 @@ public class MainActivity extends Activity {
         onlineWaiting = true;
         {
             int gid = g.optInt("id"), glv = g.optInt("level", 1);
-            int chance = Math.min(95, Game.winChance(game.id, game.strength, game.level, game.training, game.sick != 0,
-                    gid, g.optInt("strength", 2), glv, g.optInt("sick") != 0 ? -20 : 0) + game.trainBoost);
+            int chance = Game.withBoost(Game.winChance(game.id, game.strength, game.level, game.training, game.sick != 0,
+                    gid, g.optInt("strength", 2), glv, g.optInt("sick") != 0 ? -20 : 0), game.trainBoost);
             boolean hostWins = rnd.nextInt(100) < chance;
             long seed = rnd.nextInt(Integer.MAX_VALUE);
             try {
