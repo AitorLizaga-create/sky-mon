@@ -665,31 +665,12 @@ final class ClashCinematic extends View {
             float open = ease((T - T_PUSH) / 300f);
             // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
             // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
-            float TH = h * 2.8f, hq = TH * 0.135f;                           // las partes blancas de las mitades siguen la del rayo
-            // el rayo que llega acaba limpio en fx; las mitades salen de ahi (encima) y su blanco continua el blanco del rayo
-            beam(c, W * 2.0f, fy, fx - 1, fy, TH, 0xFFFF8A1E, T, false);
-            // bordes de fuera del rayo que llega: siguen un poco mas (solo arriba y abajo) hasta juntarse con cada mitad
-            float ext = TH * 0.75f;
-            c.save(); c.clipRect(fx - ext, -H, fx + 2, fy - TH * 0.27f);
-            beam(c, W * 2.0f, fy, fx - ext, fy, TH, 0xFFFF8A1E, T, false); c.restore();
-            c.save(); c.clipRect(fx - ext, fy + TH * 0.27f, fx + 2, H * 3);
-            beam(c, W * 2.0f, fy, fx - ext, fy, TH, 0xFFFF8A1E, T, false); c.restore();
-            float bu = 22 + 16 * open, bd = -(20 + 14 * open);
-            curvedBeam(c, fx + TH * 0.02f, fy + hq, 162, bd, W * 2.2f, TH * 0.5f, T + 23, false); // mitad de abajo
-            curvedBeam(c, fx + TH * 0.02f, fy - hq, 198, bu, W * 2.2f, TH * 0.5f, T + 11, false); // mitad de arriba
-            whiteOnly = true;                                                  // el blanco de las dos por encima: nunca lo cruza el naranja
-            curvedBeam(c, fx + TH * 0.02f, fy + hq, 162, bd, W * 2.2f, TH * 0.5f, T + 23, false);
-            curvedBeam(c, fx + TH * 0.02f, fy - hq, 198, bu, W * 2.2f, TH * 0.5f, T + 11, false);
-            whiteOnly = false;
-            // horquilla blanca: une el blanco del rayo con el de las dos mitades donde se separan (en escalones de pixel)
-            float pu = Math.max(2, Math.round(3 * d / z)), wh = TH * 0.27f, fl = TH * 0.55f;
-            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFFF2F2F2); p.setAntiAlias(false);
-            for (float yy = -wh; yy < wh; yy += pu) {
-                float k2 = 1 - Math.abs(yy + pu / 2) / wh;                    // mas largo en el centro
-                float len2 = Math.round(fl * k2 / pu) * pu;
-                c.drawRect(fx - len2, fy + yy, fx + pu, fy + yy + pu + 1, p);
-            }
-            p.setAntiAlias(true);
+            float TH = h * 2.8f;
+            beam(c, W * 2.0f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);
+            // cada mitad es literalmente la mitad (de arriba o de abajo) del rayo que llega, doblada hacia fuera: en la
+            // union coinciden las rayas, el blanco y los bordes, sin nada encima
+            halfBeam(c, fx, fy, 180, 70 + 22 * open, W * 2.2f, TH, T, true);       // empiezan rectas (empalme exacto) y se doblan
+            halfBeam(c, fx, fy, 180, -(66 + 20 * open), W * 2.2f, TH, T, false);
             aura(c, sx, sy, hs, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - hs * 0.5f);
             ShadowFx.draw(c, sx, sy, hs, T, 255, 0, (T / 90) % 4 == 0);
@@ -1407,7 +1388,7 @@ final class ClashCinematic extends View {
         int fi = beamAge >= 0 && beamAge < 240 ? (int) (beamAge / 80) : 3 + (int) ((T / 80) % 4);
         float sc = th * 1.25f / 69f;                                         // el cuerpo del sprite mide 69 px de alto
         float top = y0 - 98 * sc, bot = top + fh * sc;                        // centro del cuerpo: fila 98
-        float bTop = y0 - 34.5f * sc, bBot = y0 + 34.5f * sc;                 // bordes del cuerpo
+        float bTop = y0 - 32f * sc, bBot = y0 + 33f * sc;                     // bordes del cuerpo (filas 66..131, en todos los fotogramas)
         int bodyFrom = fw - 7, bodyTo = fw - 2;
         float back = 22 * sc;                                                 // el anillo queda un poco detras de la boca
         float headEnd = x0 - back + bodyFrom * sc;
@@ -1476,6 +1457,50 @@ final class ClashCinematic extends View {
             }
         }
         c.restore();
+    }
+
+    /**
+     * Media onda naranja que se curva: mismas filas del sprite que el rayo entero (de la fila 98, el centro, hacia el
+     * borde de arriba o el de abajo), asi que empalma justo con el. En el lado del corte lleva una raya fina amarilla.
+     */
+    private void halfBeam(Canvas c, float x, float y, float dirDeg, float bendDeg, float len, float TH, long T, boolean upper) {
+        if (kameO == null) return;
+        int fw = kameO.getWidth() / 7, fh = kameO.getHeight();
+        int fi = 3 + (int) ((T / 80) % 4);
+        float sc = TH * 1.25f / 69f;
+        int c0 = fi * fw + fw - 7, c1 = fi * fw + fw - 2;
+        int r0 = upper ? 98 : 62, r1 = upper ? 136 : 98;                       // filas del sprite (98 = centro)
+        float u = Math.max(2, Math.round(Math.min(4.5f * d, Math.max(2.5f * d, sc * 0.9f))));
+        int n = 12;
+        float seg = len / n, a = dirDeg;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < n; i++) {
+            c.save();
+            c.translate(x, y); c.rotate(a);
+            src.set(c0, r0, c1, r1);
+            dst.set(-1, (r0 - 98) * sc, seg + 2, (r1 - 98) * sc);
+            c.drawBitmap(kameO, src, dst, sp);
+            // raya fina del lado del corte (para que el blanco no quede pegado al espacio)
+            if (upper) { src.set(c0, 113, c1, 121); dst.set(-1, 0, seg + 2, 5 * sc); }
+            else { src.set(c0, 75, c1, 83); dst.set(-1, -5 * sc, seg + 2, 0); }
+            c.drawBitmap(kameO, src, dst, sp);
+            // pixelitos del borde de fuera
+            float edge = (upper ? 131 - 98 : 66 - 98) * sc, out = upper ? 1 : -1;   // justo en el borde del cuerpo (vale para los 4 fotogramas)
+            long tk = T / 70;
+            for (float px0 = 0; px0 < seg; px0 += u) {
+                Random rr = new Random((long) (i * 997 + px0 / u) * 1013L + tk * 7 + (upper ? 1 : 2));
+                int hgt = rr.nextInt(4);
+                for (int k = 0; k < hgt; k++) {
+                    p.setColor(k == 0 ? 0xFFFF9A1A : k == 1 ? 0xFFFF7A00 : 0xFFE0500A);
+                    float yy = out > 0 ? edge + k * u : edge - (k + 1) * u;
+                    c.drawRect(px0, yy, px0 + u, yy + u, p);
+                }
+            }
+            c.restore();
+            double r = Math.toRadians(a);
+            x += (float) Math.cos(r) * seg; y += (float) Math.sin(r) * seg;
+            a += bendDeg / n;
+        }
     }
 
     /** Rayo que se va curvando: tramos seguidos (sin dientes entre ellos) que giran poco a poco. */
