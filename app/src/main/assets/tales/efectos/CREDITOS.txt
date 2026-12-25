@@ -2,3 +2,4 @@ Efectos de ataque de la Sombra: sprites de ataques de Pokémon ripeados por warm
 Auras, estrellas de impacto y llamas moradas: hoja "Effects" de Just Oruma / SWL+ (recoloreadas).
 Cargas y ondas tipo kamehameha: hoja de Vegeta Blue (ripeo de sprites de Dragon Ball), recoloreadas.
 Bola eléctrica, onda de choque y chispazos: hojas "Effects" y "Skill and Power Effects" de Just Oruma / SWL+ (versiones moradas recoloreadas).
+Onda naranja del kamehameha de Omegamon y bolas de carga: "Energy blast" creado por Saiyagami (recoloreado por Saiyagami / FullPower).

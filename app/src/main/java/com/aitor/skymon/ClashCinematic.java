@@ -60,7 +60,9 @@ final class ClashCinematic extends View {
     private final Bitmap moon, surface, espBody, espBlade;
     // sprites de efectos: auras, estrella de impacto, cargas y ondas (tales/efectos)
     private final Bitmap auraO, auraS, star, cargaO, cargaS, rayO, rayOH, rayOI, rayS, raySH, raySI;
-    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;      // efectos de choque (bola electrica, onda, chispas)
+    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;
+    private final Bitmap kameO, cargaBolaO, cargaChispaO;              // onda naranja de Omegamon (Saiyagami)
+    private long beamAge = -1;                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -132,6 +134,9 @@ final class ClashCinematic extends View {
         raySH = Data.bitmap(c, "tales/efectos/rayo_sombra_cabeza.png");
         auraF = Data.bitmap(c, "tales/efectos/aura_fuego.png");
         earth = Data.bitmap(c, "tales/fondos/tierra.png");
+        kameO = Data.bitmap(c, "tales/efectos/kame_naranja.png");
+        cargaBolaO = Data.bitmap(c, "tales/efectos/carga_bola_naranja.png");
+        cargaChispaO = Data.bitmap(c, "tales/efectos/carga_chispa_naranja.png");
         bolaS = Data.bitmap(c, "tales/efectos/bola_sombra.png");
         chBola = Data.bitmap(c, "tales/efectos/choque_bola.png");
         chBolaM = Data.bitmap(c, "tales/efectos/choque_bola_morada.png");
@@ -592,17 +597,22 @@ final class ClashCinematic extends View {
         float mx = ox - h * 0.62f, my = gy - h * 0.66f;
         float dx = -1f, dy = -0.42f, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
         if (!fired) {
-            orb(c, mx, my, W * 0.07f * charge, 0xFFFF9A2A, T);
-            Random rr = new Random(T / 40);                           // energia que se junta en la boca del cañon
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f * d); p.setColor(0xCCFFE2A0);
-            for (int i = 0; i < 10; i++) { double an = rr.nextDouble() * Math.PI * 2; float r1 = W * (0.12f + 0.2f * (1 - charge));
-                c.drawLine(mx + (float) Math.cos(an) * r1, my + (float) Math.sin(an) * r1, mx + (float) Math.cos(an) * r1 * 0.5f, my + (float) Math.sin(an) * r1 * 0.5f, p); }
-            p.setStyle(Paint.Style.FILL);
+            // bolitas de energia que vienen hacia la boca del cañon y la bola que crece (sprites naranjas)
+            for (int i = 0; i < 6; i++) {
+                float ph = ((T + i * 173) % 650) / 650f;
+                double an = i * 1.047 + (T / 2600.0);
+                float r1 = W * 0.32f * (1 - ph);
+                frame(c, cargaChispaO, 4, (i + (int) (T / 80)) % 4, mx + (float) Math.cos(an) * r1, my + (float) Math.sin(an) * r1,
+                        W * 0.05f * (1 - ph * 0.5f), false, (int) (255 * Math.min(1, ph * 4)));
+            }
+            frame(c, cargaBolaO, 4, (int) ((T / 70) % 4), mx, my, W * (0.05f + 0.17f * charge), false, 255);
         } else {
             float grow = ease((T - T_KFIRE) / 220f);
             float L = W * 2.2f * grow;
-            beam(c, mx, my, mx + dx * L, my + dy * L, h * 1.05f, 0xFFFF8A1E, T);
-            speedLines(c, W, H, mx, my, T, 0.5f);
+            beamAge = T - T_KFIRE;
+            beam(c, mx, my, mx + dx * L, my + dy * L, h * 0.55f, 0xFFFF8A1E, T);
+            beamAge = -1;
+            frame(c, cargaBolaO, 4, (int) ((T / 60) % 4), mx, my, h * 0.42f, false, 255);   // la boca del cañon ardiendo
         }
     }
 
@@ -651,7 +661,7 @@ final class ClashCinematic extends View {
             // las dos mitades salen pegadas al final del rayo (empiezan dentro de el) y se abren poco
             beam(c, fx + h * 0.15f, fy - h * 0.24f, -W * 0.1f, fy - H * 0.10f * open - h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
             beam(c, fx + h * 0.15f, fy + h * 0.24f, -W * 0.1f, fy + H * 0.08f * open + h * 0.3f, h * 0.62f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
-            beam(c, W * 1.1f, fy, fx, fy, h * 1.2f, 0xFFFF8A1E, T);                                  // llega de la luna (por encima)
+            beam(c, W * 1.1f, fy, fx, fy, h * 1.2f, 0xFFFF8A1E, T, false);                                  // llega de la luna (por encima)
             aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - h * 0.5f);
             ShadowFx.draw(c, sx, sy, h, T, 255, 0, (T / 90) % 4 == 0);
@@ -1283,6 +1293,7 @@ final class ClashCinematic extends View {
         c.rotate(ang, x0, y0);
         for (int layer = 0; layer < 3; layer++) {
             float th = thick * (layer == 0 ? 1.6f : layer == 1 ? 1f : 0.45f);
+            if (layer == 0 && kameO != null && (col & 0xFF) <= ((col >> 16) & 0xFF)) continue;   // la onda naranja ya trae su brillo
             int cc = layer == 0 ? (((rayO != null ? 0x30 : 0x50) << 24) | (lighten(col) & 0xFFFFFF)) : layer == 1 ? col : 0xFFFFFFFF;
             Path pa = new Path();
             float tp = taper ? 4 : 1e6f;
@@ -1311,6 +1322,7 @@ final class ClashCinematic extends View {
      */
     private void beamSprite(Canvas c, float x0, float y0, float len, float th, int col, long T, boolean taper) {
         boolean purple = (col & 0xFF) > ((col >> 16) & 0xFF);
+        if (!purple && kameO != null) { orangeBeam(c, x0, y0, len, th, T, taper); return; }
         Bitmap body = purple ? rayS : rayO, head = purple ? raySH : rayOH, muzzle = purple ? raySI : rayOI;
         if (body == null) return;
         int fi = (int) ((T / 70) % 2);
@@ -1326,6 +1338,33 @@ final class ClashCinematic extends View {
         }
         if (taper && muzzle != null) frame(c, muzzle, 2, fi, x0 + Math.min(mw, len) * 0.5f, y0, Math.min(mw, len), false, 255);
         if (taper && head != null && len > hw) frame(c, head, 2, 1 - fi, x0 + len - hw * 0.4f, y0, hw, false, 255);
+    }
+
+    /**
+     * Onda naranja (Saiyagami): 7 fotogramas, los 3 primeros son el arranque con anillos grandes; luego anillos que
+     * palpitan y el rayo continuo. Se dibuja la salida (con el anillo) y el tramo final del sprite estirado hasta la punta.
+     */
+    private void orangeBeam(Canvas c, float x0, float y0, float len, float th, long T, boolean taper) {
+        int fw = kameO.getWidth() / 7, fh = kameO.getHeight();
+        int fi = beamAge >= 0 && beamAge < 240 ? (int) (beamAge / 80) : 3 + (int) ((T / 80) % 4);
+        float sc = th * 1.25f / 69f;                                         // el cuerpo del sprite mide 69 px de alto
+        float top = y0 - 98 * sc, bot = top + fh * sc;                        // centro del cuerpo: fila 98
+        int bodyFrom = fw - 7, bodyTo = fw - 2;
+        float back = 22 * sc;                                                 // el anillo queda un poco detras de la boca
+        float headEnd = x0 - back + bodyFrom * sc;
+        c.save();
+        c.clipRect(x0 - back - 2, top - 2, x0 + len, bot + 2);
+        if (taper) {
+            src.set(fi * fw, 0, fi * fw + bodyFrom, fh);
+            dst.set(x0 - back, top, headEnd, bot);
+            c.drawBitmap(kameO, src, dst, sp);
+        } else headEnd = x0;
+        if (x0 + len > headEnd) {
+            src.set(fi * fw + bodyFrom, 0, fi * fw + bodyTo, fh);
+            dst.set(headEnd - 1, top, x0 + len, bot);
+            c.drawBitmap(kameO, src, dst, sp);
+        }
+        c.restore();
     }
 
     /** Bola de energia donde chocan dos fuerzas: la bola electrica y, de vez en cuando, la onda de choque. */
