@@ -752,7 +752,7 @@ final class ClashCinematic extends View {
         }
         float[] w = key(FW, T, W, H), dk = key(FD, T, W, H), w2 = key(FW, T - 70, W, H), d2 = key(FD, T - 70, W, H);
         comet(c, w2[0] - (w[0] - w2[0]) * 4, w2[1] - (w[1] - w2[1]) * 4, w[0], w[1], 0xFFFFFFFF, 0xFFBFE4FF, T);
-        blackStar(c, d2[0] - (dk[0] - d2[0]) * 4, d2[1] - (dk[1] - d2[1]) * 4, dk[0], dk[1], 0.9f, T);
+        blackStar(c, d2[0] - (dk[0] - d2[0]) * 4, d2[1] - (dk[1] - d2[1]) * 4, dk[0], dk[1], 0.6f, T);
         for (int i = 0; i < F_CLASH.length; i++) {
             long e = T - F_CLASH[i];
             if (e >= 0 && e < 500) {
@@ -769,11 +769,11 @@ final class ClashCinematic extends View {
         if (l < 1) { x0 = hx - 1; y0 = hy; l = 1; dx = 1; dy = 0; }
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
         p.setShader(new LinearGradient(x0, y0, hx, hy, glow & 0x00FFFFFF, (0xCC << 24) | (glow & 0xFFFFFF), Shader.TileMode.CLAMP));
-        p.setStrokeWidth(14 * d); c.drawLine(x0, y0, hx, hy, p);
+        p.setStrokeWidth(9 * d); c.drawLine(x0, y0, hx, hy, p);
         p.setShader(new LinearGradient(x0, y0, hx, hy, 0x00FFFFFF, core, Shader.TileMode.CLAMP));
-        p.setStrokeWidth(5 * d); c.drawLine(x0, y0, hx, hy, p);
+        p.setStrokeWidth(3.5f * d); c.drawLine(x0, y0, hx, hy, p);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
-        twinkle(c, hx, hy, 18 * d * (0.85f + 0.15f * (float) Math.sin(T / 50.0)), core);
+        twinkle(c, hx, hy, 12 * d * (0.85f + 0.15f * (float) Math.sin(T / 50.0)), core);
     }
 
     /** Omegamon alza el brazo naranja; su espada crece tres veces ("chiiin") mientras la camara se aleja; espadazo. */
@@ -861,9 +861,9 @@ final class ClashCinematic extends View {
         // estrella blanca (pixel art): halo, cruz escalonada que palpita y un brillo naranja de la espada
         float pul = 0.85f + 0.15f * (float) Math.sin(T / 120.0);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(wx, wy, W * 0.22f * pul, 0x88FFF2C0, 0x00FFC060, Shader.TileMode.CLAMP));
-        c.drawCircle(wx, wy, W * 0.22f * pul, p); p.setShader(null);
-        pixelStar(c, wx, wy, W * 0.11f * pul, Math.max(2, Math.round(3 * d)), 0xFFFFFFFF, 0xFFFFC060);
+        p.setShader(new RadialGradient(wx, wy, W * 0.12f * pul, 0x88FFF2C0, 0x00FFC060, Shader.TileMode.CLAMP));
+        c.drawCircle(wx, wy, W * 0.12f * pul, p); p.setShader(null);
+        pixelStar(c, wx, wy, W * 0.055f * pul, Math.max(2, Math.round(3 * d)), 0xFFFFFFFF, 0xFFFFC060);
         // estrella morada y negra que sube
         float e = 1 - (float) Math.pow(1 - k, 1.6);                       // sube despacio y frena al llegar
         float sx = W * 0.5f + (float) Math.sin(T / 700.0) * W * 0.03f, sy = lerp(H * 1.08f, H * 0.42f, e);
@@ -871,9 +871,9 @@ final class ClashCinematic extends View {
         float u = Math.max(2, Math.round(3 * d));
         for (int i = 0; i < 46; i++) {
             float life = 1600 + pr.nextFloat() * 1400, ph = ((T + pr.nextFloat() * life) % life) / life;
-            float px0 = sx + (pr.nextFloat() - 0.5f) * W * 0.10f + (pr.nextFloat() - 0.5f) * W * 0.12f * ph;
-            float py0 = sy + W * 0.04f + ph * H * (0.18f + pr.nextFloat() * 0.25f);   // quedan atras (abajo) y se van
-            float sz = Math.round((2 + pr.nextInt(3)) * (1 - ph * 0.6f)) * u;
+            float px0 = sx + (pr.nextFloat() - 0.5f) * W * 0.05f + (pr.nextFloat() - 0.5f) * W * 0.07f * ph;
+            float py0 = sy + W * 0.025f + ph * H * (0.12f + pr.nextFloat() * 0.18f);   // quedan atras (abajo) y se van
+            float sz = Math.round((1 + pr.nextInt(2)) * (1 - ph * 0.5f)) * u;
             if (sz <= 0) continue;
             float qx = Math.round(px0 / u) * u, qy = Math.round(py0 / u) * u;
             p.setColor(((int) (200 * (1 - ph)) << 24) | 0x9B3BFF);                  // borde morado para que se vean
@@ -881,9 +881,9 @@ final class ClashCinematic extends View {
             p.setColor(((int) (255 * (1 - ph * 0.5f)) << 24) | 0x05010A);
             c.drawRect(qx, qy, qx + sz, qy + sz, p);
         }
-        p.setShader(new RadialGradient(sx, sy, W * 0.16f, 0xAA9B3BFF, 0x009B3BFF, Shader.TileMode.CLAMP));
-        c.drawCircle(sx, sy, W * 0.16f, p); p.setShader(null);
-        pixelStar(c, sx, sy, W * 0.10f * (0.9f + 0.1f * (float) Math.sin(T / 90.0)), u, 0xFF0A0410, 0xFFB04CFF);
+        p.setShader(new RadialGradient(sx, sy, W * 0.09f, 0xAA9B3BFF, 0x009B3BFF, Shader.TileMode.CLAMP));
+        c.drawCircle(sx, sy, W * 0.09f, p); p.setShader(null);
+        pixelStar(c, sx, sy, W * 0.05f * (0.9f + 0.1f * (float) Math.sin(T / 90.0)), u, 0xFF0A0410, 0xFFB04CFF);
         c.restore();
     }
 
