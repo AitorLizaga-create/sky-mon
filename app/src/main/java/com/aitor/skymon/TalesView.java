@@ -74,6 +74,7 @@ public class TalesView extends View {
 
     private static final int PLAN = 0, ALLY = 1, FOE = 2, END = 3, SPECIAL = 4;
     private int phase = PLAN, turn = 1, target = 0, sp = 0;
+    private final int[] maxHp = {TEAM_HP, TEAM_HP};       // la Sombra de la historia aguanta el triple
     private final int[] hp = {TEAM_HP, TEAM_HP};          // 0 tu equipo, 1 enemigos
     private final float[] hpShown = {TEAM_HP, TEAM_HP};   // la parte blanca que baja despues del golpe
     private boolean won;
@@ -123,6 +124,7 @@ public class TalesView extends View {
         al = new U[Math.max(1, Math.min(3, allies.length))]; en = new U[Math.max(1, Math.min(3, enemies.length))];
         for (int i = 0; i < al.length; i++) al[i] = make(allies[i], true);
         for (int i = 0; i < en.length; i++) en[i] = make(enemies[i], false);
+        for (U u : en) if (u.id == SHADOW) { maxHp[1] = TEAM_HP * 3; hp[1] = maxHp[1]; hpShown[1] = maxHp[1]; }
         startTurn();
     }
 
@@ -446,7 +448,7 @@ public class TalesView extends View {
         long now = vnow;
         int W = getWidth(), H = getHeight();
         if (phase == ALLY || phase == FOE || phase == SPECIAL) stepAtk(now);
-        for (int s = 0; s < 2; s++) if (hpShown[s] > hp[s]) hpShown[s] = Math.max(hp[s], hpShown[s] - TEAM_HP * 0.012f * speed);
+        for (int s = 0; s < 2; s++) if (hpShown[s] > hp[s]) hpShown[s] = Math.max(hp[s], hpShown[s] - maxHp[s] * 0.012f * speed);
         c.drawColor(0xFF020814);
         drawGrid(c, W, H, now);
         // arena con temblor al impactar
@@ -593,7 +595,7 @@ public class TalesView extends View {
 
     private void teamBar(Canvas c, float x, float y, float w, float h, int side, int col, String label, boolean right, long now) {
         RectF r = new RectF(x, y, x + w, y + h);
-        float f = Math.max(0, hp[side]) / (float) TEAM_HP, fs = hpShown[side] / TEAM_HP;
+        float f = Math.max(0, hp[side]) / (float) maxHp[side], fs = hpShown[side] / maxHp[side];
         boolean low = f < 0.3f;
         float pulse = low ? 0.5f + 0.5f * (float) Math.sin(now / 160.0) : 0.6f;
         // brillo alrededor
@@ -623,7 +625,7 @@ public class TalesView extends View {
         c.drawText(label, right ? x + w : x, y + h + 13 * d, t);
         num.setTextSize(11 * d); num.setStyle(Paint.Style.FILL); num.setColor(0xFFFFFFFF);
         num.setTextAlign(right ? Paint.Align.LEFT : Paint.Align.RIGHT);
-        c.drawText(Math.max(0, hp[side]) + "/" + TEAM_HP, right ? x : x + w, y + h + 13 * d, num);
+        c.drawText(Math.max(0, hp[side]) + "/" + maxHp[side], right ? x : x + w, y + h + 13 * d, num);
         num.setTextAlign(Paint.Align.CENTER);
     }
 
@@ -1403,7 +1405,7 @@ public class TalesView extends View {
             us[i] = make(us[i].id, us == al);
             us[i].hx = us[i].x = hx; us[i].hy = us[i].y = hy;
         }
-        hp[0] = hp[1] = TEAM_HP; hpShown[0] = hpShown[1] = TEAM_HP;
+        hp[0] = maxHp[0]; hp[1] = maxHp[1]; hpShown[0] = maxHp[0]; hpShown[1] = maxHp[1];
         sp = 0; turn = 1; target = 0; nums.clear(); choosing = false;
         startTurn();
     }

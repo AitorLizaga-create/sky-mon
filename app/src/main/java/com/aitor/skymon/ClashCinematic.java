@@ -17,27 +17,27 @@ import java.util.Random;
 
 /**
  * Cinematica del prologo (antes del combate contra la Sombra), estilo Dragon Ball:
- *   1. En el espacio: se encienden las auras y se cruzan golpes cuatro veces por la pantalla.
- *   2. Choque de rayos (el cañon de Omegamon contra el rayo morado de la Sombra) que acaba en explosion.
- *   3. La Sombra sale del humo, golpea a Omegamon y lo manda a volar hasta la luna.
- *   4. La Sombra va tras el como una estrella fugaz negra.
- *   5. En la superficie lunar Omegamon la espera, se pone en guardia y la contiene: chocan.
- *   6. Plano de la luna desde lejos con el impacto en su superficie.
- *   7. Primer plano del choque, con las auras: aparece "¡AGUANTA!" y hay que pulsar muchas veces hasta llenar la
- *      barra; entonces un destello y empieza el combate.
- * "Saltar" lleva directamente al paso 7.
+ *   1. En el espacio se encienden las auras.
+ *   2. Persecucion: se golpean, uno escapa, el otro lo busca... por un espacio mas grande que la pantalla; la camara
+ *      los sigue (y se aleja un poco si se separan mucho).
+ *   3. Choque de rayos (el cañon de Omegamon contra el rayo morado de la Sombra) que acaba en explosion.
+ *   4. La Sombra golpea a Omegamon de izquierda a derecha: sale disparado, la camara lo sigue y se estrella en la luna.
+ *   5. Con la luna de lado, la Sombra llega como estrella fugaz negra: "pumb" y brillo en el impacto.
+ *   6. "¡AGUANTA!": hay que pulsar muchas veces; cada 4 s la camara se acerca un paso (la luna, el impacto, la
+ *      superficie de lejos y por fin los dos chocando) y, con la barra llena, un destello y empieza el combate.
+ * "Saltar" lleva directamente al paso 6.
  */
 final class ClashCinematic extends View {
     interface Done { void finished(); }
 
     // tiempos (ms)
-    private static final long T_EX = 900, EX = 700;                 // intercambios de golpes
-    private static final long T_CHARGE = 3700, T_BEAM = 4300, T_BOOM = 5900;
-    private static final long T_SMASH = 6650, T_FLY_END = 7700;
-    private static final long T_STAR = 7900, T_STAR_END = 9200;
-    private static final long T_MOON = 9300, T_BRACE = 10500, T_CONTACT = 11000;
-    private static final long T_WIDE = 11600, T_WIDE_HIT = 11750;
-    private static final long T_HOLD = 13600, T_BUTTON = 14300;
+    private static final long T_EX = 900, CHASE = 3600;
+    private static final long T_CHARGE = T_EX + CHASE, T_BEAM = T_CHARGE + 600, T_BOOM = T_BEAM + 1600;
+    private static final long T_SMASH = T_BOOM + 750, T_CRASH = T_SMASH + 1600;
+    private static final long T_STAR = T_CRASH + 450, T_STAR_HIT = T_STAR + 1100;
+    private static final long T_HOLD = T_STAR_HIT + 400, STAGE = 4000;
+    // la luna en el mundo (en anchos de pantalla) y el punto del impacto en su borde
+    private static final float MOON_X = 5.4f, MOON_R = 0.75f, CAM_MOON_X = 4.6f;
 
     private final Done done;
     private final float d;
@@ -46,15 +46,33 @@ final class ClashCinematic extends View {
     private final Paint px = new Paint(), p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random rnd = new Random(3);
     private long start = -1, last = -1, finishAt = -1;
-    private float meter;                       // barra de "¡AGUANTA!" (0..1)
+    private float meter;
     private int taps;
     private long lastTap = -9999;
     private boolean finished;
     private final RectF rSkip = new RectF(), rButton = new RectF();
-    // escombros de la superficie lunar
+    // camara del mundo
+    private float camX = -1, camY, camZ = 1, camVX;
+    // estrellas con profundidad (para notar que la camara se mueve)
+    private final float[] stX = new float[150], stY = new float[150], stD = new float[150];
+    // escombros
     private final float[] dbX = new float[40], dbY = new float[40], dbVX = new float[40], dbVY = new float[40], dbS = new float[40];
     private final long[] dbT = new long[40];
     private int dbN;
+
+    // persecucion: posiciones clave (ms, x en anchos, y en altos) de Omegamon y de la Sombra
+    private static final float[][] KO = {
+            {0, 0.24f, 0.62f}, {280, 0.44f, 0.58f}, {600, 0.36f, 0.68f}, {900, 1.05f, 0.30f}, {1150, 1.47f, 0.17f},
+            {1500, 1.56f, 0.20f}, {1800, 1.12f, 0.80f}, {2100, 0.99f, 0.80f}, {2450, 0.50f, 0.26f}, {2750, 0.56f, 0.40f},
+            {2900, 0.60f, 0.36f}, {3050, 0.55f, 0.42f}, {3350, 0.24f, 0.62f}, {3600, 0.24f, 0.62f}};
+    private static final float[][] KS = {
+            {0, 0.76f, 0.62f}, {280, 0.56f, 0.58f}, {600, 1.25f, 0.20f}, {900, 1.55f, 0.10f}, {1150, 1.58f, 0.15f},
+            {1500, 1.18f, 0.95f}, {1800, 0.68f, 0.86f}, {2100, 0.86f, 0.79f}, {2450, 0.74f, 0.44f}, {2750, 0.67f, 0.40f},
+            {2900, 0.70f, 0.37f}, {3050, 0.66f, 0.43f}, {3350, 0.76f, 0.62f}, {3600, 0.76f, 0.62f}};
+    // golpes: ms, x, y (en el mundo), quien pega (0 Omegamon, 1 la Sombra)
+    private static final float[][] HITS = {
+            {280, 0.50f, 0.50f, 0}, {1150, 1.53f, 0.11f, 0}, {2100, 0.93f, 0.72f, 1},
+            {2750, 0.62f, 0.33f, 0}, {2900, 0.65f, 0.29f, 1}, {3050, 0.61f, 0.35f, 0}};
 
     ClashCinematic(Context c, Done done) {
         super(c);
@@ -65,31 +83,33 @@ final class ClashCinematic extends View {
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         px.setFilterBitmap(false); px.setAntiAlias(false); px.setDither(false);
         t.setTypeface(Theme.font()); t.setTextAlign(Paint.Align.CENTER);
+        Random r = new Random(11);
+        for (int i = 0; i < stX.length; i++) { stX[i] = r.nextFloat(); stY[i] = r.nextFloat(); stD[i] = 0.15f + r.nextFloat() * 0.85f; }
         setClickable(true);
     }
 
     @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); Music.aura(getContext(), false); }
 
-    // ------------------------------------------------------------------ eventos con sonido (al cruzar su momento)
+    // ------------------------------------------------------------------ sonidos en su momento
     private void events(long a, long b) {
         Context c = getContext();
         if (cross(a, b, 300)) { Sfx.auraOn(c); Music.aura(c, true); }
-        for (int i = 0; i < 4; i++) {
-            long im = T_EX + i * EX + 230;
-            if (cross(a, b, T_EX + i * EX)) Sfx.whoosh(c);
-            if (cross(a, b, im)) { if (i % 2 == 0) Sfx.hit(c); else Sfx.crunch(c); Fx.large(c); }
+        for (float[] h : HITS) {
+            long at = T_EX + (long) h[0];
+            if (cross(a, b, at - 220)) Sfx.whoosh(c);
+            if (cross(a, b, at)) { if (h[3] == 0) Sfx.hit(c); else Sfx.crunch(c); Fx.large(c); }
         }
         if (cross(a, b, T_CHARGE)) Sfx.auraOn(c);
         if (cross(a, b, T_BEAM)) { Sfx.beam(c); Sfx.clash(c); }
         if (cross(a, b, T_BEAM + 700)) Sfx.beam(c);
         if (cross(a, b, T_BOOM)) { Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_SMASH)) { Sfx.hit(c); Sfx.bigboom(c); Fx.large(c); }
-        if (cross(a, b, T_SMASH + 60)) Sfx.whoosh(c);
+        if (cross(a, b, T_SMASH + 80)) Sfx.whoosh(c);
+        if (cross(a, b, T_CRASH)) { Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_STAR)) Sfx.whoosh(c);
-        if (cross(a, b, T_BRACE)) Sfx.auraOn(c);
-        if (cross(a, b, T_CONTACT)) { Sfx.bigboom(c); Sfx.clash(c); Fx.large(c); }
-        if (cross(a, b, T_WIDE_HIT + 250)) Sfx.bigboom(c);
-        if (cross(a, b, T_HOLD)) { Sfx.clash(c); Sfx.auraOn(c); Music.aura(c, true); }
+        if (cross(a, b, T_STAR_HIT)) { Sfx.bigboom(c); Sfx.clash(c); Fx.large(c); }
+        for (int k = 0; k < 4; k++) if (cross(a, b, T_HOLD + k * STAGE)) { Sfx.auraOn(c); if (k > 0) Sfx.clash(c); }
+        if (cross(a, b, T_HOLD)) Music.aura(c, true);
     }
 
     private static boolean cross(long a, long b, long at) { return a < at && b >= at; }
@@ -105,16 +125,15 @@ final class ClashCinematic extends View {
         int W = getWidth(), H = getHeight();
         c.drawColor(0xFF000000);
 
-        float shake = shakeAt(T);
+        float shake = shakeAt(T, now);
         c.save();
         if (shake > 0 && !Fx.reduceShake(getContext())) c.translate((rnd.nextFloat() - 0.5f) * 2 * shake * d, (rnd.nextFloat() - 0.5f) * 2 * shake * d);
-        if (T < T_MOON) drawSpace(c, W, H, T);
-        else if (T < T_WIDE) drawSurfaceArrival(c, W, H, T, dt);
-        else if (T < T_HOLD) drawWide(c, W, H, T);
+        if (T < T_CHARGE) drawChase(c, W, H, T, dt);
+        else if (T < T_SMASH - 350) drawBeams(c, W, H, T);
+        else if (T < T_HOLD) drawToMoon(c, W, H, T, dt);
         else drawHold(c, W, H, T, dt, now);
         c.restore();
 
-        // destellos a pantalla completa
         float fl = flashAt(T, now);
         if (fl > 0) {
             if (Fx.reduceFlash(getContext())) fl *= 0.35f;
@@ -122,14 +141,12 @@ final class ClashCinematic extends View {
             p.setColor(((int) (255 * Math.min(1, fl)) << 24) | 0xFFFFFF);
             c.drawRect(0, 0, W, H, p);
         }
-        // barras de cine
-        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000);       // barras de cine
         float bar = H * 0.06f;
         c.drawRect(0, 0, W, bar, p); c.drawRect(0, H - bar, W, H, p);
-        // saltar
         if (T < T_HOLD) {
             t.setTextSize(13 * d); t.setColor(0xAAFFFFFF); t.setTextAlign(Paint.Align.RIGHT);
-            c.drawText("Saltar ▶▶", W - 14 * d, bar - 12 * d + 26 * d, t);
+            c.drawText("Saltar ▶▶", W - 14 * d, bar + 14 * d, t);
             rSkip.set(W - 110 * d, bar, W, bar + 44 * d);
             t.setTextAlign(Paint.Align.CENTER);
         } else rSkip.setEmpty();
@@ -143,24 +160,26 @@ final class ClashCinematic extends View {
         if (!finished) postInvalidateOnAnimation();
     }
 
-    private float shakeAt(long T) {
+    private float shakeAt(long T, long now) {
         float s = 0;
-        for (int i = 0; i < 4; i++) s = Math.max(s, decay(T, T_EX + i * EX + 230, 260, 9));
+        for (float[] h : HITS) s = Math.max(s, decay(T, T_EX + (long) h[0], 260, 9));
         if (T >= T_BEAM && T < T_BOOM) s = Math.max(s, 3.5f);
         s = Math.max(s, decay(T, T_BOOM, 600, 16));
         s = Math.max(s, decay(T, T_SMASH, 350, 14));
-        s = Math.max(s, decay(T, T_CONTACT, 600, 18));
-        s = Math.max(s, decay(T, T_WIDE_HIT + 250, 400, 6));
-        if (T >= T_HOLD) s = Math.max(s, 3 + 5 * meter + decay(SystemClock.uptimeMillis(), lastTap, 140, 6));
+        s = Math.max(s, decay(T, T_CRASH, 600, 16));
+        s = Math.max(s, decay(T, T_STAR_HIT, 700, 18));
+        if (T >= T_HOLD) s = Math.max(s, 2 + 4 * meter + decay(now, lastTap, 140, 5));
         return s;
     }
 
     private float flashAt(long T, long now) {
         float f = 0;
-        for (int i = 0; i < 4; i++) f = Math.max(f, decay(T, T_EX + i * EX + 230, 90, 0.55f));
+        for (float[] h : HITS) f = Math.max(f, decay(T, T_EX + (long) h[0], 90, 0.5f));
         f = Math.max(f, decay(T, T_BOOM, 500, 1));
         f = Math.max(f, decay(T, T_SMASH, 140, 0.7f));
-        f = Math.max(f, decay(T, T_CONTACT, 420, 1));
+        f = Math.max(f, decay(T, T_CRASH, 300, 0.8f));
+        f = Math.max(f, decay(T, T_STAR_HIT, 260, 0.6f));
+        f = Math.max(f, decay(T, T_HOLD + 2 * STAGE, 260, 1));        // corte a la superficie
         if (finishAt > 0) f = Math.max(f, Math.min(1, (now - finishAt) / 250f));
         return f;
     }
@@ -174,220 +193,276 @@ final class ClashCinematic extends View {
     private static float ease(float f) { f = Math.max(0, Math.min(1, f)); return f * f * (3 - 2 * f); }
     private static float lerp(float a, float b, float f) { return a + (b - a) * f; }
 
-    // ------------------------------------------------------------------ 1-4: espacio
-    private void drawSpace(Canvas c, int W, int H, long T) {
+    /** Posicion en la persecucion (x, y en el mundo, en pixeles). */
+    private static float[] key(float[][] k, float ms, int W, int H) {
+        if (ms <= k[0][0]) return new float[]{k[0][1] * W, k[0][2] * H};
+        for (int i = 1; i < k.length; i++) if (ms <= k[i][0]) {
+            float f = ease((ms - k[i - 1][0]) / (k[i][0] - k[i - 1][0]));
+            return new float[]{lerp(k[i - 1][1], k[i][1], f) * W, lerp(k[i - 1][2], k[i][2], f) * H};
+        }
+        float[] e = k[k.length - 1];
+        return new float[]{e[1] * W, e[2] * H};
+    }
+
+    /** Mueve la camara (suave) hacia un punto y un zoom. */
+    private void follow(float tx, float ty, float tz, float dt, float speed, int W, int H) {
+        if (camX < 0) { camX = tx; camY = ty; camZ = tz; return; }
+        float k = 1 - (float) Math.exp(-dt * speed);
+        float ox = camX;
+        camX += (tx - camX) * k; camY += (ty - camY) * k; camZ += (tz - camZ) * k;
+        camVX = dt > 0 ? (camX - ox) / dt : 0;
+    }
+
+    private void applyCam(Canvas c, int W, int H) {
+        c.translate(W / 2f, H / 2f); c.scale(camZ, camZ); c.translate(-camX, -camY);
+    }
+
+    /** Espacio con estrellas a distintas distancias que se desplazan con la camara (y se estiran si va rapido). */
+    private void spaceBg(Canvas c, int W, int H, long T) {
         StoryFx.draw(c, "espacio", W, H, T + 10000, d);
-        float mx = W * 0.80f, my = H * 0.17f, ms = W * 0.13f;        // la luna, pequeña al fondo
-        drawMoon(c, mx, my, ms);
-        float h = H * 0.17f;                                          // altura de los dos
-        float oxH = W * 0.24f, sxH = W * 0.76f, gy = H * 0.62f;
-
-        if (T < T_EX) {                                               // se encienden las auras
-            float k = ease((T - 250) / 500f);
-            aura(c, oxH, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, k);
-            aura(c, sxH, gy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, k);
-            omegaAt(c, "idle", omega.frameAt("idle", T, true), oxH, gy, h, true);
-            ShadowFx.draw(c, sxH, gy, h, T, 255, 0, false);
-            return;
-        }
-        if (T < T_CHARGE) {                                           // cuatro cruces de golpes
-            int i = (int) ((T - T_EX) / EX);
-            long e = (T - T_EX) % EX;
-            float[][] meet = {{0.5f, 0.50f}, {0.36f, 0.36f}, {0.64f, 0.58f}, {0.5f, 0.42f}};
-            float[][] homeO = {{0.24f, 0.62f}, {0.16f, 0.52f}, {0.22f, 0.32f}, {0.30f, 0.70f}, {0.24f, 0.62f}};
-            float[][] homeS = {{0.76f, 0.62f}, {0.80f, 0.30f}, {0.84f, 0.70f}, {0.72f, 0.40f}, {0.76f, 0.62f}};
-            float mX = meet[i][0] * W, mY = meet[i][1] * H;
-            float ox, oy, sx, sy; String oa; int of;
-            if (e < 230) {                                            // se lanzan
-                float k = ease(e / 230f);
-                ox = lerp(homeO[i][0] * W, mX - W * 0.075f, k); oy = lerp(homeO[i][1] * H, mY + h * 0.5f, k);
-                sx = lerp(homeS[i][0] * W, mX + W * 0.075f, k); sy = lerp(homeS[i][1] * H, mY + h * 0.5f, k);
-                oa = "run"; of = omega.frameAt("run", e, true);
-                speedLines(c, W, H, mX, mY, T, 0.6f * k);
-                ghost(c, ox, oy, sx, sy, homeO[i][0] * W, homeO[i][1] * H, homeS[i][0] * W, homeS[i][1] * H, h, T);
-            } else {                                                  // golpe y rebote
-                float k = ease((e - 230) / 470f);
-                ox = lerp(mX - W * 0.075f, homeO[i + 1][0] * W, k); oy = lerp(mY + h * 0.5f, homeO[i + 1][1] * H, k);
-                sx = lerp(mX + W * 0.075f, homeS[i + 1][0] * W, k); sy = lerp(mY + h * 0.5f, homeS[i + 1][1] * H, k);
-                oa = i % 2 == 0 ? "sword_air" : "sword";
-                of = omega.frameAt(oa, (e - 230) + (i % 2 == 0 ? 120 : 420), false);
-            }
-            aura(c, ox, oy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, 0.9f);
-            aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 0.9f);
-            omegaAt(c, oa, of, ox, oy, h, true);
-            ShadowFx.draw(c, sx, sy, h, T, 255, 0, e >= 230 && e < 320);
-            if (e >= 200) impact(c, mX, mY, e - 230, W * 0.16f, i % 2 == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
-            return;
-        }
-        if (T < T_SMASH) {                                            // rayos que chocan y explosion
-            float charge = ease((T - T_CHARGE) / 600f);
-            float spread = ease((T - T_CHARGE) / 400f);                  // se separan para el choque de rayos
-            float ox = lerp(oxH, W * 0.13f, spread), sx = lerp(sxH, W * 0.88f, spread), oy = gy, sy = gy - H * 0.03f;
-            aura(c, ox, oy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, 1 + charge * 0.6f);
-            aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1 + charge * 0.6f);
-            int fire = 14;
-            int of = T < T_BEAM ? Math.min(fire - 1, (int) ((T - T_CHARGE) / (600f / fire))) : fire + (int) ((T / 60) % 2);
-            omegaAt(c, "cannon", of, ox, oy, h, true);
-            ShadowFx.draw(c, sx, sy, h, T, 255, 0, false);
-            float mzX = ox + h * 0.62f, mzY = oy - h * 0.66f;           // boca del cañon
-            float shX = sx - h * 0.40f, shY = sy - h * 0.60f;           // manos de la Sombra
-            if (T < T_BEAM) {
-                orb(c, mzX, mzY, W * 0.03f * charge, 0xFFFFE9A0, T);
-                orb(c, shX, shY, W * 0.035f * charge, 0xFF9B3BFF, T + 77);
-            } else if (T < T_BOOM) {
-                float e = T - T_BEAM;
-                float meetX = W * 0.5f + (float) Math.sin(e / 230.0) * W * 0.07f + (float) Math.sin(e / 61.0) * W * 0.01f;
-                float meetY = lerp(mzY, shY, (meetX - mzX) / Math.max(1, shX - mzX));
-                beam(c, mzX, mzY, meetX, meetY, h * 0.34f, 0xFFFFD25A, T);
-                beam(c, shX, shY, meetX, meetY, h * 0.36f, 0xFF8A2BE2, T + 33);
-                ball(c, meetX, meetY, W * (0.07f + 0.015f * (float) Math.sin(e / 45.0)), T);
-                for (int k = 0; k < 3; k++) lightning(c, meetX, meetY, meetX + (rnd.nextFloat() - 0.5f) * W * 0.4f, meetY + (rnd.nextFloat() - 0.5f) * H * 0.25f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
-                speedLines(c, W, H, meetX, meetY, T, 0.5f);
-            } else {
-                smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
-            }
-            return;
-        }
-        // la Sombra golpea a Omegamon y lo manda a la luna; luego va tras el como una estrella negra
-        if (T < T_STAR) {
-            float e = T - T_SMASH;
-            smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
-            float sx = W * 0.40f, sy = H * 0.46f;
-            float fly = ease((T - T_SMASH) / (float) (T_FLY_END - T_SMASH));
-            if (T < T_FLY_END) {
-                float sc = lerp(1, 0.05f, fly);
-                float ox = lerp(W * 0.52f, mx, fly), oy = lerp(H * 0.60f, my + ms * 0.1f, fly);
-                trail(c, W * 0.52f, H * 0.56f, ox, oy - h * sc * 0.5f, h * 0.25f * sc + 2 * d, 0xFFBFE4FF);
-                c.save();
-                c.rotate(e * 0.9f, ox, oy - h * sc * 0.5f);
-                omegaAt(c, "hurt", 3, ox, oy, h * sc, true);
-                c.restore();
-            } else twinkle(c, mx - ms * 0.15f, my, 14 * d * (1 - (T - T_FLY_END) / 200f), 0xFFFFFFFF);
-            if (T < T_SMASH) {
-                float k = ease((T - (T_SMASH - 350)) / 350f);
-                ShadowFx.draw(c, sx, sy, h, T, (int) (255 * k), (1 - k) * 10 * d, false);
-            } else ShadowFx.draw(c, sx + W * 0.05f, sy, h, T, 255, 0, false);
-            if (T >= T_SMASH - 30) impact(c, W * 0.50f, H * 0.52f, T - T_SMASH, W * 0.22f, 0xFFE2B6FF);
-            return;
-        }
-        // estrella fugaz negra hacia la luna
-        float k = ease((T - T_STAR) / (float) (T_STAR_END - T_STAR));
-        float hx = lerp(W * 0.45f, mx, k), hy = lerp(H * 0.46f, my, k);
-        if (T < T_STAR_END) {
-            ShadowFx.draw(c, lerp(W * 0.45f, hx, Math.min(1, k * 4)), lerp(H * 0.50f, hy, Math.min(1, k * 4)), h * lerp(1, 0.05f, Math.min(1, k * 1.4f)), T, (int) (255 * Math.max(0, 1 - k * 3)), 0, false);
-            blackStar(c, W * 0.45f, H * 0.46f, hx, hy, lerp(1, 0.25f, k), T);
-        } else twinkle(c, mx - ms * 0.1f, my + ms * 0.05f, 16 * d * (1 - (T - T_STAR_END) / 100f), 0xFFD9A0FF);
-    }
-
-    // ------------------------------------------------------------------ 5: llegada a la superficie lunar
-    private void drawSurfaceArrival(Canvas c, int W, int H, long T, float dt) {
-        drawSurface(c, W, H, T);
-        float gy = H * 0.84f, h = H * 0.24f, ox = W * 0.36f;
-        boolean braced = T >= T_BRACE;
-        float aK = braced ? 1.2f + 0.3f * ease((T - T_BRACE) / 300f) : 0.45f;
-        aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, aK);
-        String a = braced ? "stop" : "idle";
-        int f = braced ? omega.frameAt("stop", T - T_BRACE, false) : omega.frameAt("idle", T, true);
-        if (T >= T_CONTACT) { a = "sword"; f = 2; }
-        omegaAt(c, a, f, ox, gy, h, true);
-        // la estrella negra baja desde arriba a la derecha
-        long s0 = T_MOON + 700;
-        if (T >= s0) {
-            float k = Math.min(1, (T - s0) / (float) (T_CONTACT - s0));
-            float e = k * k;
-            float hx = lerp(W * 0.95f, ox + h * 0.55f, e), hy = lerp(H * 0.10f, gy - h * 0.55f, e);
-            if (T < T_CONTACT) blackStar(c, W * 1.1f, H * -0.05f, hx, hy, lerp(0.25f, 1.3f, e), T);
-            else {
-                float sx = ox + h * 0.75f, sy = gy - h * 0.02f;
-                aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.4f);
-                ShadowFx.draw(c, sx, sy, h, T, 255, 0, false);
-                ball(c, ox + h * 0.42f, gy - h * 0.55f, W * 0.07f, T);
-                impact(c, ox + h * 0.42f, gy - h * 0.55f, T - T_CONTACT, W * 0.35f, 0xFFFFFFFF);
-                if (T - T_CONTACT < 40 && dbN == 0) burstDebris(ox + h * 0.42f, gy, T, W);
-            }
-        }
-        debris(c, T, dt, gy);
-    }
-
-    // ------------------------------------------------------------------ 6: la luna desde lejos
-    private void drawWide(Canvas c, int W, int H, long T) {
-        StoryFx.draw(c, "espacio", W, H, T + 10000, d);
-        float zoom = 1 + 0.06f * ease((T - T_WIDE) / 2000f);
-        float cx = W * 0.5f, cy = H * 0.45f, ms = W * 0.72f * zoom;
-        drawMoon(c, cx, cy, ms);
-        float ix = cx - ms * 0.12f, iy = cy + ms * 0.08f;
-        long e = T - T_WIDE_HIT;
-        if (e >= 0) {
-            float k = Math.min(1, e / 900f);
-            // destello y onda que sale de la luna
-            p.setStyle(Paint.Style.FILL);
-            float fk = Math.min(1, e / 1400f);
-            p.setShader(new RadialGradient(ix, iy, ms * 0.55f * (0.35f + fk), ((int) (255 * (1 - fk)) << 24) | 0xFFFFFF, 0x00C890FF, Shader.TileMode.CLAMP));
-            c.drawCircle(ix, iy, ms * 0.55f * (0.35f + fk), p); p.setShader(null);
-            p.setColor(((int) (255 * Math.max(0, 1 - e / 500f)) << 24) | 0xFFFFFF);
-            c.drawCircle(ix, iy, ms * 0.06f * (1 + e / 300f), p);
-            twinkle(c, ix, iy, ms * 0.45f * Math.max(0, 1 - e / 700f), 0xFFFFFFFF);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6 * d * (1 - k) + 1);
-            p.setColor(((int) (220 * (1 - k)) << 24) | 0xD9A0FF);
-            c.drawCircle(ix, iy, ms * 0.9f * k, p);
-            p.setColor(((int) (160 * (1 - k)) << 24) | 0xFFFFFF);
-            c.drawCircle(ix, iy, ms * 0.6f * k, p);
-            p.setStyle(Paint.Style.FILL);
-            // polvo que se levanta
-            for (int i = 0; i < 26; i++) {
-                double a = i * 0.8 + 0.3;
-                float r = ms * 0.05f + ms * 0.22f * ease(e / 1400f) * (0.5f + (i * 37 % 10) / 10f);
-                p.setColor(((int) (150 * Math.max(0, 1 - e / 1800f)) << 24) | 0xC8C8D8);
-                c.drawCircle(ix + (float) Math.cos(a) * r, iy + (float) Math.sin(a) * r * 0.6f, ms * 0.012f + i % 3 * d, p);
-            }
+        float TW = 2f * W, TH = 2f * H, ox = camX - W / 2f, oy = camY - H / 2f;
+        float streak = Math.min(W * 0.25f, Math.abs(camVX) * 0.05f);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < stX.length; i++) {
+            float x = ((stX[i] * TW - ox * stD[i]) % TW + TW) % TW - W / 2f;
+            float y = ((stY[i] * TH - oy * stD[i]) % TH + TH) % TH - H / 2f;
+            if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+            int a = (int) (120 + 135 * stD[i]);
+            float s = (1 + stD[i] * 1.8f) * d;
+            p.setColor((a << 24) | 0xE6EEFF);
+            if (streak > 4) {
+                p.setStrokeWidth(s); p.setStyle(Paint.Style.STROKE);
+                c.drawLine(x, y, x + Math.signum(camVX) * streak * stD[i], y, p);
+                p.setStyle(Paint.Style.FILL);
+            } else c.drawRect(x, y, x + s, y + s, p);
         }
     }
 
-    // ------------------------------------------------------------------ 7: el choque y "¡AGUANTA!"
-    private void drawHold(Canvas c, int W, int H, long T, float dt, long now) {
-        if (finishAt < 0) meter = Math.max(0, meter - dt * 0.10f);
-        drawSurface(c, W, H, T);
-        float gy = H * 0.80f, h = Math.min(H * 0.27f, W * 0.62f);
-        float push = (meter - 0.35f) * W * 0.12f;
-        float cxm = W * 0.56f + push, ox = cxm - h * 0.40f, sx = cxm + h * 0.36f;
-        float pump = 1.4f + 0.5f * meter + decay(now, lastTap, 160, 0.4f);
-        aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, pump);
-        aura(c, sx, gy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f + 0.2f * (float) Math.sin(T / 300.0));
-        speedLines(c, W, H, cxm, gy - h * 0.5f, T, 0.55f);
-        cracks(c, cxm, gy, W, T);
-        omegaAt(c, "sword", 2 + (int) ((T / 90) % 2), ox, gy, h, true);
-        ShadowFx.draw(c, sx, gy, h, T, 255, 0, now - lastTap < 60);
-        float bx = cxm - h * 0.02f, by = gy - h * 0.55f;
-        ball(c, bx, by, W * (0.08f + 0.02f * meter), T);
-        for (int k = 0; k < 4; k++) lightning(c, bx, by, bx + (rnd.nextFloat() - 0.5f) * W * 0.6f, by + (rnd.nextFloat() - 0.7f) * H * 0.3f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
-        if (rnd.nextFloat() < 0.25f) addDebris(bx + (rnd.nextFloat() - 0.5f) * W * 0.5f, gy, T, W, false);
-        debris(c, T, dt, gy);
-        if (now - lastTap < 200) impact(c, bx, by, now - lastTap, W * 0.12f, 0xFFFFFFFF);
+    // ------------------------------------------------------------------ 1-2: auras y persecucion
+    private void drawChase(Canvas c, int W, int H, long T, float dt) {
+        float ms = T - T_EX;
+        float[] o = key(KO, ms, W, H), s = key(KS, ms, W, H);
+        float[] o2 = key(KO, ms - 40, W, H), s2 = key(KS, ms - 40, W, H);
+        float dist = (float) Math.hypot(o[0] - s[0], o[1] - s[1]);
+        float tz = Math.max(0.62f, Math.min(1f, W * 0.72f / Math.max(1, dist)));
+        float tx = (o[0] + s[0]) / 2, ty = (o[1] + s[1]) / 2 - H * 0.05f;
+        if (T < T_EX) { tx = W / 2f; ty = H / 2f; tz = 1; }
+        if (ms > CHASE - 500) { float k = ease((ms - (CHASE - 500)) / 400f); tx = lerp(tx, W / 2f, k); ty = lerp(ty, H / 2f, k); tz = lerp(tz, 1, k); }
+        follow(tx, ty, tz, dt, 5.5f, W, H);
+        spaceBg(c, W, H, T);
+        c.save();
+        applyCam(c, W, H);
+        float h = H * 0.17f;
+        float auraK = T < T_EX ? ease((T - 250) / 500f) : 0.95f;
+        // estela si van rapido
+        float ov = (float) Math.hypot(o[0] - o2[0], o[1] - o2[1]), sv = (float) Math.hypot(s[0] - s2[0], s[1] - s2[1]);
+        if (ov > W * 0.02f) trail(c, o2[0] - (o[0] - o2[0]) * 3, o2[1] - h * 0.5f - (o[1] - o2[1]) * 3, o[0], o[1] - h * 0.5f, h * 0.18f, 0xFFFFF2B0);
+        if (sv > W * 0.02f) trail(c, s2[0] - (s[0] - s2[0]) * 3, s2[1] - h * 0.5f - (s[1] - s2[1]) * 3, s[0], s[1] - h * 0.5f, h * 0.18f, 0xFF9B3BFF);
+        aura(c, o[0], o[1], h, 0xFFFFF2B0, 0xFFFFFFFF, T, auraK);
+        aura(c, s[0], s[1], h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, auraK);
+        // animacion de Omegamon: corre si va rapido, espada cerca de su golpe, daño si le pegan
+        String oa = "idle"; int of = omega != null ? omega.frameAt("idle", T, true) : 0;
+        boolean sHit = false;
+        for (float[] hit : HITS) {
+            float e = ms - hit[0];
+            if (e > -140 && e < 260) {
+                if (hit[3] == 0) { oa = hit[0] % 2 == 0 ? "sword_air" : "sword"; of = omega != null ? omega.frameAt(oa, (long) (e + 140) + 150, false) : 0; if (e >= 0 && e < 90) sHit = true; }
+                else if (e >= 0) { oa = "hurt"; of = omega != null ? omega.frameAt("hurt", (long) e, false) : 0; }
+            }
+        }
+        if (oa.equals("idle") && ov > W * 0.012f) { oa = "run"; of = omega != null ? omega.frameAt("run", T, true) : 0; }
+        boolean oRight = s[0] >= o[0];
+        omegaAt(c, oa, of, o[0], o[1], h, oRight);
+        ShadowFx.draw(c, s[0], s[1], h, T, 255, 0, sHit);
+        for (float[] hit : HITS) {
+            float e = ms - hit[0];
+            if (e > -10 && e < 400) impact(c, hit[1] * W, hit[2] * H, (long) e, W * 0.16f, hit[3] == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
+        }
+        c.restore();
+        float sp = 0;                                              // lineas de velocidad cuando corren
+        for (float[] hit : HITS) { float e = ms - hit[0]; if (e > -220 && e < 0) sp = Math.max(sp, 1 + e / 220f); }
+        if (sp > 0) speedLines(c, W, H, W / 2f, H / 2f, T, 0.55f * sp);
+    }
 
-        if (T >= T_BUTTON && finishAt < 0) {
-            float k = ease((T - T_BUTTON) / 300f);
-            float bw = W * 0.62f, bh = 62 * d, bcx = W * 0.5f, bcy = H - H * 0.06f - 54 * d;
-            float pulse = 1 + 0.05f * (float) Math.sin(T / 110.0) + decay(now, lastTap, 120, 0.08f);
-            rButton.set(bcx - bw / 2, bcy - bh / 2, bcx + bw / 2, bcy + bh / 2);
+    // ------------------------------------------------------------------ 3: choque de rayos
+    private void drawBeams(Canvas c, int W, int H, long T) {
+        camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
+        spaceBg(c, W, H, T);
+        float h = H * 0.17f, gy = H * 0.62f;
+        float charge = ease((T - T_CHARGE) / 600f), spread = ease((T - T_CHARGE) / 400f);
+        float ox = lerp(W * 0.24f, W * 0.13f, spread), sx = lerp(W * 0.76f, W * 0.88f, spread), oy = gy, sy = gy - H * 0.03f;
+        aura(c, ox, oy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, 1 + charge * 0.6f);
+        aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1 + charge * 0.6f);
+        int fire = 14;
+        int of = T < T_BEAM ? Math.min(fire - 1, (int) ((T - T_CHARGE) / (600f / fire))) : fire + (int) ((T / 60) % 2);
+        if (T < T_BOOM || T - T_BOOM < 200) omegaAt(c, "cannon", of, ox, oy, h, true);
+        ShadowFx.draw(c, sx, sy, h, T, 255, 0, false);
+        float mzX = ox + h * 0.62f, mzY = oy - h * 0.66f, shX = sx - h * 0.40f, shY = sy - h * 0.60f;
+        if (T < T_BEAM) {
+            orb(c, mzX, mzY, W * 0.03f * charge, 0xFFFFE9A0, T);
+            orb(c, shX, shY, W * 0.035f * charge, 0xFF9B3BFF, T + 77);
+        } else if (T < T_BOOM) {
+            float e = T - T_BEAM;
+            float meetX = W * 0.5f + (float) Math.sin(e / 230.0) * W * 0.07f + (float) Math.sin(e / 61.0) * W * 0.01f;
+            float meetY = lerp(mzY, shY, (meetX - mzX) / Math.max(1, shX - mzX));
+            beam(c, mzX, mzY, meetX, meetY, h * 0.34f, 0xFFFFD25A, T);
+            beam(c, shX, shY, meetX, meetY, h * 0.36f, 0xFF8A2BE2, T + 33);
+            ball(c, meetX, meetY, W * (0.07f + 0.015f * (float) Math.sin(e / 45.0)), T);
+            for (int k = 0; k < 3; k++) lightning(c, meetX, meetY, meetX + (rnd.nextFloat() - 0.5f) * W * 0.4f, meetY + (rnd.nextFloat() - 0.5f) * H * 0.25f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            speedLines(c, W, H, meetX, meetY, T, 0.5f);
+        } else smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
+    }
+
+    // ------------------------------------------------------------------ 4-5: a la luna
+    private void drawToMoon(Canvas c, int W, int H, long T, float dt) {
+        float ox0 = W * 0.5f, oy0 = H * 0.58f, h = H * 0.17f;
+        float limb = (MOON_X - MOON_R) * W;
+        // Omegamon: quieto hasta el golpe, luego sale disparado a la derecha
+        float fe = Math.max(0, T - T_SMASH) / 1000f;
+        float oxw = ox0 + W * (2.6f * fe + 0.9f * fe * fe), oyw = oy0 - H * 0.06f * (float) Math.sin(Math.min(1, fe / 1.6f) * Math.PI);
+        boolean crashed = T >= T_CRASH;
+        if (crashed) { oxw = limb; oyw = H * 0.52f; }
+        // camara
+        float tx, ty = H / 2f;
+        if (T < T_SMASH) tx = W / 2f;
+        else tx = Math.min(CAM_MOON_X * W, oxw - W * 0.12f);
+        if (T >= T_SMASH && !crashed && T > T_SMASH + 120) {          // la camara va pegada a el mientras vuela
+            float ox = camX; camX = tx; camY = ty; camZ = 1; camVX = dt > 0 ? (camX - ox) / dt : 0;
+        } else if (T >= T_SMASH) follow(tx, ty, 1, dt, 6f, W, H);
+        else { camX = tx; camY = ty; camZ = 1; camVX = 0; }
+        spaceBg(c, W, H, T);
+        if (T < T_SMASH + 300) smoke(c, W * 0.5f - (camX - W / 2f), H * 0.48f, T - T_BOOM, W);
+        c.save();
+        applyCam(c, W, H);
+        drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
+        // la Sombra aparece a la izquierda y golpea de izquierda a derecha
+        float sx = lerp(W * 0.20f, ox0 - h * 0.45f, ease((T - (T_SMASH - 180)) / 180f)), sy = oy0;
+        if (T < T_SMASH + 700) {
+            float k = ease((T - (T_SMASH - 350)) / 250f);
+            aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.2f * k);
+            ShadowFx.draw(c, sx, sy, h, T, (int) (255 * k), (1 - k) * 10 * d, false);
+        }
+        if (!crashed) {
+            if (T >= T_SMASH) trail(c, Math.max(ox0, oxw - W * 0.9f), oyw - h * 0.5f, oxw, oyw - h * 0.5f, h * 0.22f, 0xFFBFE4FF);
             c.save();
-            c.scale(pulse * k, pulse * k, bcx, bcy);
-            p.setShader(null); p.setStyle(Paint.Style.FILL);
-            p.setColor(0xCC1A0E30); c.drawRoundRect(rButton, 18 * d, 18 * d, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(0xFFFFE070);
-            c.drawRoundRect(rButton, 18 * d, 18 * d, p);
-            t.setTextSize(28 * d); t.setColor(0xFFFFFFFF);
-            c.drawText("¡AGUANTA!", bcx, bcy + 10 * d, t);
+            if (T >= T_SMASH) c.rotate((T - T_SMASH) * 0.8f, oxw, oyw - h * 0.5f);
+            aura(c, oxw, oyw, h, 0xFFFFF2B0, 0xFFFFFFFF, T, T < T_SMASH ? 0.9f : 0.5f);
+            omegaAt(c, T < T_SMASH ? "idle" : "hurt", T < T_SMASH ? (omega != null ? omega.frameAt("idle", T, true) : 0) : 3, oxw, oyw, h, false);
             c.restore();
-            // barra
-            float mw = W * 0.70f, mh = 12 * d, mtop = rButton.top - 26 * d;
-            p.setStyle(Paint.Style.FILL); p.setColor(0x99000000);
-            c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx + mw / 2, mtop + mh), mh / 2, mh / 2, p);
-            p.setShader(new LinearGradient(bcx - mw / 2, 0, bcx + mw / 2, 0, 0xFFFFE070, 0xFFFFFFFF, Shader.TileMode.CLAMP));
-            c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx - mw / 2 + mw * meter, mtop + mh), mh / 2, mh / 2, p);
+        }
+        if (T >= T_SMASH - 20 && T < T_SMASH + 400) impact(c, ox0 - h * 0.2f, oy0 - h * 0.5f, T - T_SMASH, W * 0.22f, 0xFFE2B6FF);
+        // el impacto de Omegamon en la luna
+        float ix = limb + W * 0.01f, iy = H * 0.52f;
+        if (crashed) moonImpact(c, ix, iy, T - T_CRASH, W, 0xFFFFF0B0, 1f);
+        // la Sombra va tras el como estrella fugaz negra (con la luna de lado)
+        if (T >= T_STAR) {
+            float k = Math.min(1, (T - T_STAR) / (float) (T_STAR_HIT - T_STAR));
+            float e = k * k;
+            float x0 = camX - W * 0.65f, y0 = H * 0.22f;
+            float hx = lerp(x0, ix - W * 0.02f, e), hy = lerp(y0, iy, e);
+            if (T < T_STAR_HIT) blackStar(c, x0 - W * 0.3f, y0 - H * 0.05f, hx, hy, lerp(0.6f, 1.2f, e), T);
+            else moonImpact(c, ix, iy, T - T_STAR_HIT, W, 0xFFD9A6FF, 1.3f);
+        }
+        c.restore();
+        if (T >= T_SMASH && T < T_CRASH) speedLines(c, W, H, W * 0.9f, H * 0.5f, T, 0.45f);
+    }
+
+    /** Brillo de impacto en el borde de la luna: destello, onda y polvo. */
+    private void moonImpact(Canvas c, float ix, float iy, long e, int W, int col, float size) {
+        if (e < 0) return;
+        float k = Math.min(1, e / 900f);
+        float R = W * 0.35f * size;
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(ix, iy, R * (0.35f + k), ((int) (255 * (1 - k)) << 24) | 0xFFFFFF, col & 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawCircle(ix, iy, R * (0.35f + k), p); p.setShader(null);
+        twinkle(c, ix, iy, R * 0.9f * Math.max(0, 1 - e / 600f), 0xFFFFFFFF);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5 * d * (1 - k) + 1);
+        p.setColor(((int) (220 * (1 - k)) << 24) | (col & 0xFFFFFF));
+        c.drawCircle(ix, iy, R * 1.6f * k, p);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 18; i++) {                                // polvo hacia fuera de la luna (a la izquierda)
+            double a = Math.PI * 0.5 + (i / 17.0) * Math.PI;
+            float r = R * (0.15f + 0.7f * ease(e / 1300f)) * (0.5f + (i * 37 % 10) / 10f);
+            p.setColor(((int) (170 * Math.max(0, 1 - e / 1700f)) << 24) | 0xC8C8D8);
+            c.drawCircle(ix + (float) Math.cos(a) * r, iy + (float) Math.sin(a) * r * 0.8f, R * 0.03f + (i % 3) * d, p);
+        }
+    }
+
+    // ------------------------------------------------------------------ 6: "¡AGUANTA!" con la camara acercandose cada 4 s
+    private void drawHold(Canvas c, int W, int H, long T, float dt, long now) {
+        long e = T - T_HOLD;
+        int stage = (int) Math.min(3, e / STAGE);
+        long se = e - stage * STAGE;
+        if (finishAt < 0) meter = Math.max(0, meter - dt * 0.035f);
+        float ix = (MOON_X - MOON_R) * W + W * 0.01f, iy = H * 0.52f;
+        if (stage < 2) {
+            // la luna de lado con el choque en su borde; en el paso 1 la camara se acerca al impacto
+            float z = stage == 0 ? 1 : lerp(1, 1.8f, ease(se / 500f));
+            camX = lerp(CAM_MOON_X * W, ix, stage == 0 ? 0 : ease(se / 500f)); camY = lerp(H / 2f, iy, stage == 0 ? 0 : ease(se / 500f)); camZ = z; camVX = 0;
+            spaceBg(c, W, H, T);
+            c.save();
+            applyCam(c, W, H);
+            drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
+            float pul = 0.75f + 0.25f * (float) Math.sin(T / 90.0);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(ix, iy, W * 0.12f * pul, 0xEEFFFFFF, 0x00FFE8A0, Shader.TileMode.CLAMP));
+            c.drawCircle(ix - W * 0.012f, iy, W * 0.12f * pul, p);
+            p.setShader(new RadialGradient(ix, iy, W * 0.10f * pul, 0xAAB04CFF, 0x00B04CFF, Shader.TileMode.CLAMP));
+            c.drawCircle(ix + W * 0.012f, iy, W * 0.10f * pul, p);
             p.setShader(null);
-            t.setTextSize(12 * d); t.setColor(0xCCFFFFFF);
-            c.drawText("¡Pulsa muchas veces!", bcx, mtop - 8 * d, t);
-        } else rButton.setEmpty();
+            for (int k = 0; k < 2; k++) lightning(c, ix, iy, ix + (rnd.nextFloat() - 0.6f) * W * 0.2f, iy + (rnd.nextFloat() - 0.5f) * W * 0.2f, k == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            if (now - lastTap < 160) impact(c, ix, iy, now - lastTap, W * 0.06f, 0xFFFFFFFF);
+            c.restore();
+        } else {
+            // en la superficie: de lejos (paso 2) y algo mas cerca (paso 3)
+            float z = stage == 2 ? 1 : lerp(1, 1.7f, ease(se / 600f));
+            float gy = H * 0.70f, cx = W * 0.5f;
+            c.save();
+            c.scale(z, z, cx, gy - H * 0.06f);
+            drawSurface(c, W, H, T);
+            float h = H * 0.11f, push = (meter - 0.35f) * W * 0.06f;
+            float cxm = cx + push, ox = cxm - h * 0.40f, sx = cxm + h * 0.36f;
+            float pump = 1.4f + 0.5f * meter + decay(now, lastTap, 160, 0.4f);
+            aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, pump);
+            aura(c, sx, gy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f + 0.2f * (float) Math.sin(T / 300.0));
+            cracks(c, cxm, gy, W / 3, T);
+            omegaAt(c, "sword", 2 + (int) ((T / 90) % 2), ox, gy, h, true);
+            ShadowFx.draw(c, sx, gy, h, T, 255, 0, now - lastTap < 60);
+            float bx = cxm - h * 0.02f, by = gy - h * 0.55f;
+            ball(c, bx, by, W * (0.035f + 0.01f * meter), T);
+            for (int k = 0; k < 3; k++) lightning(c, bx, by, bx + (rnd.nextFloat() - 0.5f) * W * 0.3f, by + (rnd.nextFloat() - 0.7f) * H * 0.15f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            if (rnd.nextFloat() < 0.25f) addDebris(bx + (rnd.nextFloat() - 0.5f) * W * 0.25f, gy, T, W / 2, false);
+            debris(c, T, dt, gy);
+            if (now - lastTap < 200) impact(c, bx, by, now - lastTap, W * 0.06f, 0xFFFFFFFF);
+            c.restore();
+            speedLines(c, W, H, cx, gy - H * 0.06f, T, 0.4f);
+        }
+        drawButton(c, W, H, T, now);
+    }
+
+    private void drawButton(Canvas c, int W, int H, long T, long now) {
+        if (finishAt >= 0) { rButton.setEmpty(); return; }
+        float k = ease((T - T_HOLD) / 300f);
+        float bw = W * 0.62f, bh = 62 * d, bcx = W * 0.5f, bcy = H - H * 0.06f - 54 * d;
+        float pulse = 1 + 0.05f * (float) Math.sin(T / 110.0) + decay(now, lastTap, 120, 0.08f);
+        rButton.set(bcx - bw / 2, bcy - bh / 2, bcx + bw / 2, bcy + bh / 2);
+        c.save();
+        c.scale(pulse * k, pulse * k, bcx, bcy);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xCC1A0E30); c.drawRoundRect(rButton, 18 * d, 18 * d, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(0xFFFFE070);
+        c.drawRoundRect(rButton, 18 * d, 18 * d, p);
+        t.setTextSize(28 * d); t.setColor(0xFFFFFFFF);
+        c.drawText("¡AGUANTA!", bcx, bcy + 10 * d, t);
+        c.restore();
+        float mw = W * 0.70f, mh = 12 * d, mtop = rButton.top - 26 * d;
+        p.setStyle(Paint.Style.FILL); p.setColor(0x99000000);
+        c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx + mw / 2, mtop + mh), mh / 2, mh / 2, p);
+        p.setShader(new LinearGradient(bcx - mw / 2, 0, bcx + mw / 2, 0, 0xFFFFE070, 0xFFFFFFFF, Shader.TileMode.CLAMP));
+        c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx - mw / 2 + mw * meter, mtop + mh), mh / 2, mh / 2, p);
+        p.setShader(null);
+        t.setTextSize(12 * d); t.setColor(0xCCFFFFFF);
+        c.drawText("¡Pulsa muchas veces!", bcx, mtop - 8 * d, t);
     }
 
     // ------------------------------------------------------------------ toques
@@ -396,16 +471,17 @@ final class ClashCinematic extends View {
         long now = SystemClock.uptimeMillis();
         long T = start < 0 ? 0 : now - start;
         float x = e.getX(e.getActionIndex()), y = e.getY(e.getActionIndex());
-        if (rSkip.contains(x, y) && T < T_HOLD) {              // saltar hasta el choque final
+        if (rSkip.contains(x, y) && T < T_HOLD) {
             start = now - T_HOLD + 1; last = T_HOLD - 1;
             Music.aura(getContext(), true);
             return true;
         }
-        if (T >= T_BUTTON && finishAt < 0) {                    // vale tocar en cualquier sitio, el boton es la guia
-            meter = Math.min(1, meter + 0.075f);
+        if (T >= T_HOLD && finishAt < 0) {                      // vale tocar en cualquier sitio, el boton es la guia
+            meter = Math.min(1, meter + 0.03f);
             lastTap = now;
             Sfx.mash(getContext(), taps++);
-            if (meter >= 1) { finishAt = now; Sfx.limitMax(getContext()); Sfx.crystal(getContext()); Fx.large(getContext()); }
+            // se acaba con la barra llena y la camara ya cerca (ultimo paso)
+            if (meter >= 1 && T >= T_HOLD + 3 * STAGE + 800) { finishAt = now; Sfx.limitMax(getContext()); Sfx.crystal(getContext()); Fx.large(getContext()); }
         }
         return true;
     }
