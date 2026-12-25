@@ -486,8 +486,8 @@ final class ClashCinematic extends View {
             beam(c, mzX, mzY, meetX, meetY, h * 0.34f, 0xFFFFD25A, T);
             beam(c, shX, shY, meetX, meetY, h * 0.36f, 0xFF8A2BE2, T + 33);
             ball(c, meetX, meetY, W * (0.07f + 0.015f * (float) Math.sin(e / 45.0)), T);
-            frame(c, chOnda, 4, (int) ((T / 70) % 4), meetX, meetY, W * 0.75f, false, 150);
-            for (int k = 0; k < 3; k++) lightning(c, meetX, meetY, meetX + (rnd.nextFloat() - 0.5f) * W * 0.4f, meetY + (rnd.nextFloat() - 0.5f) * H * 0.25f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            
+            spark(c, meetX, meetY, W * 0.12f, W * 0.16f, T);
         } else smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
     }
 
@@ -644,7 +644,7 @@ final class ClashCinematic extends View {
             ShadowFx.draw(c, sx, sy, h, T, 255, 0, (T / 90) % 4 == 0);
             c.restore();
             ball(c, fx, fy, W * 0.07f, T);
-            for (int i = 0; i < 3; i++) lightning(c, fx, fy, fx + (rr.nextFloat() - 0.3f) * W * 0.4f, fy + (rr.nextFloat() - 0.5f) * h * 2f, 0xFFD7A8FF);
+            spark(c, fx, fy, W * 0.14f, W * 0.18f, T);
             if (T - T_PUSH < 400) impact(c, fx, fy, T - T_PUSH, W * 0.4f, 0xFFFFFFFF);
             return;
         }
@@ -1004,7 +1004,7 @@ final class ClashCinematic extends View {
             p.setShader(new RadialGradient(ix, iy, W * 0.10f * pul, 0xAAB04CFF, 0x00B04CFF, Shader.TileMode.CLAMP));
             c.drawCircle(ix + W * 0.012f, iy, W * 0.10f * pul, p);
             p.setShader(null);
-            for (int k = 0; k < 2; k++) lightning(c, ix, iy, ix + (rnd.nextFloat() - 0.6f) * W * 0.2f, iy + (rnd.nextFloat() - 0.5f) * W * 0.2f, k == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            spark(c, ix, iy, W * 0.06f, W * 0.09f, T);
             if (now - lastTap < 160) impact(c, ix, iy, now - lastTap, W * 0.06f, 0xFFFFFFFF);
             c.restore();
         } else {
@@ -1024,7 +1024,7 @@ final class ClashCinematic extends View {
             ShadowFx.draw(c, sx, gy, h, T, 255, 0, now - lastTap < 60);
             float bx = cxm - h * 0.02f, by = gy - h * 0.55f;
             ball(c, bx, by, W * (0.035f + 0.01f * meter), T);
-            for (int k = 0; k < 3; k++) lightning(c, bx, by, bx + (rnd.nextFloat() - 0.5f) * W * 0.3f, by + (rnd.nextFloat() - 0.7f) * H * 0.15f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
+            spark(c, bx, by, W * 0.08f, W * 0.11f, T);
             if (rnd.nextFloat() < 0.25f) addDebris(bx + (rnd.nextFloat() - 0.5f) * W * 0.25f, gy, T, W / 2, false);
             debris(c, T, dt, gy);
             if (now - lastTap < 200) impact(c, bx, by, now - lastTap, W * 0.06f, 0xFFFFFFFF);
@@ -1265,20 +1265,23 @@ final class ClashCinematic extends View {
         if (taper && head != null && len > hw) frame(c, head, 2, 1 - fi, x0 + len - hw * 0.4f, y0, hw, false, 255);
     }
 
-    /** Bola de energia donde chocan dos fuerzas: la bola electrica (naranja y morada), una onda que se repite y chispazos. */
+    /** Bola de energia donde chocan dos fuerzas: la bola electrica y, de vez en cuando, la onda de choque. */
     private void ball(Canvas c, float x, float y, float r, long T) {
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(x, y, r * 2.4f, 0x99E8C8FF, 0x00B080FF, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, r * 2.4f, p); p.setShader(null);
-        int fi = (int) ((T / 90) % 2);
-        frame(c, chOnda, 4, (int) ((T / 80) % 4), x, y, r * 5.2f, false, 200);
-        frame(c, chBola, 2, fi, x, y, r * 4.0f, false, 255);
-        frame(c, chBolaM, 2, 1 - fi, x, y, r * 4.3f, false, 120);
-        Random rr = new Random(T / 120);                                 // dos chispazos que saltan alrededor
-        for (int i = 0; i < 2; i++) {
-            float ox = (rr.nextFloat() - 0.5f) * r * 3, oy = (rr.nextFloat() - 0.5f) * r * 2.4f;
-            frame(c, i == 0 ? chispaA : chispaM, 6, (int) ((T / 60 + i * 3) % 6), x + ox, y + oy, r * 2.2f, false, 255);
-        }
+        p.setShader(new RadialGradient(x, y, r * 2.2f, 0x77E8C8FF, 0x00B080FF, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, r * 2.2f, p); p.setShader(null);
+        long ph = T % 900;                                               // una onda cada 0,9 s, no sin parar
+        if (ph < 320) frame(c, chOnda, 4, (int) (ph / 80), x, y, r * 4.6f, false, 170);
+        frame(c, ((T / 110) % 2 == 0) ? chBola : chBolaM, 2, (int) ((T / 90) % 2), x, y, r * 3.8f, false, 255);
+    }
+
+    /** Un solo chispazo que salta de vez en cuando cerca del choque (amarillo o morado, por turnos). */
+    private void spark(Canvas c, float x, float y, float spread, float size, long T) {
+        long slot = T / 240;
+        Random r = new Random(slot * 31 + 7);
+        if (r.nextFloat() < 0.4f) return;
+        float ox = (r.nextFloat() - 0.5f) * spread * 2, oy = (r.nextFloat() - 0.5f) * spread * 1.6f;
+        frame(c, slot % 2 == 0 ? chispaA : chispaM, 6, (int) Math.min(5, (T % 240) / 40), x + ox, y + oy, size, false, 255);
     }
 
     private static int lighten(int col) {
