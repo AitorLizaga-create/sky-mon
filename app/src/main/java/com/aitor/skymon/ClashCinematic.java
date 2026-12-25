@@ -668,6 +668,12 @@ final class ClashCinematic extends View {
             float TH = h * 2.8f, hq = TH * 0.135f;                           // las partes blancas de las mitades siguen la del rayo
             // el rayo que llega acaba limpio en fx; las mitades salen de ahi (encima) y su blanco continua el blanco del rayo
             beam(c, W * 2.0f, fy, fx - 1, fy, TH, 0xFFFF8A1E, T, false);
+            // bordes de fuera del rayo que llega: siguen un poco mas (solo arriba y abajo) hasta juntarse con cada mitad
+            float ext = TH * 0.75f;
+            c.save(); c.clipRect(fx - ext, -H, fx + 2, fy - TH * 0.27f);
+            beam(c, W * 2.0f, fy, fx - ext, fy, TH, 0xFFFF8A1E, T, false); c.restore();
+            c.save(); c.clipRect(fx - ext, fy + TH * 0.27f, fx + 2, H * 3);
+            beam(c, W * 2.0f, fy, fx - ext, fy, TH, 0xFFFF8A1E, T, false); c.restore();
             float bu = 22 + 16 * open, bd = -(20 + 14 * open);
             curvedBeam(c, fx + TH * 0.02f, fy + hq, 162, bd, W * 2.2f, TH * 0.5f, T + 23, false); // mitad de abajo
             curvedBeam(c, fx + TH * 0.02f, fy - hq, 198, bu, W * 2.2f, TH * 0.5f, T + 11, false); // mitad de arriba
