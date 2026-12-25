@@ -46,7 +46,7 @@ final class ClashCinematic extends View {
     private static final long T_PUSH = T_KWIDE + 1200, T_BREAK = T_PUSH + 2800;
     private static final long T_HOLD = T_BREAK + 500, PUSH_CLOSE = 1100;
     // modo final
-    private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 11900, F_SLASH = 13900, F_FALL = 14400, F_END = 21200;
+    private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 13200, F_SLASH = 14800, F_FALL = 15300, F_END = 22100;
     private static final long[] F_CLASH = {900, 1800, 2700, 3500, 4300, 5100};
     private static final long QTE_WIN = 280;                  // margen (ms) para acertar el "¡GOLPE!"
     // la luna en el mundo (en anchos de pantalla) y el punto del impacto en su borde
@@ -724,7 +724,7 @@ final class ClashCinematic extends View {
 
     private void drawFinal(Canvas c, int W, int H, long T, float dt, long now) {
         if (T < F_SWORD) { drawEarthSky(c, W, H, T); return; }
-        if (T < F_RISE || T >= F_SLASH) { if (T < F_FALL) { drawSword(c, W, H, T); return; } }
+        if (T < F_RISE || T >= F_DASH) { if (T < F_FALL) { drawSword(c, W, H, T); return; } }
         else { drawRise(c, W, H, T); return; }
         drawFall(c, W, H, T);
     }
@@ -827,8 +827,8 @@ final class ClashCinematic extends View {
             p.setStyle(Paint.Style.FILL);
         }
         // la Sombra se lanza desde la derecha y recibe el golpe
-        if (T >= F_SLASH - 250) {
-            float k = Math.min(1, (T - (F_SLASH - 250)) / 310f);
+        if (T >= F_DASH) {
+            float k = Math.min(1, (T - F_DASH) / (float) (F_SLASH + 60 - F_DASH));
             float tx = hx + h * 0.55f, ty = hy - h * L * 0.55f;             // llega a la hoja (a la vista)
             float sx = lerp(ax + W * 2.6f, tx, k * k), sy = lerp(ay - H * 1.6f, ty, k * k);
             float sh = h * 0.9f;
@@ -848,43 +848,34 @@ final class ClashCinematic extends View {
     }
 
     /**
-     * Antes del espadazo: arriba, quieta, una estrella blanca brillante (Omegamon con la espada); abajo, una estrella
-     * morada y negra que sube poco a poco dejando particulas negras detras. Cuando llega arriba: el "¡GOLPE!".
+     * Antes del espadazo (2,5 s): arriba, quieta, la estrella blanca (Omegamon); desde abajo sube despacio la estrella
+     * negra y morada con su cola y particulas negras detras. Luego se vuelve al plano de Omegamon esperandola.
      */
     private void drawRise(Canvas c, int W, int H, long T) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
         spaceBg(c, W, H, T + 30000);
-        float k = Math.min(1, (T - F_RISE) / (float) (F_SLASH - F_RISE));
-        float z = lerp(1f, 1.25f, ease(k));                                 // la camara se acerca despacio
-        c.save(); c.scale(z, z, W / 2f, H * 0.36f);
-        float wx = W * 0.5f, wy = H * 0.24f;
-        // estrella blanca (pixel art): halo, cruz escalonada que palpita y un brillo naranja de la espada
+        float k = Math.min(1, (T - F_RISE) / (float) (F_DASH - F_RISE));
+        float wx = W * 0.5f, wy = H * 0.26f;
         float pul = 0.85f + 0.15f * (float) Math.sin(T / 120.0);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(wx, wy, W * 0.12f * pul, 0x88FFF2C0, 0x00FFC060, Shader.TileMode.CLAMP));
-        c.drawCircle(wx, wy, W * 0.12f * pul, p); p.setShader(null);
-        pixelStar(c, wx, wy, W * 0.055f * pul, Math.max(2, Math.round(3 * d)), 0xFFFFFFFF, 0xFFFFC060);
-        // estrella morada y negra que sube
-        float e = 1 - (float) Math.pow(1 - k, 1.6);                       // sube despacio y frena al llegar
-        float sx = W * 0.5f + (float) Math.sin(T / 700.0) * W * 0.03f, sy = lerp(H * 1.08f, H * 0.42f, e);
-        Random pr = new Random(21);                                         // particulas negras que dejan su estela
-        float u = Math.max(2, Math.round(3 * d));
-        for (int i = 0; i < 46; i++) {
-            float life = 1600 + pr.nextFloat() * 1400, ph = ((T + pr.nextFloat() * life) % life) / life;
-            float px0 = sx + (pr.nextFloat() - 0.5f) * W * 0.05f + (pr.nextFloat() - 0.5f) * W * 0.07f * ph;
-            float py0 = sy + W * 0.025f + ph * H * (0.12f + pr.nextFloat() * 0.18f);   // quedan atras (abajo) y se van
-            float sz = Math.round((1 + pr.nextInt(2)) * (1 - ph * 0.5f)) * u;
-            if (sz <= 0) continue;
-            float qx = Math.round(px0 / u) * u, qy = Math.round(py0 / u) * u;
-            p.setColor(((int) (200 * (1 - ph)) << 24) | 0x9B3BFF);                  // borde morado para que se vean
-            c.drawRect(qx - u, qy - u, qx + sz + u, qy + sz + u, p);
-            p.setColor(((int) (255 * (1 - ph * 0.5f)) << 24) | 0x05010A);
-            c.drawRect(qx, qy, qx + sz, qy + sz, p);
+        p.setShader(new RadialGradient(wx, wy, W * 0.15f * pul, 0x99FFF2C0, 0x00FFC060, Shader.TileMode.CLAMP));
+        c.drawCircle(wx, wy, W * 0.15f * pul, p); p.setShader(null);
+        twinkle(c, wx, wy, 26 * d * pul, 0xFFFFFFFF);
+        twinkle(c, wx, wy, 11 * d, 0xFFFFC060);
+        // la negra sube despacio (y frena un poco al final)
+        float e = 1 - (float) Math.pow(1 - k, 1.4);
+        float sx = W * 0.5f + (float) Math.sin(T / 700.0) * W * 0.02f, sy = lerp(H * 1.05f, H * 0.55f, e);
+        Random pr = new Random(21);                                         // particulas negras que quedan detras
+        float u = Math.max(2, Math.round(2 * d));
+        for (int i = 0; i < 30; i++) {
+            float life = 1400 + pr.nextFloat() * 1200, ph = ((T + pr.nextFloat() * life) % life) / life;
+            float qx = Math.round((sx + (pr.nextFloat() - 0.5f) * W * 0.04f + (pr.nextFloat() - 0.5f) * W * 0.05f * ph) / u) * u;
+            float qy = Math.round((sy + ph * H * (0.10f + pr.nextFloat() * 0.14f)) / u) * u;
+            float sz = (1 + pr.nextInt(2)) * u;
+            p.setColor(((int) (170 * (1 - ph)) << 24) | 0x9B3BFF); c.drawRect(qx - u, qy - u, qx + sz + u, qy + sz + u, p);
+            p.setColor(((int) (255 * (1 - ph * 0.5f)) << 24) | 0x05010A); c.drawRect(qx, qy, qx + sz, qy + sz, p);
         }
-        p.setShader(new RadialGradient(sx, sy, W * 0.09f, 0xAA9B3BFF, 0x009B3BFF, Shader.TileMode.CLAMP));
-        c.drawCircle(sx, sy, W * 0.09f, p); p.setShader(null);
-        pixelStar(c, sx, sy, W * 0.05f * (0.9f + 0.1f * (float) Math.sin(T / 90.0)), u, 0xFF0A0410, 0xFFB04CFF);
-        c.restore();
+        blackStar(c, sx, sy + H * 0.22f, sx, sy, 1.1f, T);
     }
 
     /** Estrella de cuatro puntas en pixel art (escalonada): centro y puntas del color fill, borde del color edge. */
