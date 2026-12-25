@@ -60,6 +60,7 @@ final class ClashCinematic extends View {
     private final Bitmap moon, surface, espBody, espBlade;
     // sprites de efectos: auras, estrella de impacto, cargas y ondas (tales/efectos)
     private final Bitmap auraO, auraS, star, cargaO, cargaS, rayO, rayOH, rayOI, rayS, raySH, raySI;
+    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM;      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -129,6 +130,11 @@ final class ClashCinematic extends View {
         rayS = Data.bitmap(c, "tales/efectos/rayo_sombra_cuerpo.png");
         raySI = Data.bitmap(c, "tales/efectos/rayo_sombra_inicio.png");
         raySH = Data.bitmap(c, "tales/efectos/rayo_sombra_cabeza.png");
+        chBola = Data.bitmap(c, "tales/efectos/choque_bola.png");
+        chBolaM = Data.bitmap(c, "tales/efectos/choque_bola_morada.png");
+        chOnda = Data.bitmap(c, "tales/efectos/choque_onda.png");
+        chispaA = Data.bitmap(c, "tales/efectos/chispa_amarilla.png");
+        chispaM = Data.bitmap(c, "tales/efectos/chispa_morada.png");
         sp.setFilterBitmap(false); sp.setAntiAlias(false); sp.setDither(false);
         stageT[0] = T_HOLD;
         px.setFilterBitmap(false); px.setAntiAlias(false); px.setDither(false);
@@ -480,8 +486,8 @@ final class ClashCinematic extends View {
             beam(c, mzX, mzY, meetX, meetY, h * 0.34f, 0xFFFFD25A, T);
             beam(c, shX, shY, meetX, meetY, h * 0.36f, 0xFF8A2BE2, T + 33);
             ball(c, meetX, meetY, W * (0.07f + 0.015f * (float) Math.sin(e / 45.0)), T);
+            frame(c, chOnda, 4, (int) ((T / 70) % 4), meetX, meetY, W * 0.75f, false, 150);
             for (int k = 0; k < 3; k++) lightning(c, meetX, meetY, meetX + (rnd.nextFloat() - 0.5f) * W * 0.4f, meetY + (rnd.nextFloat() - 0.5f) * H * 0.25f, k % 2 == 0 ? 0xFFFFF4C0 : 0xFFD7A8FF);
-            speedLines(c, W, H, meetX, meetY, T, 0.5f);
         } else smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
     }
 
@@ -640,7 +646,6 @@ final class ClashCinematic extends View {
             ball(c, fx, fy, W * 0.07f, T);
             for (int i = 0; i < 3; i++) lightning(c, fx, fy, fx + (rr.nextFloat() - 0.3f) * W * 0.4f, fy + (rr.nextFloat() - 0.5f) * h * 2f, 0xFFD7A8FF);
             if (T - T_PUSH < 400) impact(c, fx, fy, T - T_PUSH, W * 0.4f, 0xFFFFFFFF);
-            speedLines(c, W, H, fx, fy, T, 0.5f);
             return;
         }
         // de lejos: la Sombra, pequeña, avanza por el rayo hacia la luna
@@ -1024,7 +1029,6 @@ final class ClashCinematic extends View {
             debris(c, T, dt, gy);
             if (now - lastTap < 200) impact(c, bx, by, now - lastTap, W * 0.06f, 0xFFFFFFFF);
             c.restore();
-            speedLines(c, W, H, cx, gy - H * 0.06f, T, 0.4f);
         }
         drawButton(c, W, H, T, now);
     }
@@ -1154,22 +1158,16 @@ final class ClashCinematic extends View {
             lightning(c, cx + (rnd.nextFloat() - 0.5f) * h * 0.8f, cy - h * 0.5f, cx + (rnd.nextFloat() - 0.5f) * h * 0.8f, cy + h * 0.3f, n == 4 ? 0xFFE0B0FF : 0xFFFFFFFF);
     }
 
+    /** Impacto de un golpe: destello, la onda de choque y un chispazo (sprites), del color de quien pega. */
     private void impact(Canvas c, float x, float y, long e, float size, int col) {
         if (e < 0 || e > 380) return;
         float k = e / 380f;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(((int) (255 * (1 - k)) << 24) | 0xFFFFFF);
-        c.drawCircle(x, y, size * 0.25f * (1 - k * 0.5f), p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1, 6 * d * (1 - k)));
-        p.setColor(((int) (230 * (1 - k)) << 24) | (col & 0xFFFFFF));
-        c.drawCircle(x, y, size * (0.2f + 0.9f * k), p);
-        p.setStrokeWidth(Math.max(1, 3 * d * (1 - k)));
-        for (int i = 0; i < 12; i++) {                                // rayos de luz
-            double a = i * Math.PI / 6 + e * 0.002;
-            float r0 = size * 0.15f, r1 = size * (0.5f + 0.6f * k) * (i % 2 == 0 ? 1.2f : 0.8f);
-            c.drawLine(x + (float) Math.cos(a) * r0, y + (float) Math.sin(a) * r0, x + (float) Math.cos(a) * r1, y + (float) Math.sin(a) * r1, p);
-        }
-        p.setStyle(Paint.Style.FILL);
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setShader(new RadialGradient(x, y, size * 0.45f, ((int) (230 * (1 - k)) << 24) | 0xFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, size * 0.45f, p); p.setShader(null);
+        boolean purple = (col & 0xFF) > ((col >> 16) & 0xFF) + 10;
+        frame(c, chOnda, 4, (int) Math.min(3, e / 95), x, y, size * 2.0f, false, (int) (255 * Math.min(1, (1 - k) * 2)));
+        frame(c, purple ? chispaM : chispaA, 6, (int) Math.min(5, e / 64), x, y, size * 1.25f, false, 255);
     }
 
     private void speedLines(Canvas c, int W, int H, float cx, float cy, long T, float alpha) {
@@ -1267,23 +1265,20 @@ final class ClashCinematic extends View {
         if (taper && head != null && len > hw) frame(c, head, 2, 1 - fi, x0 + len - hw * 0.4f, y0, hw, false, 255);
     }
 
-    /** Bola de energia donde chocan dos fuerzas: palpita y suelta chispas. */
+    /** Bola de energia donde chocan dos fuerzas: la bola electrica (naranja y morada), una onda que se repite y chispazos. */
     private void ball(Canvas c, float x, float y, float r, long T) {
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(x, y, r * 2.4f, 0xAAE8C8FF, 0x00B080FF, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, r * 2.4f, p);
-        p.setShader(new RadialGradient(x, y, r, 0xFFFFFFFF, 0x00FFF0C0, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, r, p);
-        p.setShader(null);
-        Random rr = new Random(T / 40);
-        for (int i = 0; i < 14; i++) {
-            double a = rr.nextDouble() * Math.PI * 2;
-            float r0 = r * 0.6f, r1 = r * (1.2f + rr.nextFloat() * 1.6f);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((1 + rr.nextFloat() * 2) * d);
-            p.setColor(i % 2 == 0 ? 0xFFFFF6D0 : 0xFFE0B8FF);
-            c.drawLine(x + (float) Math.cos(a) * r0, y + (float) Math.sin(a) * r0, x + (float) Math.cos(a) * r1, y + (float) Math.sin(a) * r1, p);
+        p.setShader(new RadialGradient(x, y, r * 2.4f, 0x99E8C8FF, 0x00B080FF, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, r * 2.4f, p); p.setShader(null);
+        int fi = (int) ((T / 90) % 2);
+        frame(c, chOnda, 4, (int) ((T / 80) % 4), x, y, r * 5.2f, false, 200);
+        frame(c, chBola, 2, fi, x, y, r * 4.0f, false, 255);
+        frame(c, chBolaM, 2, 1 - fi, x, y, r * 4.3f, false, 120);
+        Random rr = new Random(T / 120);                                 // dos chispazos que saltan alrededor
+        for (int i = 0; i < 2; i++) {
+            float ox = (rr.nextFloat() - 0.5f) * r * 3, oy = (rr.nextFloat() - 0.5f) * r * 2.4f;
+            frame(c, i == 0 ? chispaA : chispaM, 6, (int) ((T / 60 + i * 3) % 6), x + ox, y + oy, r * 2.2f, false, 255);
         }
-        p.setStyle(Paint.Style.FILL);
     }
 
     private static int lighten(int col) {
@@ -1291,23 +1286,17 @@ final class ClashCinematic extends View {
         return 0xFF000000 | ((r + 255) / 2 << 16) | ((g + 255) / 2 << 8) | ((b + 255) / 2);
     }
 
+    /** Descarga electrica: un chispazo de sprite (amarillo o morado) colocado y girado a lo largo del tramo. */
     private void lightning(Canvas c, float x0, float y0, float x1, float y1, int col) {
-        Path pa = new Path();
-        pa.moveTo(x0, y0);
-        int n = 7;
-        float nx = -(y1 - y0), ny = x1 - x0, nl = (float) Math.hypot(nx, ny);
-        if (nl < 1) return;
-        nx /= nl; ny /= nl;
-        float amp = nl * 0.08f;
-        for (int i = 1; i < n; i++) {
-            float f = i / (float) n, o = (rnd.nextFloat() - 0.5f) * 2 * amp;
-            pa.lineTo(x0 + (x1 - x0) * f + nx * o, y0 + (y1 - y0) * f + ny * o);
-        }
-        pa.lineTo(x1, y1);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeJoin(Paint.Join.ROUND);
-        p.setStrokeWidth(5 * d); p.setColor((0x55 << 24) | (col & 0xFFFFFF)); c.drawPath(pa, p);
-        p.setStrokeWidth(1.6f * d); p.setColor(0xFFFFFFFF); c.drawPath(pa, p);
-        p.setStyle(Paint.Style.FILL);
+        float len = (float) Math.hypot(x1 - x0, y1 - y0);
+        if (len < 2) return;
+        boolean purple = (col & 0xFF) > ((col >> 16) & 0xFF) - 8 && ((col >> 8) & 0xFF) < 0xE0;
+        Bitmap b = purple ? chispaM : chispaA;
+        if (b == null) return;
+        c.save();
+        c.rotate((float) Math.toDegrees(Math.atan2(y1 - y0, x1 - x0)), (x0 + x1) / 2, (y0 + y1) / 2);
+        frame(c, b, 6, 1 + rnd.nextInt(4), (x0 + x1) / 2, (y0 + y1) / 2, len * 0.9f, false, 255);
+        c.restore();
     }
 
     private void smoke(Canvas c, float x, float y, long e, int W) {
