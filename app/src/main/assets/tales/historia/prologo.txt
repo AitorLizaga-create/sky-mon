@@ -39,18 +39,20 @@ Omegamon: Se acabó.
 ???: Je... je... je...
 Omegamon: ¿De qué te ríes?
 ???: Ya... lo... he... vis... to...
-???: Hay... al... guien... mi... ran... do...
+@quita todos
+@cinematica final
 @salta despues
 @etiqueta derrota
 @pose Omegamon normal
 Omegamon: Gh... ¿Cómo es posible...?
 ???: Dé... bil...
 ???: La... puer... ta... ya... es... tá... a... bier... ta...
+@quita todos
+@cinematica caida
 @etiqueta despues
-Omegamon: ¡Espera! ¿Quién te está llamando?
-@quita Omegamon
-Narrador: La Sombra se gira despacio.
-Narrador: No hacia Omegamon.
+@fondo negro
+Narrador: La Sombra cae envuelta en fuego.
+Narrador: Hacia la Tierra.
 Narrador: Hacia ti.
 ???: Te... en... con... tré...
 @musica para

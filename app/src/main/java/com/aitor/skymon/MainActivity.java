@@ -705,7 +705,7 @@ public class MainActivity extends Activity {
                 overlay.addView(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
             @Override public void cinematic(String name, Runnable done) {
-                ClashCinematic cv = new ClashCinematic(MainActivity.this, () -> { overlay.removeView(cvHolder[0]); done.run(); });
+                ClashCinematic cv = new ClashCinematic(MainActivity.this, name, () -> { overlay.removeView(cvHolder[0]); done.run(); });
                 cvHolder[0] = cv;
                 overlay.addView(cv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }

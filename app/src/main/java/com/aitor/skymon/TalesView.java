@@ -695,6 +695,7 @@ public class TalesView extends View {
     private void drawStrong(Canvas c, Atk k, U a, long now) {
         long e = now - k.start - DASH;
         if (e < 0) return;
+        if (a.id == SHADOW) { drawShadowAtk(c, k, a, now, e); return; }
         float side = a.ally ? 1 : -1, ah = arenaBot - topH;
         float ox = a.x + side * 18 * d, oy = a.y - ah * 0.09f, tx = k.b.x, ty = oy;
         int col = CREST_COLOR[a.crest];
@@ -706,6 +707,84 @@ public class TalesView extends View {
         if (k.tier == 0) { if (e < k.fire) drawBuster(c, ox + (tx - ox) * f, oy, side, col, now); }
         else if (k.tier == 1) drawWave(c, ox, oy, ox + (tx - ox) * f, side, col, fade, now);
         else drawBeam(c, ox, oy, tx, side, f, fade, col, now);
+    }
+
+    // ------------------------------------------------------------------ ataques de la Sombra (sprites de warmintheworks)
+    private final Paint fxP = new Paint();
+    private Bitmap fx(String n) { return load(getContext(), "tales/efectos/" + n + ".png"); }
+
+    private void fxDraw(Canvas c, Bitmap b, float cx, float cy, float size, int tint, int alpha) {
+        if (b == null) return;
+        fxP.setFilterBitmap(false); fxP.setAlpha(alpha);
+        fxP.setColorFilter(tint != 0 ? new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP) : null);
+        float w = size, h = size * b.getHeight() / b.getWidth();
+        c.drawBitmap(b, null, new RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), fxP);
+        fxP.setColorFilter(null); fxP.setAlpha(255);
+    }
+
+    /**
+     * La Sombra: carga una bola oscura entre chispas moradas y la lanza; en el impacto se abren anillos morados.
+     * En sus golpes mas fuertes (y en el especial) aparecen antes unos ojos y una boca amarillos enormes sobre la
+     * arena y cae un rayo morado sobre el objetivo.
+     */
+    private void drawShadowAtk(Canvas c, Atk k, U a, long now, long e) {
+        float ah = arenaBot - topH, side = a.ally ? 1 : -1;
+        float ox = a.x + side * ah * 0.06f, oy = a.y - ah * 0.15f, tx = k.b.x, ty = k.b.y - ah * 0.10f;
+        boolean big = k.special || k.dmg % 3 == 0;
+        long flight = k.fire - CHARGE;
+        if (big && e < k.fire + 200) {                              // "mal de ojo": ojos y boca sobre la arena
+            float fa = Math.min(1, e / 200f) * (e > k.fire ? Math.max(0, 1 - (e - k.fire) / 200f) : 1);
+            float flick = (now / 70) % 5 == 0 ? 0.6f : 1;
+            float cx = getWidth() / 2f, cy = topH + ah * 0.38f, eye = ah * 0.20f;
+            int al = (int) (230 * fa * flick);
+            p.setStyle(Paint.Style.FILL); p.setColor(((int) (120 * fa) << 24)); c.drawRect(0, topH, getWidth(), arenaBot, p);
+            fxDraw(c, fx("sombra_ojo_i"), cx - eye * 0.62f, cy, eye, 0, al);
+            fxDraw(c, fx("sombra_ojo_d"), cx + eye * 0.62f, cy, eye, 0, al);
+            fxDraw(c, fx("sombra_boca"), cx, cy + eye * 0.75f, eye * 2.4f, 0, al);
+        }
+        if (e < CHARGE) {                                             // carga: bola oscura que crece con chispas moradas
+            float t = e / (float) CHARGE;
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.RadialGradient(ox, oy, ah * 0.09f * t + 1, 0xAA9B3BFF, 0x009B3BFF, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(ox, oy, ah * 0.09f * t + 1, p); p.setShader(null);
+            fxDraw(c, fx("sombra_bola"), ox, oy, ah * (0.03f + 0.07f * t), 0xFF240838, 255);
+            Random rr = new Random(now / 50);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor(0xFFD9A0FF);
+            for (int i = 0; i < 4; i++) { double an = rr.nextDouble() * Math.PI * 2; float r1 = ah * 0.12f * (1 - t) + ah * 0.04f;
+                c.drawLine(ox + (float) Math.cos(an) * r1, oy + (float) Math.sin(an) * r1, ox, oy, p); }
+            p.setStyle(Paint.Style.FILL);
+            return;
+        }
+        if (e < k.fire) {                                             // la bola vuela (con estela de bolas fantasma)
+            float f = (e - CHARGE) / (float) Math.max(1, flight);
+            float bx = ox + (tx - ox) * f, by = oy + (ty - oy) * f - (float) Math.sin(f * Math.PI) * ah * 0.06f;
+            for (int g = 3; g >= 1; g--) {
+                float fg = Math.max(0, f - g * 0.07f);
+                float gx = ox + (tx - ox) * fg, gy = oy + (ty - oy) * fg - (float) Math.sin(fg * Math.PI) * ah * 0.06f;
+                fxDraw(c, fx("sombra_bola"), gx, gy, ah * 0.10f, 0xFF7A2BC0, 90 / g);
+            }
+            p.setShader(new android.graphics.RadialGradient(bx, by, ah * 0.11f, 0xCC9B3BFF, 0x009B3BFF, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(bx, by, ah * 0.11f, p); p.setShader(null);
+            c.save(); c.rotate(now * 0.6f, bx, by);
+            fxDraw(c, fx("sombra_bola"), bx, by, ah * 0.11f, 0xFF1A0428, 255);
+            c.restore();
+            return;
+        }
+        long ie = e - k.fire;                                         // impacto: anillos morados y, si es fuerte, el rayo
+        if (ie > 420) return;
+        int ring = (int) Math.min(2, ie / 110);
+        float rs = ah * (0.12f + 0.25f * ie / 420f);
+        fxDraw(c, fx("sombra_anillo_" + ring), tx, ty, rs, 0xFFC27BFF, (int) (255 * Math.max(0, 1 - ie / 420f)));
+        fxDraw(c, fx("sombra_anillo_" + Math.min(2, ring + 1)), tx, ty, rs * 1.5f, 0xFF7A2BC0, (int) (160 * Math.max(0, 1 - ie / 420f)));
+        if (big && ie < 260) {
+            Bitmap bolt = fx("sombra_rayo");
+            if (bolt != null) {
+                float bh = ah * 0.55f, bw = bh * bolt.getWidth() / bolt.getHeight();
+                fxP.setAlpha((int) (255 * Math.max(0, 1 - ie / 260f)));
+                c.drawBitmap(bolt, null, new RectF(tx - bw / 2, ty - bh * 0.8f, tx + bw / 2, ty + bh * 0.2f), fxP);
+                fxP.setAlpha(255);
+            }
+        }
     }
 
     /** Bola de luz que crece con rayos (y arcos en las etapas altas) mientras carga. */
