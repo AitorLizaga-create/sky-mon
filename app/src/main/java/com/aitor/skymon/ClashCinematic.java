@@ -56,6 +56,7 @@ final class ClashCinematic extends View {
     private int naveId;
     private final CombatSheet omega;
     private final Bitmap moon, surface, espBody, espBlade;
+    private float pxu = 1;                                  // tamaño de un pixel del sprite de la espada
     private int stage;                                     // paso de camara del "¡RESISTE!" (cambia cada 5 toques)
     private final long[] stageT = {0, -1, -1, -1};
     private final Paint px = new Paint(), p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -99,7 +100,7 @@ final class ClashCinematic extends View {
         moon = Data.bitmap(c, "tales/fondos/luna.png");
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
-        espBlade = Data.bitmap(c, "tales/combate/omegamon/espada_hoja.png");
+        espBlade = null;
         stageT[0] = T_HOLD;
         px.setFilterBitmap(false); px.setAntiAlias(false); px.setDither(false);
         t.setTypeface(Theme.font()); t.setTextAlign(Paint.Align.CENTER);
@@ -644,8 +645,9 @@ final class ClashCinematic extends View {
             float sc = h / idleH, bw = espBody.getWidth() * sc, bh = espBody.getHeight() * sc;
             float left = ax - bw * 0.5f, top = ay - bh;
             c.drawBitmap(espBody, null, new RectF(left, top, left + bw, ay), px);
-            hx = left + 44 * sc; hy = top + sc;
+            hx = left + 44 * sc; hy = top + sc; pxu = sc;
         } else {
+            pxu = h / 60f;
             omegaAt(c, "idle", 0, ax, ay, h, true);
             hx = ax - h * 0.20f; hy = ay - h * 0.60f;
         }
@@ -681,20 +683,38 @@ final class ClashCinematic extends View {
         c.restore();
     }
 
-    /** La hoja del sprite (naranja) estirada hasta len, con brillo naranja; angle en grados desde la vertical. */
+    /**
+     * La hoja en pixel art: pixeles blancos, siempre igual de estrecha (no sobresale del puño), con borde y halo naranja
+     * de neon que palpita; al crecer solo se alarga. angle en grados desde la vertical.
+     */
     private void bladeSprite(Canvas c, float x, float y, float len, float angle, long T) {
-        if (espBlade == null) { sword(c, x, y, len, len * 0.06f, angle, T); return; }
-        float w = Math.max(len * 0.07f, espBlade.getWidth() * (len / espBlade.getHeight()) * 0.25f);
+        float u = pxu;                                                     // un pixel del sprite
+        float half = 1.5f * u;                                             // 3 pixeles de ancho (el puño mide unos 8)
+        len = Math.round(len / u) * u;
         c.save();
         c.rotate(angle, x, y);
-        float pulse = 0.8f + 0.2f * (float) Math.sin(T / 70.0);
+        float pulse = 0.75f + 0.25f * (float) Math.sin(T / 80.0);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(x, y - len * 0.5f, len * 0.62f, ((int) (150 * pulse) << 24) | 0xFF9A2A, 0x00FF7A00, Shader.TileMode.CLAMP));
-        c.drawOval(new RectF(x - w * 2.6f, y - len * 1.08f, x + w * 2.6f, y + w), p);
-        p.setShader(null);
-        c.drawBitmap(espBlade, null, new RectF(x - w / 2, y - len, x + w / 2, y), px);
-        float sh = (T % 800) / 800f;                                          // brillo que recorre la hoja
-        p.setColor(0x99FFF2D0); c.drawRect(x - w * 0.3f, y - len * sh - w, x + w * 0.3f, y - len * sh, p);
+        for (int k = 5; k >= 1; k--) {                                     // halo de neon
+            float g = k * u * 1.1f;
+            p.setColor(((int) ((22 + 10 * (6 - k)) * pulse) << 24) | 0xFF8A1E);
+            c.drawRoundRect(new RectF(x - half - g, y - len - g, x + half + g, y + g * 0.4f), g + half, g + half, p);
+        }
+        // borde naranja (1 pixel a cada lado y en la punta escalonada)
+        p.setColor(0xFFFF9A2A);
+        c.drawRect(x - half - u, y - len + 2 * u, x + half + u, y, p);
+        c.drawRect(x - half, y - len + u, x + half, y - len + 2 * u, p);
+        c.drawRect(x - u * 0.5f, y - len, x + u * 0.5f, y - len + u, p);
+        // hoja blanca (con la punta en escalera)
+        p.setColor(0xFFFFFFFF);
+        c.drawRect(x - half, y - len + 2 * u, x + half, y, p);
+        c.drawRect(x - u * 0.5f, y - len + u, x + u * 0.5f, y - len + 2 * u, p);
+        p.setColor(0xFFFFF1D6);                                            // un pixel mas calido en el centro
+        c.drawRect(x - u * 0.5f, y - len + 2 * u, x + u * 0.5f, y, p);
+        float sh = (T % 700) / 700f;                                       // destello que recorre la hoja
+        float sy = y - (len - 3 * u) * sh;
+        p.setColor(0xCCFFC060);
+        c.drawRect(x - half - u, sy - 2 * u, x + half + u, sy, p);
         c.restore();
     }
 
