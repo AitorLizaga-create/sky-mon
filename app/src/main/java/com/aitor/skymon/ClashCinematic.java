@@ -46,7 +46,7 @@ final class ClashCinematic extends View {
     private static final long T_PUSH = T_KWIDE + 1200, T_BREAK = T_PUSH + 2800;
     private static final long T_HOLD = T_BREAK + 500, PUSH_CLOSE = 1100;
     // modo final
-    private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_DASH = 10700, F_SLASH = 12100, F_FALL = 12600, F_END = 19400;
+    private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 11900, F_SLASH = 13900, F_FALL = 14400, F_END = 21200;
     private static final long[] F_CLASH = {900, 1800, 2700, 3500, 4300, 5100};
     private static final long QTE_WIN = 280;                  // margen (ms) para acertar el "¡GOLPE!"
     // la luna en el mundo (en anchos de pantalla) y el punto del impacto en su borde
@@ -260,50 +260,62 @@ final class ClashCinematic extends View {
         } else qteMiss(now);
     }
 
-    /** Abajo, un boton vacio; desde la derecha llega el de "¡GOLPE!" y un aro que se cierra (llegan con la Sombra). */
+    /** Abajo, un boton vacio (pixel art); desde arriba baja el de "¡GOLPE!" y encaja cuando la Sombra llega arriba. */
     private void drawQte(Canvas c, int W, int H, long TF, long now) {
         boolean showOk = now - qteOkAt < 700, showMiss = now - qteMissAt < 900;
         if (!showOk && !showMiss && (qteOk || TF < F_DASH - 300)) return;
-        float bw = W * 0.40f, bh = 54 * d, tx = W * 0.5f, ty = H - H * 0.06f - 50 * d;
-        float r = 16 * d;
-        p.setShader(null);
+        float u = Math.max(2, Math.round(3 * d));
+        float bw = Math.round(W * 0.46f / u) * u, bh = Math.round(52 * d / u) * u, tx = W * 0.5f, ty = H - H * 0.06f - 54 * d;
         if (!qteOk && TF >= F_DASH - 300) {
             float in = ease((TF - (F_DASH - 300)) / 300f);
-            // boton vacio (el objetivo)
             RectF tr = new RectF(tx - bw / 2, ty - bh / 2, tx + bw / 2, ty + bh / 2);
-            p.setStyle(Paint.Style.FILL); p.setColor(((int) (120 * in) << 24) | 0x0A0614); c.drawRoundRect(tr, r, r, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(((int) (200 * in) << 24) | 0xFFFFFF);
-            c.drawRoundRect(tr, r, r, p);
+            pixelFrame(c, tr, u, ((int) (150 * in) << 24) | 0x0A0614, ((int) (230 * in) << 24) | 0xFFFFFF);    // hueco
             float k = Math.max(0, Math.min(1, (TF - F_DASH) / (float) (F_SLASH - F_DASH)));
             if (TF >= F_DASH) {
-                // aro que se cierra sobre el objetivo
-                float ring = 1 + 1.4f * (1 - k);
-                p.setStrokeWidth(4 * d); p.setColor(((int) (230 * Math.min(1, k * 3)) << 24) | 0xFFC060);
-                c.drawRoundRect(new RectF(tx - bw / 2 * ring, ty - bh / 2 * ring, tx + bw / 2 * ring, ty + bh / 2 * ring), r * ring, r * ring, p);
-                // el boton de "¡GOLPE!" que llega desde la derecha
-                float bx = lerp(W + bw, tx, k);
-                RectF br = new RectF(bx - bw / 2, ty - bh / 2, bx + bw / 2, ty + bh / 2);
-                p.setStyle(Paint.Style.FILL);
-                p.setShader(new LinearGradient(0, br.top, 0, br.bottom, 0xFFFFB040, 0xFFE0501A, Shader.TileMode.CLAMP));
-                c.drawRoundRect(br, r, r, p); p.setShader(null);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(0xFFFFF2C0); c.drawRoundRect(br, r, r, p);
-                t.setTextSize(26 * d); t.setColor(0xFFFFFFFF); t.setTextAlign(Paint.Align.CENTER);
-                c.drawText("¡GOLPE!", bx, ty + 9 * d, t);
+                float g = Math.round((1 - k) * 10) * u;                    // marco que se cierra (en saltos de pixel)
+                if (g > 0) pixelFrame(c, new RectF(tr.left - g, tr.top - g, tr.right + g, tr.bottom + g), u, 0, ((int) (230 * Math.min(1, k * 3)) << 24) | 0xFFC060);
+                float by = Math.round(lerp(H * 0.06f - bh, ty, k * k * (3 - 2 * k) * 0.25f + k * 0.75f) / u) * u;   // baja desde arriba
+                RectF br = new RectF(tx - bw / 2, by - bh / 2, tx + bw / 2, by + bh / 2);
+                pixelFrame(c, new RectF(br.left + u, br.top + u, br.right + u, br.bottom + u), u, 0xAA000000, 0);   // sombra
+                pixelFrame(c, br, u, 0xFFE0701A, 0xFFFFE0A0);
+                p.setColor(0xFFFFA040); c.drawRect(br.left + 2 * u, br.top + 2 * u, br.right - 2 * u, br.top + 3 * u, p);   // brillo
+                t.setTextSize(24 * d); t.setColor(0xFFFFFFFF); t.setTextAlign(Paint.Align.CENTER);
+                c.drawText("¡GOLPE!", tx, by + 8 * d, t);
             }
-            p.setStyle(Paint.Style.FILL);
-            t.setTextSize(12 * d); t.setColor(((int) (210 * in) << 24) | 0xFFFFFF);
-            c.drawText("Pulsa cuando el botón encaje", tx, ty - bh / 2 - 10 * d, t);
+            t.setTextSize(12 * d); t.setColor(((int) (210 * in) << 24) | 0xFFFFFF); t.setTextAlign(Paint.Align.CENTER);
+            c.drawText("Pulsa cuando el botón encaje", tx, ty + bh / 2 + 18 * d, t);
         }
         if (showOk && now - qteOkAt < 240) return;              // durante el frame de impacto, sin texto
         if (showOk || showMiss) {
             long e = now - (showOk ? qteOkAt : qteMissAt);
             float pop = 1 + 0.4f * decay(now, showOk ? qteOkAt : qteMissAt, 220, 1);
             c.save(); c.scale(pop, pop, tx, H * 0.30f);
-            t.setTextSize(34 * d); t.setTextAlign(Paint.Align.CENTER);
+            t.setTextSize(32 * d); t.setTextAlign(Paint.Align.CENTER);
             int a = (int) (255 * Math.min(1, (900 - e) / 300f));
             t.setColor((Math.max(0, a) << 24) | (showOk ? 0xFFD040 : 0xFF6A6A));
             c.drawText(showOk ? "¡PERFECTO!" : "¡FALLO! Otra vez", tx, H * 0.30f, t);
             c.restore();
+        }
+    }
+
+    /** Rectangulo con esquinas en escalera: relleno (si alpha > 0) y borde de 1 pixel u (si alpha > 0). */
+    private void pixelFrame(Canvas c, RectF r, float u, int fill, int border) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        if ((border >>> 24) > 0) {
+            p.setColor(border);
+            c.drawRect(r.left + 2 * u, r.top, r.right - 2 * u, r.top + u, p);
+            c.drawRect(r.left + 2 * u, r.bottom - u, r.right - 2 * u, r.bottom, p);
+            c.drawRect(r.left, r.top + 2 * u, r.left + u, r.bottom - 2 * u, p);
+            c.drawRect(r.right - u, r.top + 2 * u, r.right, r.bottom - 2 * u, p);
+            c.drawRect(r.left + u, r.top + u, r.left + 2 * u, r.top + 2 * u, p);
+            c.drawRect(r.right - 2 * u, r.top + u, r.right - u, r.top + 2 * u, p);
+            c.drawRect(r.left + u, r.bottom - 2 * u, r.left + 2 * u, r.bottom - u, p);
+            c.drawRect(r.right - 2 * u, r.bottom - 2 * u, r.right - u, r.bottom - u, p);
+        }
+        if ((fill >>> 24) > 0) {
+            p.setColor(fill);
+            c.drawRect(r.left + 2 * u, r.top + u, r.right - 2 * u, r.bottom - u, p);
+            c.drawRect(r.left + u, r.top + 2 * u, r.right - u, r.bottom - 2 * u, p);
         }
     }
 
@@ -712,7 +724,8 @@ final class ClashCinematic extends View {
 
     private void drawFinal(Canvas c, int W, int H, long T, float dt, long now) {
         if (T < F_SWORD) { drawEarthSky(c, W, H, T); return; }
-        if (T < F_FALL) { drawSword(c, W, H, T); return; }
+        if (T < F_RISE || T >= F_SLASH) { if (T < F_FALL) { drawSword(c, W, H, T); return; } }
+        else { drawRise(c, W, H, T); return; }
         drawFall(c, W, H, T);
     }
 
@@ -814,8 +827,8 @@ final class ClashCinematic extends View {
             p.setStyle(Paint.Style.FILL);
         }
         // la Sombra se lanza desde la derecha y recibe el golpe
-        if (T >= F_DASH) {
-            float k = Math.min(1, (T - F_DASH) / (float) (F_SLASH + 60 - F_DASH));
+        if (T >= F_SLASH - 250) {
+            float k = Math.min(1, (T - (F_SLASH - 250)) / 310f);
             float tx = hx + h * 0.55f, ty = hy - h * L * 0.55f;             // llega a la hoja (a la vista)
             float sx = lerp(ax + W * 2.6f, tx, k * k), sy = lerp(ay - H * 1.6f, ty, k * k);
             float sh = h * 0.9f;
@@ -832,6 +845,66 @@ final class ClashCinematic extends View {
             }
         }
         c.restore();
+    }
+
+    /**
+     * Antes del espadazo: arriba, quieta, una estrella blanca brillante (Omegamon con la espada); abajo, una estrella
+     * morada y negra que sube poco a poco dejando particulas negras detras. Cuando llega arriba: el "¡GOLPE!".
+     */
+    private void drawRise(Canvas c, int W, int H, long T) {
+        camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
+        spaceBg(c, W, H, T + 30000);
+        float k = Math.min(1, (T - F_RISE) / (float) (F_SLASH - F_RISE));
+        float z = lerp(1f, 1.25f, ease(k));                                 // la camara se acerca despacio
+        c.save(); c.scale(z, z, W / 2f, H * 0.36f);
+        float wx = W * 0.5f, wy = H * 0.24f;
+        // estrella blanca (pixel art): halo, cruz escalonada que palpita y un brillo naranja de la espada
+        float pul = 0.85f + 0.15f * (float) Math.sin(T / 120.0);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(wx, wy, W * 0.22f * pul, 0x88FFF2C0, 0x00FFC060, Shader.TileMode.CLAMP));
+        c.drawCircle(wx, wy, W * 0.22f * pul, p); p.setShader(null);
+        pixelStar(c, wx, wy, W * 0.11f * pul, Math.max(2, Math.round(3 * d)), 0xFFFFFFFF, 0xFFFFC060);
+        // estrella morada y negra que sube
+        float e = 1 - (float) Math.pow(1 - k, 1.6);                       // sube despacio y frena al llegar
+        float sx = W * 0.5f + (float) Math.sin(T / 700.0) * W * 0.03f, sy = lerp(H * 1.08f, H * 0.42f, e);
+        Random pr = new Random(21);                                         // particulas negras que dejan su estela
+        float u = Math.max(2, Math.round(3 * d));
+        for (int i = 0; i < 46; i++) {
+            float life = 1600 + pr.nextFloat() * 1400, ph = ((T + pr.nextFloat() * life) % life) / life;
+            float px0 = sx + (pr.nextFloat() - 0.5f) * W * 0.10f + (pr.nextFloat() - 0.5f) * W * 0.12f * ph;
+            float py0 = sy + W * 0.04f + ph * H * (0.18f + pr.nextFloat() * 0.25f);   // quedan atras (abajo) y se van
+            float sz = Math.round((2 + pr.nextInt(3)) * (1 - ph * 0.6f)) * u;
+            if (sz <= 0) continue;
+            float qx = Math.round(px0 / u) * u, qy = Math.round(py0 / u) * u;
+            p.setColor(((int) (200 * (1 - ph)) << 24) | 0x9B3BFF);                  // borde morado para que se vean
+            c.drawRect(qx - u, qy - u, qx + sz + u, qy + sz + u, p);
+            p.setColor(((int) (255 * (1 - ph * 0.5f)) << 24) | 0x05010A);
+            c.drawRect(qx, qy, qx + sz, qy + sz, p);
+        }
+        p.setShader(new RadialGradient(sx, sy, W * 0.16f, 0xAA9B3BFF, 0x009B3BFF, Shader.TileMode.CLAMP));
+        c.drawCircle(sx, sy, W * 0.16f, p); p.setShader(null);
+        pixelStar(c, sx, sy, W * 0.10f * (0.9f + 0.1f * (float) Math.sin(T / 90.0)), u, 0xFF0A0410, 0xFFB04CFF);
+        c.restore();
+    }
+
+    /** Estrella de cuatro puntas en pixel art (escalonada): centro y puntas del color fill, borde del color edge. */
+    private void pixelStar(Canvas c, float x, float y, float r, float u, int fill, int edge) {
+        int n = Math.max(3, Math.round(r / u));
+        x = Math.round(x / u) * u; y = Math.round(y / u) * u;
+        p.setStyle(Paint.Style.FILL);
+        for (int pass = 0; pass < 2; pass++) {
+            p.setColor(pass == 0 ? edge : fill);
+            float g = pass == 0 ? u : 0;
+            for (int i = 0; i < n; i++) {                                   // cada fila: mas estrecha hacia la punta
+                float half = Math.max(u * 0.5f, (n - i) * u / 3f), len = i * u;
+                c.drawRect(x - half - g, y - len - u - g, x + half + g, y - len + g, p);     // arriba
+                c.drawRect(x - half - g, y + len - g, x + half + g, y + len + u + g, p);     // abajo
+                c.drawRect(x - len - u - g, y - half - g, x - len + g, y + half + g, p);     // izquierda
+                c.drawRect(x + len - g, y - half - g, x + len + u + g, y + half + g, p);     // derecha
+            }
+            float core = n * u / 2.4f;
+            c.drawRect(x - core - g, y - core - g, x + core + g, y + core + g, p);
+        }
     }
 
     /**
@@ -943,17 +1016,17 @@ final class ClashCinematic extends View {
         p.setStyle(Paint.Style.FILL);
         // la Sombra como meteoro
         float sx = W * 0.5f + (float) Math.sin(T / 400.0) * W * 0.02f, sy = H * 0.42f, sh = H * 0.15f;
-        float heat = ease(k * 1.2f);
-        if (heat > 0.02f) {                                               // cola de fuego hacia arriba
-            float tw = sh * (0.4f + 1.6f * heat);
+        float heat = (float) Math.pow(Math.min(1, k * 1.15f), 1.7);     // al principio sin fuego; prende al coger velocidad
+        if (heat > 0.06f) {                                               // cola de fuego hacia arriba
+            float tw = sh * (0.2f + 0.9f * heat);
             Path tail = new Path();
             tail.moveTo(sx - tw / 2, sy - sh * 0.5f); tail.lineTo(sx, sy - sh * 0.5f - H * (0.25f + 0.6f * heat)); tail.lineTo(sx + tw / 2, sy - sh * 0.5f); tail.close();
             p.setShader(new LinearGradient(sx, sy - sh * 0.5f, sx, sy - sh * 0.5f - H * (0.25f + 0.6f * heat), (int) (230 * heat) << 24 | 0xFF7A1E, 0x00FF3A00, Shader.TileMode.CLAMP));
             c.drawPath(tail, p); p.setShader(null);
         }
         // ya no tiene forma: es una bola negra con descargas moradas, envuelta en llamas rojas que suben
-        float bcy = sy - sh * 0.45f, br = sh * 0.42f * (1 + heat * 0.25f);
-        aura(c, sx, bcy + br * 1.15f, br * 2.6f * (1 + heat * 0.5f), 0xFFFF4A10, 0xFFFFE070, T, 0.5f + 1.7f * heat);
+        float bcy = sy - sh * 0.45f, br = sh * 0.22f;
+        if (heat > 0.04f) aura(c, sx, bcy + br * 1.1f, br * (1.6f + 2.2f * heat), 0xFFFF4A10, 0xFFFFE070, T, 2.0f * heat);
         if (bolaS != null) frame(c, bolaS, 2, (int) ((T / 90) % 2), sx, bcy, br * 4.4f, false, 255);
         else { p.setStyle(Paint.Style.FILL); p.setColor(0xFF0A0410); c.drawCircle(sx, bcy, br, p); }
         p.setStyle(Paint.Style.FILL);
