@@ -41,7 +41,7 @@ final class ClashCinematic extends View {
     // tiempos (ms)
     private static final long T_EX = 900, CHASE = 7400;
     private static final long T_CHARGE = T_EX + CHASE, T_BEAM = T_CHARGE + 600, T_BOOM = T_BEAM + 1600;
-    private static final long T_SMASH = T_BOOM + 750, T_CRASH = T_SMASH + 1600;
+    private static final long T_SMASH = T_BOOM + 750, T_CRASH = T_SMASH + 2050, T_LAND = T_SMASH + 1150;
     private static final long T_KCH = T_CRASH + 700, T_KFIRE = T_KCH + 1200, T_KWIDE = T_KFIRE + 900;
     private static final long T_PUSH = T_KWIDE + 1200, T_BREAK = T_PUSH + 2800;
     private static final long T_HOLD = T_BREAK + 500, PUSH_CLOSE = 1100;
@@ -63,6 +63,7 @@ final class ClashCinematic extends View {
     private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;
     private final Bitmap kameO, cargaBolaO, cargaChispaO;              // onda naranja de Omegamon (Saiyagami)
     private long beamAge = -1;
+    private boolean landBurst;
     private boolean raggedStart, raggedEnd, whiteOnly;                  // whiteOnly: solo la franja blanca del rayo naranja                             // el rayo naranja acaba en dientes de pixel                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
@@ -170,6 +171,7 @@ final class ClashCinematic extends View {
         if (cross(a, b, T_BOOM)) { Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_SMASH)) { Sfx.hit(c); Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_SMASH + 80)) Sfx.whoosh(c);
+        if (cross(a, b, T_LAND)) Sfx.whoosh(c);                    // cae hacia la superficie
         if (cross(a, b, T_CRASH)) { Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_KCH)) Sfx.auraOn(c);
         if (cross(a, b, T_KFIRE)) { Sfx.ondaOmega(c); Sfx.bigboom(c); Fx.large(c); }
@@ -515,6 +517,7 @@ final class ClashCinematic extends View {
 
     // ------------------------------------------------------------------ 4-5: a la luna
     private void drawToMoon(Canvas c, int W, int H, long T, float dt) {
+        if (T >= T_LAND) { drawLanding(c, W, H, T, dt); return; }      // al llegar a la luna: plano de la superficie
         float ox0 = W * 0.5f, oy0 = H * 0.58f, h = H * 0.17f;
         float limb = (MOON_X - MOON_R) * W;
         // Omegamon: quieto hasta el golpe, luego sale disparado a la derecha
@@ -525,7 +528,7 @@ final class ClashCinematic extends View {
         // camara
         float tx, ty = H / 2f;
         if (T < T_SMASH) tx = W / 2f;
-        else tx = Math.min(CAM_MOON_X * W, oxw - W * 0.12f);
+        else tx = Math.min(CAM_MOON_X * W, oxw + W * 0.25f);              // por delante de el: se ve venir la luna
         if (T >= T_SMASH && !crashed && T > T_SMASH + 120) {          // la camara va pegada a el mientras vuela
             float ox = camX; camX = tx; camY = ty; camZ = 1; camVX = dt > 0 ? (camX - ox) / dt : 0;
         } else if (T >= T_SMASH) follow(tx, ty, 1, dt, 6f, W, H);
@@ -615,6 +618,41 @@ final class ClashCinematic extends View {
             beam(c, mx, my, mx + dx * L, my + dy * L, h * 0.55f, 0xFFFF8A1E, T);
             beamAge = -1;
             frame(c, cargaBolaO, 4, (int) ((T / 60) % 4), mx, my, h * 0.42f, false, 255);   // la boca del cañon ardiendo
+        }
+    }
+
+    /**
+     * Omegamon llega a la luna: desde la superficie se le ve caer del cielo cada vez mas rapido, dando vueltas, y
+     * estrellarse justo donde luego carga el kamehameha (polvo, crater, piedras y el destello del golpe).
+     */
+    private void drawLanding(Canvas c, int W, int H, long T, float dt) {
+        camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
+        drawSurface(c, W, H, T);
+        float gx = W * 0.68f, gy = H * 0.80f, hEnd = H * 0.24f;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        if (T < T_CRASH) {
+            float k = (T - T_LAND) / (float) (T_CRASH - T_LAND), kk = (float) Math.pow(k, 1.5);   // cae cada vez mas rapido
+            float x0 = W * 0.04f, y0 = H * 0.10f;
+            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.07f, hEnd, kk);
+            p.setColor(((int) (130 * k) << 24));                                 // su sombra en el suelo, que crece
+            c.drawOval(new RectF(gx - W * 0.14f * k, gy - H * 0.012f * k, gx + W * 0.14f * k, gy + H * 0.014f * k), p);
+            float dx = gx - x0, dy = gy - y0, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
+            trail(c, x - dx * W * 0.7f, y - hh * 0.5f - dy * W * 0.7f, x, y - hh * 0.5f, hh * 0.35f, 0xFFFFE6A0);
+            aura(c, x, y, hh, 0xFFFFF2B0, 0xFFFFFFFF, T, 0.6f);
+            c.save();
+            c.rotate((1 - kk) * (T - T_LAND) * 0.7f, x, y - hh * 0.5f);         // da vueltas y se endereza al llegar
+            omegaAt(c, "hurt", 3, x, y, hh, false);
+            c.restore();
+        } else {
+            long e = T - T_CRASH;
+            if (!landBurst) { landBurst = true; burstDebris(gx, gy, T, W); }
+            p.setColor(0x99181C26);                                              // crater
+            c.drawOval(new RectF(gx - W * 0.24f, gy - H * 0.022f, gx + W * 0.24f, gy + H * 0.026f), p);
+            smoke(c, gx, gy - H * 0.04f, e, W);
+            if (e > 250) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (e - 250) / 450f * 0.8f));
+            omegaAt(c, e < 380 ? "hurt" : "idle", e < 380 ? 3 : (omega != null ? omega.frameAt("idle", T, true) : 0), gx, gy, hEnd, false);
+            debris(c, T, dt, gy);
+            impact(c, gx, gy - H * 0.06f, e, W * 0.8f, 0xFFFFF0B0);
         }
     }
 
