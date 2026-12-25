@@ -660,7 +660,7 @@ final class ClashCinematic extends View {
             float open = ease((T - T_PUSH) / 300f);
             // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
             // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
-            float TH = h * 1.6f, hq = TH * 0.31f;
+            float TH = h * 2.8f, hq = TH * 0.31f;
             beam(c, fx + TH * 0.08f, fy - hq, -W * 0.1f, fy - hq - H * 0.12f * open - h * 0.2f, TH * 0.5f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
             beam(c, fx + TH * 0.08f, fy + hq, -W * 0.1f, fy + hq + H * 0.10f * open + h * 0.2f, TH * 0.5f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
             beam(c, W * 1.1f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);                                         // llega de la luna (por encima)
@@ -684,7 +684,7 @@ final class ClashCinematic extends View {
         c.save();
         applyCam(c, W, H);
         drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
-        float bt = W * 0.11f, bq = bt * 0.31f;
+        float bt = W * 0.20f, bq = bt * 0.31f;
         beam(c, ix, iy, sx, sy, bt, 0xFFFF8A1E, T);                                   // de la luna hasta la Sombra
         float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos desde ahi
         beam(c, sx - dx * bt * 0.08f, sy - bq, bx, by - bq - W * 0.22f, bt * 0.5f, 0xFFFF8A1E, T + 11, false);
