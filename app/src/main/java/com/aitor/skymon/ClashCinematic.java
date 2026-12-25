@@ -60,7 +60,7 @@ final class ClashCinematic extends View {
     private final Bitmap moon, surface, espBody, espBlade;
     // sprites de efectos: auras, estrella de impacto, cargas y ondas (tales/efectos)
     private final Bitmap auraO, auraS, star, cargaO, cargaS, rayO, rayOH, rayOI, rayS, raySH, raySI;
-    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM;      // efectos de choque (bola electrica, onda, chispas)
+    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS;      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -130,6 +130,8 @@ final class ClashCinematic extends View {
         rayS = Data.bitmap(c, "tales/efectos/rayo_sombra_cuerpo.png");
         raySI = Data.bitmap(c, "tales/efectos/rayo_sombra_inicio.png");
         raySH = Data.bitmap(c, "tales/efectos/rayo_sombra_cabeza.png");
+        auraF = Data.bitmap(c, "tales/efectos/aura_fuego.png");
+        bolaS = Data.bitmap(c, "tales/efectos/bola_sombra.png");
         chBola = Data.bitmap(c, "tales/efectos/choque_bola.png");
         chBolaM = Data.bitmap(c, "tales/efectos/choque_bola_morada.png");
         chOnda = Data.bitmap(c, "tales/efectos/choque_onda.png");
@@ -587,7 +589,6 @@ final class ClashCinematic extends View {
             float grow = ease((T - T_KFIRE) / 220f);
             float L = W * 2.2f * grow;
             beam(c, mx, my, mx + dx * L, my + dy * L, h * 1.05f, 0xFFFF8A1E, T);
-            orb(c, mx, my, W * 0.13f, 0xFFFFB040, T);
             speedLines(c, W, H, mx, my, T, 0.5f);
         }
     }
@@ -602,7 +603,6 @@ final class ClashCinematic extends View {
         drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
         float dx = -1f, dy = -0.12f, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
         beam(c, ix, iy, ix + dx * W * 4f, iy + dy * W * 4f, W * 0.07f, 0xFFFF8A1E, T);
-        orb(c, ix, iy, W * 0.06f, 0xFFFFB040, T);
         // estrella negra que llega desde arriba a la izquierda hasta la punta visible del rayo
         float px0 = ix + dx * W * 1.55f, py0 = iy + dy * W * 1.55f;
         float k = Math.min(1, (T - (T_KWIDE + 250)) / (float) (T_PUSH - T_KWIDE - 250));
@@ -664,7 +664,6 @@ final class ClashCinematic extends View {
         float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos
         beam(c, sx - dx * bt * 0.3f, sy - bt * 0.22f, bx, by - W * 0.22f, bt * 0.56f, 0xFFFF8A1E, T + 11, false);
         beam(c, sx - dx * bt * 0.3f, sy + bt * 0.22f, bx, by + W * 0.18f, bt * 0.56f, 0xFFFF8A1E, T + 23, false);
-        orb(c, ix, iy, W * 0.06f, 0xFFFFB040, T);
         float h = H * 0.11f;
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
         ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
@@ -956,11 +955,14 @@ final class ClashCinematic extends View {
             p.setShader(new LinearGradient(sx, sy - sh * 0.5f, sx, sy - sh * 0.5f - H * (0.25f + 0.6f * heat), (int) (230 * heat) << 24 | 0xFF7A1E, 0x00FF3A00, Shader.TileMode.CLAMP));
             c.drawPath(tail, p); p.setShader(null);
         }
-        aura(c, sx, sy, sh * (1 + heat * 0.6f), 0xFFFF6A10, 0xFFFFE070, T, 0.3f + 2.0f * heat);   // aro de fuego
-        ShadowFx.draw(c, sx, sy, sh, T, 255, 0, false);
+        // ya no tiene forma: es una bola negra con descargas moradas, envuelta en llamas rojas que suben
+        float bcy = sy - sh * 0.45f, br = sh * 0.42f * (1 + heat * 0.25f);
+        aura(c, sx, bcy + br * 1.15f, br * 2.6f * (1 + heat * 0.5f), 0xFFFF4A10, 0xFFFFE070, T, 0.5f + 1.7f * heat);
+        if (bolaS != null) frame(c, bolaS, 2, (int) ((T / 90) % 2), sx, bcy, br * 4.4f, false, 255);
+        else { p.setStyle(Paint.Style.FILL); p.setColor(0xFF0A0410); c.drawCircle(sx, bcy, br, p); }
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(sx, sy - sh * 0.2f, sh * (0.6f + 1.4f * heat), (int) (200 * heat) << 24 | 0xFFC040, 0x00FF6000, Shader.TileMode.CLAMP));
-        c.drawCircle(sx, sy - sh * 0.2f, sh * (0.6f + 1.4f * heat), p); p.setShader(null);
+        p.setShader(new RadialGradient(sx, bcy, br * (1.6f + 2.4f * heat), (int) (90 * heat) << 24 | 0xFF8030, 0x00FF4000, Shader.TileMode.CLAMP));
+        c.drawCircle(sx, bcy, br * (1.6f + 2.4f * heat), p); p.setShader(null);
         for (int i = 0; i < (int) (20 * heat); i++) {                     // chispas
             float ex = sx + (rr.nextFloat() - 0.5f) * sh * 1.6f, ey = sy - rr.nextFloat() * H * 0.4f * heat;
             p.setColor(0xFFFFB040); c.drawCircle(ex, ey, (1 + rr.nextFloat() * 2) * d, p);
@@ -1111,7 +1113,8 @@ final class ClashCinematic extends View {
     private void aura(Canvas c, float cx, float footY, float h, int col, int core, long T, float power) {
         if (power <= 0.01f) return;
         boolean purple = (col & 0xFF) > ((col >> 16) & 0xFF), gold = !purple && ((col >> 8) & 0xFF) > 0xB0;
-        Bitmap sheet = purple ? auraS : gold ? auraO : null;
+        boolean fire = !purple && !gold && ((col >> 16) & 0xFF) > 0xD0;
+        Bitmap sheet = purple ? auraS : gold ? auraO : fire ? auraF : null;
         if (sheet != null) { auraSprite(c, sheet, purple ? 4 : 3, cx, footY, h, col, T, power); return; }
         float cy = footY - h * 0.48f, rx = h * 0.40f * (0.9f + 0.15f * power), ry = h * 0.56f * (0.9f + 0.1f * power);
         p.setStyle(Paint.Style.FILL);
