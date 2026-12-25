@@ -63,7 +63,7 @@ final class ClashCinematic extends View {
     private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;
     private final Bitmap kameO, cargaBolaO, cargaChispaO;              // onda naranja de Omegamon (Saiyagami)
     private long beamAge = -1;
-    private boolean raggedStart, raggedEnd;                             // el rayo naranja acaba en dientes de pixel                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
+    private boolean raggedStart, raggedEnd, whiteOnly;                  // whiteOnly: solo la franja blanca del rayo naranja                             // el rayo naranja acaba en dientes de pixel                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -665,13 +665,25 @@ final class ClashCinematic extends View {
             float open = ease((T - T_PUSH) / 300f);
             // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
             // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
-            float TH = h * 2.8f, hq = TH * 0.31f;
-            float sx0 = fx + TH * 0.30f;                                      // las mitades nacen dentro del rayo que llega
-            curvedBeam(c, sx0, fy - hq, 190, 12 + 18 * open, W * 2.2f, TH * 0.5f, T + 11, true);    // mitad de arriba (se curva hacia arriba)
-            curvedBeam(c, sx0, fy + hq, 170, -(10 + 16 * open), W * 2.2f, TH * 0.5f, T + 23, true); // mitad de abajo
-            raggedEnd = true;                                                  // el que llega acaba en dientes encima de ellas
-            beam(c, W * 2.0f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);
-            raggedEnd = false;
+            float TH = h * 2.8f, hq = TH * 0.135f;                           // las partes blancas de las mitades siguen la del rayo
+            // el rayo que llega acaba limpio en fx; las mitades salen de ahi (encima) y su blanco continua el blanco del rayo
+            beam(c, W * 2.0f, fy, fx - 1, fy, TH, 0xFFFF8A1E, T, false);
+            float bu = 22 + 16 * open, bd = -(20 + 14 * open);
+            curvedBeam(c, fx + TH * 0.02f, fy + hq, 162, bd, W * 2.2f, TH * 0.5f, T + 23, false); // mitad de abajo
+            curvedBeam(c, fx + TH * 0.02f, fy - hq, 198, bu, W * 2.2f, TH * 0.5f, T + 11, false); // mitad de arriba
+            whiteOnly = true;                                                  // el blanco de las dos por encima: nunca lo cruza el naranja
+            curvedBeam(c, fx + TH * 0.02f, fy + hq, 162, bd, W * 2.2f, TH * 0.5f, T + 23, false);
+            curvedBeam(c, fx + TH * 0.02f, fy - hq, 198, bu, W * 2.2f, TH * 0.5f, T + 11, false);
+            whiteOnly = false;
+            // horquilla blanca: une el blanco del rayo con el de las dos mitades donde se separan (en escalones de pixel)
+            float pu = Math.max(2, Math.round(3 * d / z)), wh = TH * 0.27f, fl = TH * 0.55f;
+            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFFF2F2F2); p.setAntiAlias(false);
+            for (float yy = -wh; yy < wh; yy += pu) {
+                float k2 = 1 - Math.abs(yy + pu / 2) / wh;                    // mas largo en el centro
+                float len2 = Math.round(fl * k2 / pu) * pu;
+                c.drawRect(fx - len2, fy + yy, fx + pu, fy + yy + pu + 1, p);
+            }
+            p.setAntiAlias(true);
             aura(c, sx, sy, hs, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - hs * 0.5f);
             ShadowFx.draw(c, sx, sy, hs, T, 255, 0, (T / 90) % 4 == 0);
@@ -1333,6 +1345,7 @@ final class ClashCinematic extends View {
         for (int layer = 0; layer < 3; layer++) {
             float th = thick * (layer == 0 ? 1.6f : layer == 1 ? 1f : 0.45f);
             if (layer == 0 && kameO != null && (col & 0xFF) <= ((col >> 16) & 0xFF)) continue;   // la onda naranja ya trae su brillo
+            if (whiteOnly) { beamSprite(c, x0, y0, len, thick, col, T, taper); break; }
             int cc = layer == 0 ? (((rayO != null ? 0x30 : 0x50) << 24) | (lighten(col) & 0xFFFFFF)) : layer == 1 ? col : 0xFFFFFFFF;
             Path pa = new Path();
             float tp = taper ? 4 : 1e6f;
@@ -1401,6 +1414,13 @@ final class ClashCinematic extends View {
             c.drawBitmap(kameO, src, dst, sp);
         } else headEnd = x0;
         float a0 = headEnd - 1, a1 = x0 + len;
+        if (whiteOnly) {                                                      // solo el blanco (filas 84..111 del sprite)
+            src.set(fi * fw + bodyFrom, 84, fi * fw + bodyTo, 112);
+            dst.set(a0, top + 84 * sc, a1, top + 112 * sc);
+            c.drawBitmap(kameO, src, dst, sp);
+            c.restore();
+            return;
+        }
         float R = Math.min(len * 0.3f, th * 0.35f);                          // zona de dientes en los extremos
         float m0 = raggedStart ? a0 + R : a0, m1 = raggedEnd ? a1 - R : a1;
         if (m1 > m0) {
