@@ -627,15 +627,27 @@ final class ClashCinematic extends View {
      */
     private void drawLanding(Canvas c, int W, int H, long T, float dt) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
-        drawSurface(c, W, H, T);
         float gx = W * 0.68f, gy = H * 0.80f, hEnd = H * 0.24f;
+        // la camara gira: el borde de la luna (que venia a la derecha, en vertical) acaba siendo el suelo de abajo
+        float rk = ease(Math.min(1, (T - T_LAND) / 650f)), rot = -90 * (1 - rk);
+        spaceBg(c, W, H, T);
+        c.save();
+        c.rotate(rot, gx, gy);                                              // gira alrededor del sitio del choque
+        if (rot < -1) {                                                     // mientras gira, el suelo sigue mas alla del encuadre
+            c.save(); c.translate(0, H * 0.6f); drawSurface(c, W, H, T); c.restore();
+            c.save(); c.translate(W * 0.9f, 0); drawSurface(c, W, H, T); c.restore();
+        }
+        drawSurface(c, W, H, T);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
         if (T < T_CRASH) {
-            float k = (T - T_LAND) / (float) (T_CRASH - T_LAND), kk = (float) Math.pow(k, 1.5);   // cae cada vez mas rapido
-            float x0 = W * 0.04f, y0 = H * 0.10f;
-            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.07f, hEnd, kk);
-            p.setColor(((int) (130 * k) << 24));                                 // su sombra en el suelo, que crece
+            float k = (T - T_LAND) / (float) (T_CRASH - T_LAND);
+            p.setColor(((int) (130 * k * rk) << 24));                            // su sombra en el suelo, que crece
             c.drawOval(new RectF(gx - W * 0.14f * k, gy - H * 0.012f * k, gx + W * 0.14f * k, gy + H * 0.014f * k), p);
+            c.restore();
+            // el, en pantalla: llega por la izquierda (como venia volando) y baja en diagonal hasta el suelo
+            float kk = (float) Math.pow(k, 1.4);
+            float x0 = W * 0.16f, y0 = H * 0.36f;
+            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.12f, hEnd, kk);
             float dx = gx - x0, dy = gy - y0, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
             trail(c, x - dx * W * 0.7f, y - hh * 0.5f - dy * W * 0.7f, x, y - hh * 0.5f, hh * 0.35f, 0xFFFFE6A0);
             aura(c, x, y, hh, 0xFFFFF2B0, 0xFFFFFFFF, T, 0.6f);
@@ -643,17 +655,18 @@ final class ClashCinematic extends View {
             c.rotate((1 - kk) * (T - T_LAND) * 0.7f, x, y - hh * 0.5f);         // da vueltas y se endereza al llegar
             omegaAt(c, "hurt", 3, x, y, hh, false);
             c.restore();
-        } else {
-            long e = T - T_CRASH;
-            if (!landBurst) { landBurst = true; burstDebris(gx, gy, T, W); }
-            p.setColor(0x99181C26);                                              // crater
-            c.drawOval(new RectF(gx - W * 0.24f, gy - H * 0.022f, gx + W * 0.24f, gy + H * 0.026f), p);
-            smoke(c, gx, gy - H * 0.04f, e, W);
-            if (e > 250) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (e - 250) / 450f * 0.8f));
-            omegaAt(c, e < 380 ? "hurt" : "idle", e < 380 ? 3 : (omega != null ? omega.frameAt("idle", T, true) : 0), gx, gy, hEnd, false);
-            debris(c, T, dt, gy);
-            impact(c, gx, gy - H * 0.06f, e, W * 0.8f, 0xFFFFF0B0);
+            return;
         }
+        long e = T - T_CRASH;
+        if (!landBurst) { landBurst = true; burstDebris(gx, gy, T, W); }
+        p.setColor(0x99181C26);                                                  // crater
+        c.drawOval(new RectF(gx - W * 0.24f, gy - H * 0.022f, gx + W * 0.24f, gy + H * 0.026f), p);
+        smoke(c, gx, gy - H * 0.04f, e, W);
+        if (e > 250) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (e - 250) / 450f * 0.8f));
+        omegaAt(c, e < 380 ? "hurt" : "idle", e < 380 ? 3 : (omega != null ? omega.frameAt("idle", T, true) : 0), gx, gy, hEnd, false);
+        debris(c, T, dt, gy);
+        impact(c, gx, gy - H * 0.06f, e, W * 0.8f, 0xFFFFF0B0);
+        c.restore();
     }
 
     /** La luna de lado y de lejos: el rayo sale de ella hacia el espacio; llega la estrella negra y choca contra el. */
