@@ -35,10 +35,18 @@ Omegamon: Sea lo que sea... ¡No te dejaré entrar en mi mundo!
 @si_pierde derrota
 @pose Omegamon normal
 Omegamon: Se acabó.
-???: Je...
-???: Je... je... je...
-Omegamon: ¿De qué te ríes?
-???: Ya... lo... he... vis... to...
+???: ......
+Omegamon: ...¿Por qué sigues en pie?
+???: ???
+Omegamon: Le he dado con todo lo que tengo. Con todo.
+Omegamon: Y aun así... mi cuerpo solo quiere salir disparado. Huir de aquí.
+???: ......
+@efecto temblor
+Omegamon: Me tiemblan las manos. Nunca... nunca había sentido algo así.
+Omegamon: ¿Esto es... miedo?
+???: ???
+@pose Omegamon espada
+Omegamon: ¡No! ¡No pienso retroceder!
 @quita todos
 @cinematica final
 @salta despues

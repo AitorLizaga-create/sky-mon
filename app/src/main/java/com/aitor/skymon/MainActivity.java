@@ -700,8 +700,16 @@ public class MainActivity extends Activity {
             @Override public void battle(int[] allies, int[] enemies, android.graphics.Bitmap bg, TalesView.ResultListener onResult) {
                 if (bg == null) bg = Data.areaBg(MainActivity.this, game.areaCur);
                 TalesView tv = new TalesView(MainActivity.this, allies, enemies, bg);
+                if (game.hasPet() && game.dead == 0) tv.setProgress(Math.min(game.level, game.levelCap()), game.xp, game.xpForNext());
                 tv.setListener(() -> overlay.removeView(tv));                       // salir del combate: vuelves a la historia
-                tv.setResultListener(won -> { overlay.removeView(tv); onResult.onResult(won); });
+                tv.setResultListener(won -> {
+                    if (won) {                                                     // premios de la pantalla de victoria
+                        if (game.hasPet() && game.dead == 0) game.gainXp(tv.xpGain());
+                        Social.add(MainActivity.this, "coins", tv.coinGain());
+                        game.save(MainActivity.this);
+                    }
+                    overlay.removeView(tv); onResult.onResult(won);
+                });
                 overlay.addView(tv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
             @Override public void cinematic(String name, Runnable done) {

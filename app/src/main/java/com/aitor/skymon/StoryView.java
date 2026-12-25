@@ -383,7 +383,7 @@ public class StoryView extends View {
         if (!choices.isEmpty()) drawChoices(c, W, H);
         if (showLog) drawLog(c, W, H);
         // avance automatico
-        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && !waitingCine && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) { Sfx.chin(getContext()); next(); }
+        if (auto && holdUntil == 0 && choices.isEmpty() && !ended && !waitingBattle && !waitingCine && typedAll(now) && now - lineAt > typeMs() + 1300 + text.length() * 25L) next();
         postInvalidateOnAnimation();
     }
 
@@ -643,6 +643,12 @@ public class StoryView extends View {
 
     private int blipN; private long blipAt;
 
+    /** Nombre del jugador: el de su cuenta (o "Tú" si no ha entrado). */
+    private String playerName() {
+        String n = Cloud.name(getContext());
+        return n == null || n.trim().isEmpty() ? "Tú" : n.trim();
+    }
+
     private void drawBox(Canvas c, int W, int H, float top, long now) {
         float m = 10 * d;
         RectF r = new RectF(m, top, W - m, H - m);
@@ -650,13 +656,14 @@ public class StoryView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor((Theme.ACCENT & 0xFFFFFF) | 0xAA000000); c.drawRoundRect(r, 14 * d, 14 * d, p);
         // nombre
         boolean me = low(speaker).equals("yo");
-        if (!speaker.isEmpty() && !me) {
+        if (!speaker.isEmpty()) {                                         // el protagonista lleva el nombre de la cuenta
+            String who = me ? playerName() : speaker;
             t.setTextSize(15 * d);
-            float nw = t.measureText(speaker) + 26 * d;
+            float nw = t.measureText(who) + 26 * d;
             RectF nr = new RectF(m + 14 * d, top - 16 * d, m + 14 * d + nw, top + 14 * d);
             p.setStyle(Paint.Style.FILL); p.setColor(Theme.ACCENT); c.drawRoundRect(nr, 10 * d, 10 * d, p);
             t.setStyle(Paint.Style.FILL); t.setColor(Theme.isLight(Theme.ACCENT) ? 0xFF101010 : 0xFFFFFFFF); t.setTextAlign(Paint.Align.LEFT);
-            c.drawText(speaker, nr.left + 13 * d, nr.centerY() + 5 * d, t);
+            c.drawText(who, nr.left + 13 * d, nr.centerY() + 5 * d, t);
         }
         // texto que se va escribiendo (con un sonidito por letra)
         int n = ended ? text.length() : (int) Math.min(text.length(), (now - lineAt) * CPS / 1000);
@@ -667,7 +674,7 @@ public class StoryView extends View {
             blipN = n;
         }
         t.setTextSize(16 * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFF2F4FA); t.setTextAlign(speaker.isEmpty() && ended ? Paint.Align.CENTER : Paint.Align.LEFT);
-        float tx = ended ? W / 2f : r.left + 18 * d, ty = top + (speaker.isEmpty() || low(speaker).equals("yo") ? 30 : 36) * d, lh = 22 * d, maxW = r.width() - 36 * d;
+        float tx = ended ? W / 2f : r.left + 18 * d, ty = top + (speaker.isEmpty() ? 30 : 36) * d, lh = 22 * d, maxW = r.width() - 36 * d;
         if (!speaker.isEmpty() || !ended) t.setTextAlign(Paint.Align.LEFT);
         if (speaker.isEmpty() && !ended) t.setColor(0xFFCFD6E6);                            // la narracion algo mas apagada
         for (int i = 0; i < 3; i++) if (speaks(i) && low(slot[i]).equals("sombra")) t.setColor(0xFFD2A6FF);   // la Sombra habla en morado
@@ -783,7 +790,7 @@ public class StoryView extends View {
         }
         long now = SystemClock.uptimeMillis();
         if (!typedAll(now)) { lineAt = now - typeMs(); blipN = text.length(); }   // primer toque: muestra la frase entera (sin el traqueteo)
-        else { Sfx.chin(getContext()); next(); }
+        else next();
         return true;
     }
 }

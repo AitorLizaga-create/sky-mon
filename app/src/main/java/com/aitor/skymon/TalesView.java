@@ -105,11 +105,22 @@ public class TalesView extends View {
     private float topH, arenaBot, stripTop, cell, boardTop, boardLeft;
     private final RectF rClose = new RectF(), rSpeed = new RectF(), rAttack = new RectF(), rGauge = new RectF(), rAgain = new RectF(), rExit = new RectF();
 
+    // estadisticas y premios para la pantalla de victoria
+    private long battleStart, endReal;
+    private int hitsDone, dmgDone, xpGain, coinGain, lvlNow = -1, xpNow, xpNext = 100;
+    private boolean fanfareBars;
+
+    /** Nivel y exp actuales del compañero (para la barra de puntos de la victoria). */
+    void setProgress(int level, int xp, int next) { lvlNow = level; xpNow = xp; xpNext = Math.max(1, next); }
+    int xpGain() { return won ? xpGain : 0; }
+    int coinGain() { return won ? coinGain : 0; }
+
     public TalesView(Context c, int[] allies, int[] enemies, Bitmap bg) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
         this.bg = bg;
         vnow = lastReal = SystemClock.uptimeMillis();
+        battleStart = vnow;
         speed = Game.prefs(c).getInt("talesSpeed", 1);
         px.setFilterBitmap(false); px.setDither(false); px.setAntiAlias(false);
         t.setTypeface(Theme.font());
@@ -371,6 +382,10 @@ public class TalesView extends View {
 
     private void finish(boolean win) {
         phase = END; won = win;
+        endReal = SystemClock.uptimeMillis(); fanfareBars = false;
+        boolean shadow = false; for (U u : en) if (u.id == SHADOW) shadow = true;
+        xpGain = Math.min(400, 30 + dmgDone / 6 + en.length * 10 + (shadow ? 120 : 0));
+        coinGain = 12 + en.length * 6 + (shadow ? 40 : 0) + Math.max(0, 6 - turn) * 2;
         for (U u : win ? en : al) { u.ko = true; u.koAt = vnow; }
         Sfx.fanfare(getContext()); Fx.large(getContext());
     }
@@ -1313,6 +1328,7 @@ public class TalesView extends View {
     }
 
     private void drawEnd(Canvas c, int W, int H) {
+        if (won) { drawVictory(c, W, H); return; }
         p.setStyle(Paint.Style.FILL); p.setColor(0xCC000000); c.drawRect(0, 0, W, H, p);
         num.setTextAlign(Paint.Align.CENTER); num.setTextSize(40 * d);
         num.setStyle(Paint.Style.STROKE); num.setStrokeWidth(6 * d); num.setColor(0xFF000000);
@@ -1331,6 +1347,123 @@ public class TalesView extends View {
         }
         pill(c, rAgain, "Otra vez", 0xFFE0701A);
         pill(c, rExit, "Salir", 0xFF34405C);
+    }
+
+    /**
+     * Victoria: caja en pixel art con los colores y la letra del tema; barra de puntos (exp del compañero), barra de
+     * dinero, estadisticas (tiempo, golpes, daño) y una flecha de "Siguiente".
+     */
+    private void drawVictory(Canvas c, int W, int H) {
+        long e = SystemClock.uptimeMillis() - endReal;
+        float in = Math.min(1, e / 350f);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(((int) (200 * in) << 24)); c.drawRect(0, 0, W, H, p);
+        float u = Math.max(2, Math.round(3 * d));                       // un "pixel" de la caja
+        float bw = Math.min(W - 24 * d, 360 * d), bh = (lvlNow >= 0 ? 73 : 67) * u, bx = (W - bw) / 2, by = H * 0.26f + (1 - ease01(in)) * 40 * d;
+        // titulo
+        num.setTextAlign(Paint.Align.CENTER); num.setTextSize(40 * d);
+        num.setStyle(Paint.Style.STROKE); num.setStrokeWidth(6 * d); num.setColor(0xFF000000);
+        float ty = by - 18 * d, pop = 1 + 0.25f * Math.max(0, 1 - e / 250f);
+        c.save(); c.scale(pop, pop, W / 2f, ty);
+        c.drawText("¡VICTORIA!", W / 2f, ty, num);
+        num.setStyle(Paint.Style.FILL); num.setColor(0xFFFFB13A);
+        c.drawText("¡VICTORIA!", W / 2f, ty, num);
+        c.restore();
+        RectF box = new RectF(bx, by, bx + bw, by + bh);
+        pixelBox(c, box, u, Theme.CARD, Theme.BORDER);
+        float x0 = bx + 6 * u, x1 = bx + bw - 6 * u, y = by + 9 * u;
+        t.setStyle(Paint.Style.FILL); t.setTextAlign(Paint.Align.LEFT);
+        // barras: se llenan una detras de otra
+        float kx = ease01((e - 450) / 900f), kc = ease01((e - 1150) / 800f);
+        if (kx >= 1 && kc >= 1 && !fanfareBars) { fanfareBars = true; Sfx.coin(getContext()); }
+        // 1. puntos (exp)
+        t.setTextSize(14 * d); t.setColor(Theme.TEXT);
+        c.drawText("PUNTOS", x0, y, t);
+        t.setTextAlign(Paint.Align.RIGHT); t.setColor(Theme.ACCENT);
+        c.drawText("+" + Math.round(xpGain * kx) + " exp", x1, y, t);
+        t.setTextAlign(Paint.Align.LEFT);
+        y += 6 * u;
+        float fromF = lvlNow >= 0 ? xpNow / (float) xpNext : 0, toRaw = lvlNow >= 0 ? (xpNow + xpGain) / (float) xpNext : Math.min(1, xpGain / 200f);
+        boolean lvUp = lvlNow >= 0 && toRaw >= 1;
+        float cur = fromF + (toRaw - fromF) * kx;
+        pixelBar(c, x0, y, x1, y + 4 * u, u, cur >= 1 ? cur % 1f : cur, 0xFF7FE3B0, cur >= 1 ? 0 : fromF);
+        y += 4 * u + 5 * u;
+        if (lvlNow >= 0) {
+            t.setTextSize(11 * d); t.setColor(Theme.TEXT2);
+            c.drawText("Nv " + lvlNow + (lvUp && kx >= 1 ? "  →  ¡SUBE DE NIVEL!" : ""), x0, y, t);
+            y += 6 * u;
+        }
+        // 2. dinero
+        t.setTextSize(14 * d); t.setColor(Theme.TEXT);
+        c.drawText("DINERO", x0, y, t);
+        t.setTextAlign(Paint.Align.RIGHT); t.setColor(0xFFFFD040);
+        c.drawText("+" + Math.round(coinGain * kc) + " 🪙", x1, y, t);
+        t.setTextAlign(Paint.Align.LEFT);
+        y += 6 * u;
+        pixelBar(c, x0, y, x1, y + 4 * u, u, kc * Math.min(1, coinGain / 80f), 0xFFFFC23A, 0);
+        y += 4 * u + 8 * u;
+        // 3. estadisticas
+        long secs = Math.max(1, (endReal - battleStart) / 1000);
+        String[][] st = {{"TIEMPO", (secs / 60) + ":" + String.format("%02d", secs % 60)}, {"GOLPES", String.valueOf(hitsDone)}, {"DAÑO", String.valueOf(dmgDone)}, {"TURNOS", String.valueOf(turn)}};
+        float colW = (x1 - x0) / 2f;
+        for (int i = 0; i < st.length; i++) {
+            float cx = x0 + (i % 2) * colW, cy = y + (i / 2) * 14 * u;
+            float a = ease01((e - 1700 - i * 120) / 250f);
+            t.setTextSize(11 * d); t.setColor((int) (255 * a) << 24 | (Theme.TEXT2 & 0xFFFFFF));
+            c.drawText(st[i][0], cx, cy, t);
+            t.setTextSize(16 * d); t.setColor((int) (255 * a) << 24 | (Theme.TEXT & 0xFFFFFF));
+            c.drawText(st[i][1], cx, cy + 6 * u, t);
+        }
+        // flecha "Siguiente"
+        float aw = 150 * d, ah = 40 * d, ax = W / 2f - aw / 2, ay = by + bh + 14 * d;
+        rAgain.setEmpty();
+        if (e > 1900) {
+            float bob = (float) Math.sin(e / 160.0) * 3 * d;
+            rExit.set(ax, ay, ax + aw, ay + ah);
+            Path ar = new Path();
+            float tip = ah * 0.55f;
+            ar.moveTo(ax + bob, ay); ar.lineTo(ax + aw - tip + bob, ay); ar.lineTo(ax + aw + bob, ay + ah / 2);
+            ar.lineTo(ax + aw - tip + bob, ay + ah); ar.lineTo(ax + bob, ay + ah); ar.close();
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000);
+            c.save(); c.translate(u, u); c.drawPath(ar, p); c.restore();
+            p.setColor(0xFFE0701A); c.drawPath(ar, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(Theme.light(0xFFE0701A, 0.45f)); c.drawPath(ar, p);
+            p.setStyle(Paint.Style.FILL);
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d); t.setColor(0xFFFFFFFF);
+            c.drawText("Siguiente ➜", ax + (aw - tip * 0.5f) / 2 + bob, ay + ah / 2 + 5 * d, t);
+        } else rExit.setEmpty();
+    }
+
+    private static float ease01(float f) { f = Math.max(0, Math.min(1, f)); return f * f * (3 - 2 * f); }
+
+    /** Caja con esquinas en escalera (pixel art), sombra y borde del color del tema. */
+    private void pixelBox(Canvas c, RectF r, float u, int fill, int border) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0x99000000);
+        c.drawRect(r.left + 2 * u, r.top + 2 * u, r.right + u, r.bottom + u, p);
+        p.setColor(border);
+        c.drawRect(r.left + u, r.top, r.right - u, r.bottom, p);
+        c.drawRect(r.left, r.top + u, r.right, r.bottom - u, p);
+        p.setColor(0xFF000000 | (Theme.DARK & 0xFFFFFF));
+        c.drawRect(r.left + 2 * u, r.top + u, r.right - 2 * u, r.bottom - u, p);
+        c.drawRect(r.left + u, r.top + 2 * u, r.right - u, r.bottom - 2 * u, p);
+        p.setColor(fill);
+        c.drawRect(r.left + 2 * u, r.top + 2 * u, r.right - 2 * u, r.bottom - 2 * u, p);
+        p.setColor(Theme.light(fill, 0.12f));                                 // brillo arriba
+        c.drawRect(r.left + 2 * u, r.top + 2 * u, r.right - 2 * u, r.top + 3 * u, p);
+    }
+
+    /** Barra pixel: hueco oscuro, relleno (que avanza en saltos de un pixel) y lo que ya tenia en mas apagado. */
+    private void pixelBar(Canvas c, float l, float tp, float r, float b, float u, float f, int col, float before) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF000000); c.drawRect(l, tp, r, b, p);
+        p.setColor(0xFF20283C); c.drawRect(l + u, tp + u, r - u, b - u, p);
+        float w = r - l - 2 * u;
+        float fw = Math.round(w * Math.max(0, Math.min(1, f)) / u) * u, bw0 = Math.round(w * Math.max(0, Math.min(1, before)) / u) * u;
+        if (fw > 0) {
+            p.setColor(col); c.drawRect(l + u, tp + u, l + u + fw, b - u, p);
+            p.setColor(Theme.light(col, 0.45f)); c.drawRect(l + u, tp + u, l + u + fw, tp + 2 * u, p);
+        }
+        if (bw0 > 0) { p.setColor(0x66000000); c.drawRect(l + u, tp + u, l + u + Math.min(bw0, fw), b - u, p); }
     }
 
     private void pill(Canvas c, RectF r, String s, int col) {
@@ -1361,7 +1494,11 @@ public class TalesView extends View {
             if (k.a2 != null) k.a2.lean = k.a.lean;
             k.b.lean = -side * 10 * (1 - eb) * Math.min(1, fb / 0.05f);
         } else if (e < DASH + k.fire) {
-            if (k.strong && !k.charged) { k.charged = true; Sfx.beam(getContext()); Fx.medium(getContext()); }   // "chiuuum" grave
+            if (k.strong && !k.charged) {                                  // "chiuuum": onda de Omegamon / de la Sombra
+                k.charged = true;
+                if (k.a.id == SHADOW) Sfx.ondaSombra(getContext()); else if (k.ranged) Sfx.ondaOmega(getContext()); else Sfx.beam(getContext());
+                Fx.medium(getContext());
+            }
             float f = (e - DASH) / (float) k.fire;
             float rec = side * 4 * d * (float) Math.sin(Math.min(1, f * 3) * Math.PI);
             k.a.x = ax - rec; k.a.y = my - off2;
@@ -1373,6 +1510,7 @@ public class TalesView extends View {
                 k.hit = true;
                 int s = k.a.ally ? 1 : 0;
                 hp[s] = Math.max(0, hp[s] - k.dmg);
+                if (k.a.ally) { hitsDone++; dmgDone += k.dmg; }
                 if (!k.a.ally) sp = Math.min(SP_MAX, sp + 1);          // recibir golpes tambien carga el especial
                 k.b.hitAt = now; shakeAt = now; shakeAmp = k.strong ? 13 : 7;
                 if (k.strong) flashAt = now;
@@ -1506,6 +1644,7 @@ public class TalesView extends View {
         }
         hp[0] = maxHp[0]; hp[1] = maxHp[1]; hpShown[0] = maxHp[0]; hpShown[1] = maxHp[1];
         sp = 0; turn = 1; target = 0; nums.clear(); choosing = false;
+        hitsDone = 0; dmgDone = 0; battleStart = SystemClock.uptimeMillis();
         startTurn();
     }
 }
