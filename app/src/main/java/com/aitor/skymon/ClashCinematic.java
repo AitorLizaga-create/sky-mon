@@ -60,7 +60,7 @@ final class ClashCinematic extends View {
     private final Bitmap moon, surface, espBody, espBlade;
     // sprites de efectos: auras, estrella de impacto, cargas y ondas (tales/efectos)
     private final Bitmap auraO, auraS, star, cargaO, cargaS, rayO, rayOH, rayOI, rayS, raySH, raySI;
-    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS;      // efectos de choque (bola electrica, onda, chispas)
+    private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -131,6 +131,7 @@ final class ClashCinematic extends View {
         raySI = Data.bitmap(c, "tales/efectos/rayo_sombra_inicio.png");
         raySH = Data.bitmap(c, "tales/efectos/rayo_sombra_cabeza.png");
         auraF = Data.bitmap(c, "tales/efectos/aura_fuego.png");
+        earth = Data.bitmap(c, "tales/fondos/tierra.png");
         bolaS = Data.bitmap(c, "tales/efectos/bola_sombra.png");
         chBola = Data.bitmap(c, "tales/efectos/choque_bola.png");
         chBolaM = Data.bitmap(c, "tales/efectos/choque_bola_morada.png");
@@ -919,22 +920,17 @@ final class ClashCinematic extends View {
     private void drawFall(Canvas c, int W, int H, long T) {
         float k = Math.min(1, (T - F_FALL) / (float) (F_END - 700 - F_FALL));
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF02030A, lerpCol(0xFF0A1430, 0xFF2A4A80, k), Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, W, H, p); p.setShader(null);
-        // la Tierra abajo, cada vez mas cerca
-        float R = W * lerp(1.6f, 3.4f, ease(k)), ecx = W * 0.5f, ecy = H + R * lerp(0.78f, 0.62f, ease(k));
-        p.setShader(new RadialGradient(ecx, ecy, R * 1.08f, 0x0060C8FF, 0x0060C8FF, Shader.TileMode.CLAMP));
-        p.setShader(new RadialGradient(ecx, ecy, R * 1.10f, 0xFF60C8FF, 0x0060C8FF, Shader.TileMode.CLAMP));
-        c.drawCircle(ecx, ecy, R * 1.10f, p);
-        p.setShader(new RadialGradient(ecx, ecy - R * 0.3f, R, 0xFF2E7FD0, 0xFF0B2A60, Shader.TileMode.CLAMP));
-        c.drawCircle(ecx, ecy, R, p); p.setShader(null);
-        Random r = new Random(8);
-        for (int i = 0; i < 18; i++) {                                    // nubes
-            double a = -Math.PI / 2 + (r.nextDouble() - 0.5) * 1.6;
-            float cr = R * (0.78f + r.nextFloat() * 0.2f);
-            float cx = ecx + (float) Math.cos(a) * cr, cy = ecy + (float) Math.sin(a) * cr;
-            p.setColor(0x66FFFFFF);
-            c.drawOval(new RectF(cx - R * 0.12f, cy - R * 0.02f, cx + R * 0.12f, cy + R * 0.02f), p);
+        c.drawColor(0xFF000000);
+        // la Tierra abajo (pixel art), cada vez mas cerca: se amplia desde abajo
+        if (earth != null) {
+            float z = lerp(1f, 1.9f, ease(k));
+            float eh = H * 0.56f * z, ew = eh * earth.getWidth() / earth.getHeight();
+            c.drawBitmap(earth, null, new RectF(W / 2f - ew / 2, H - eh, W / 2f + ew / 2, H), px);
+        } else {
+            p.setStyle(Paint.Style.FILL);
+            float R = W * lerp(1.6f, 3.4f, ease(k)), ecx = W * 0.5f, ecy = H + R * lerp(0.78f, 0.62f, ease(k));
+            p.setShader(new RadialGradient(ecx, ecy - R * 0.3f, R, 0xFF2E7FD0, 0xFF0B2A60, Shader.TileMode.CLAMP));
+            c.drawCircle(ecx, ecy, R, p); p.setShader(null);
         }
         // aire que pasa hacia arriba
         Random rr = new Random(T / 40);
