@@ -693,10 +693,10 @@ final class ClashCinematic extends View {
         float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos desde ahi
         beam(c, sx - dx * bt * 0.08f, sy - bq, bx, by - bq - W * 0.22f, bt * 0.5f, 0xFFFF8A1E, T + 11, false);
         beam(c, sx - dx * bt * 0.08f, sy + bq, bx, by + bq + W * 0.18f, bt * 0.5f, 0xFFFF8A1E, T + 23, false);
-        float h = H * 0.08f;
+        float h = H * 0.022f;                                                         // diminuta al lado de la luna
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
         ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
-        ball(c, sx + bt * 0.4f, sy, W * 0.04f, T);
+        ball(c, sx + bt * 0.1f, sy, W * 0.018f, T);
         c.restore();
     }
 
