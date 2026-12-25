@@ -62,7 +62,8 @@ final class ClashCinematic extends View {
     private final Bitmap auraO, auraS, star, cargaO, cargaS, rayO, rayOH, rayOI, rayS, raySH, raySI;
     private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;
     private final Bitmap kameO, cargaBolaO, cargaChispaO;              // onda naranja de Omegamon (Saiyagami)
-    private long beamAge = -1;                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
+    private long beamAge = -1;
+    private boolean raggedStart, raggedEnd;                             // el rayo naranja acaba en dientes de pixel                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -174,6 +175,7 @@ final class ClashCinematic extends View {
         if (cross(a, b, T_KFIRE)) { Sfx.ondaOmega(c); Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_KWIDE + 300)) Sfx.whoosh(c);
         if (cross(a, b, T_PUSH)) { Sfx.clash(c); Sfx.hit(c); Sfx.ondaSombra(c); Fx.large(c); naveId = Sfx.nave(c); }
+        if (cross(a, b, T_PUSH + PUSH_CLOSE + (long) (0.68f * (T_BREAK - T_PUSH - PUSH_CLOSE)))) { Sfx.clash(c); Sfx.hit(c); Fx.medium(c); }   // revienta el kamehameha
         if (cross(a, b, T_BREAK)) { Sfx.stopLoop(naveId); naveId = 0; Sfx.bigboom(c); Sfx.clash(c); Fx.large(c); }
         if (cross(a, b, T_HOLD)) { Sfx.auraOn(c); Music.aura(c, true); }
     }
@@ -664,9 +666,12 @@ final class ClashCinematic extends View {
             // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
             // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
             float TH = h * 2.8f, hq = TH * 0.31f;
-            beam(c, fx + TH * 0.08f, fy - hq, -W * 1.0f, fy - hq - H * 0.30f * open - h * 0.3f, TH * 0.5f, 0xFFFF8A1E, T + 11, false);   // mitad de arriba
-            beam(c, fx + TH * 0.08f, fy + hq, -W * 1.0f, fy + hq + H * 0.26f * open + h * 0.3f, TH * 0.5f, 0xFFFF8A1E, T + 23, false);  // mitad de abajo
-            beam(c, W * 2.0f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);                                         // llega de la luna (por encima)
+            float sx0 = fx + TH * 0.30f;                                      // las mitades nacen dentro del rayo que llega
+            curvedBeam(c, sx0, fy - hq, 190, 12 + 18 * open, W * 2.2f, TH * 0.5f, T + 11, true);    // mitad de arriba (se curva hacia arriba)
+            curvedBeam(c, sx0, fy + hq, 170, -(10 + 16 * open), W * 2.2f, TH * 0.5f, T + 23, true); // mitad de abajo
+            raggedEnd = true;                                                  // el que llega acaba en dientes encima de ellas
+            beam(c, W * 2.0f, fy, fx, fy, TH, 0xFFFF8A1E, T, false);
+            raggedEnd = false;
             aura(c, sx, sy, hs, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - hs * 0.5f);
             ShadowFx.draw(c, sx, sy, hs, T, 255, 0, (T / 90) % 4 == 0);
@@ -679,24 +684,52 @@ final class ClashCinematic extends View {
         }
         // de lejos: la Sombra, pequeña, avanza por el rayo hacia la luna
         float k = (T - T_PUSH - PUSH_CLOSE) / (float) (T_BREAK - T_PUSH - PUSH_CLOSE);
-        float e = k < 0.5f ? 2 * k * k : 1 - (float) Math.pow(-2 * k + 2, 2) / 2;     // le cuesta al principio y luego acelera
+        final float KB = 0.68f;                                        // aqui revienta el kamehameha
+        float kk = Math.min(1, k / KB), e = kk < 0.5f ? 2 * kk * kk : 1 - (float) Math.pow(-2 * kk + 2, 2) / 2;   // le cuesta y luego acelera
         float dx = -1f, dy = -0.12f, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
-        float dist = W * 1.55f * (1 - e);
+        float dStop = W * 0.62f;                                       // donde esta cuando lo rompe (aun lejos de la luna)
+        float dist = k < KB ? lerp(W * 1.55f, dStop, e) : dStop * (1 - (float) Math.pow((k - KB) / (1 - KB), 1.6));
+        boolean broken = k >= KB;
+        long tb = (long) ((k - KB) * (T_BREAK - T_PUSH - PUSH_CLOSE));
         float sx = ix + dx * dist, sy = iy + dy * dist;
         follow((sx + ix) / 2f - W * 0.1f, (sy + iy) / 2f, 0.55f, dt, 4f, W, H);
         spaceBg(c, W, H, T);
         c.save();
         applyCam(c, W, H);
         drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
-        float bt = W * 0.20f, bq = bt * 0.31f;
-        beam(c, ix, iy, sx, sy, bt, 0xFFFF8A1E, T);                                   // de la luna hasta la Sombra
-        float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                         // detras de ella, partido en dos desde ahi
-        beam(c, sx - dx * bt * 0.08f, sy - bq, bx, by - bq - W * 0.22f, bt * 0.5f, 0xFFFF8A1E, T + 11, false);
-        beam(c, sx - dx * bt * 0.08f, sy + bq, bx, by + bq + W * 0.18f, bt * 0.5f, 0xFFFF8A1E, T + 23, false);
+        float bt = W * 0.045f, bq = bt * 0.31f;                         // a escala con la luna
+        if (!broken) {
+            beam(c, ix, iy, sx, sy, bt, 0xFFFF8A1E, T);                               // de la luna hasta la Sombra
+            float bx = sx + dx * W * 2.6f, by = sy + dy * W * 2.6f;                     // detras de ella, partido en dos desde ahi
+            beam(c, sx - dx * bt * 0.08f, sy - bq, bx, by - bq - W * 0.22f, bt * 0.5f, 0xFFFF8A1E, T + 11, false);
+            beam(c, sx - dx * bt * 0.08f, sy + bq, bx, by + bq + W * 0.18f, bt * 0.5f, 0xFFFF8A1E, T + 23, false);
+        } else {
+            // el rayo revienta en pedazos de pixel que salen despedidos y se apagan; la Sombra sigue sola hacia la luna
+            float bx0 = ix + dx * dStop, by0 = iy + dy * dStop;
+            float f = Math.min(1, tb / 650f), u = Math.max(2, Math.round(3 * d));
+            Random pr = new Random(77);
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 140; i++) {
+                float along = pr.nextFloat() * 1.4f - 0.15f;                   // a lo largo de donde estaba el rayo
+                float px0 = lerp(ix, bx0 + dx * W * 1.4f, along), py0 = lerp(iy, by0 + dy * W * 1.4f, along) + (pr.nextFloat() - 0.5f) * bt;
+                float vx = (pr.nextFloat() - 0.5f) * W * 0.5f, vy = (pr.nextFloat() - 0.5f) * W * 0.6f;
+                float qx = Math.round((px0 + vx * f) / u) * u, qy = Math.round((py0 + vy * f) / u) * u;
+                int a = (int) (255 * (1 - f));
+                if (a <= 0) break;
+                int col = i % 3 == 0 ? 0xFFFFF4D0 : i % 3 == 1 ? 0xFFFFA020 : 0xFFFF6A00;
+                p.setColor((a << 24) | (col & 0xFFFFFF));
+                float sz = (1 + pr.nextInt(3)) * u;
+                c.drawRect(qx, qy, qx + sz, qy + sz, p);
+            }
+            if (tb < 260) impact(c, bx0, by0, tb, W * 0.35f, 0xFFFFD040);
+            p.setColor(0x88B04CFF);                                            // estela morada hacia la luna
+            p.setStrokeWidth(Math.max(2, 2 * d)); p.setStyle(Paint.Style.STROKE);
+            c.drawLine(sx - dx * W * 0.18f, sy - dy * W * 0.18f, sx, sy, p); p.setStyle(Paint.Style.FILL);
+        }
         float h = H * 0.022f;                                                         // diminuta al lado de la luna
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
         ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
-        ball(c, sx + bt * 0.1f, sy, W * 0.018f, T);
+        if (!broken) ball(c, sx + bt * 0.1f, sy, W * 0.018f, T);
         c.restore();
     }
 
@@ -1355,22 +1388,82 @@ final class ClashCinematic extends View {
         int fi = beamAge >= 0 && beamAge < 240 ? (int) (beamAge / 80) : 3 + (int) ((T / 80) % 4);
         float sc = th * 1.25f / 69f;                                         // el cuerpo del sprite mide 69 px de alto
         float top = y0 - 98 * sc, bot = top + fh * sc;                        // centro del cuerpo: fila 98
+        float bTop = y0 - 34.5f * sc, bBot = y0 + 34.5f * sc;                 // bordes del cuerpo
         int bodyFrom = fw - 7, bodyTo = fw - 2;
         float back = 22 * sc;                                                 // el anillo queda un poco detras de la boca
         float headEnd = x0 - back + bodyFrom * sc;
+        float u = Math.max(2, Math.round(Math.min(4.5f * d, Math.max(2.5f * d, sc * 0.9f))));   // un "pixel" de los bordes
         c.save();
-        c.clipRect(x0 - back - 2, top - 2, x0 + len, bot + 2);
+        c.clipRect(x0 - back - 2, top - 4 * u, x0 + len, bot + 4 * u);
         if (taper) {
             src.set(fi * fw, 0, fi * fw + bodyFrom, fh);
             dst.set(x0 - back, top, headEnd, bot);
             c.drawBitmap(kameO, src, dst, sp);
         } else headEnd = x0;
-        if (x0 + len > headEnd) {
+        float a0 = headEnd - 1, a1 = x0 + len;
+        float R = Math.min(len * 0.3f, th * 0.35f);                          // zona de dientes en los extremos
+        float m0 = raggedStart ? a0 + R : a0, m1 = raggedEnd ? a1 - R : a1;
+        if (m1 > m0) {
             src.set(fi * fw + bodyFrom, 0, fi * fw + bodyTo, fh);
-            dst.set(headEnd - 1, top, x0 + len, bot);
+            dst.set(m0, top, m1, bot);
             c.drawBitmap(kameO, src, dst, sp);
         }
+        if (raggedStart || raggedEnd) {                                       // filas de un pixel que acaban a distinta altura
+            int rows = (int) Math.ceil((bBot - bTop) / u);
+            for (int r = 0; r < rows; r++) {
+                float ry = bTop + r * u;
+                int sy0 = (int) ((ry - top) / sc), sy1 = Math.max(sy0 + 1, (int) ((ry + u - top) / sc));
+                src.set(fi * fw + bodyFrom, sy0, fi * fw + bodyTo, Math.min(fh, sy1));
+                Random rr = new Random(r * 7919L + (T / 90) * 31);
+                if (raggedEnd) {
+                    float e = m1 + Math.round(rr.nextFloat() * R / u) * u;
+                    dst.set(m1 - 1, ry, e, ry + u); c.drawBitmap(kameO, src, dst, sp);
+                }
+                if (raggedStart) {
+                    float st = m0 - Math.round(rr.nextFloat() * R / u) * u;
+                    dst.set(st, ry, m0 + 1, ry + u); c.drawBitmap(kameO, src, dst, sp);
+                }
+            }
+        }
+        // bordes de arriba y de abajo: pixelitos que salen y parpadean (nada difuminado)
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        float from = taper ? headEnd : a0;
+        int cols = (int) ((a1 - from) / u);
+        long tk = T / 70;
+        for (int i = 0; i < cols && i < 900; i++) {
+            Random rr = new Random(i * 1013L + tk * 7);
+            float x = from + i * u;
+            for (int side = 0; side < 2; side++) {
+                int hgt = rr.nextInt(4);                                     // 0..3 pixeles hacia fuera
+                if (hgt == 0) continue;
+                float e0 = side == 0 ? bTop : bBot;
+                for (int k = 0; k < hgt; k++) {
+                    p.setColor(k == 0 ? 0xFFFF9A1A : k == 1 ? 0xFFFF7A00 : 0xFFE0500A);
+                    float yy = side == 0 ? e0 - (k + 1) * u : e0 + k * u;
+                    c.drawRect(x, yy, x + u, yy + u, p);
+                }
+                if (rr.nextInt(7) == 0) {                                    // una chispa suelta
+                    p.setColor(0xFFFFD060);
+                    float yy = side == 0 ? e0 - (hgt + 2) * u : e0 + (hgt + 1) * u;
+                    c.drawRect(x, yy, x + u, yy + u, p);
+                }
+            }
+        }
         c.restore();
+    }
+
+    /** Rayo que se va curvando: tramos seguidos (sin dientes entre ellos) que giran poco a poco. */
+    private void curvedBeam(Canvas c, float x, float y, float dirDeg, float bendDeg, float len, float th, long T, boolean ragged) {
+        int n = 8;
+        float seg = len / n, a = dirDeg;
+        for (int i = 0; i < n; i++) {
+            double r = Math.toRadians(a);
+            float nx = x + (float) Math.cos(r) * seg, ny = y + (float) Math.sin(r) * seg;
+            raggedStart = ragged && i == 0;
+            beam(c, x, y, nx + (float) Math.cos(r) * th * 0.25f, ny + (float) Math.sin(r) * th * 0.25f, th, 0xFFFF8A1E, T, false);
+            raggedStart = false;
+            x = nx; y = ny; a += bendDeg / n;
+        }
     }
 
     /** Bola de energia donde chocan dos fuerzas: la bola electrica y, de vez en cuando, la onda de choque. */
