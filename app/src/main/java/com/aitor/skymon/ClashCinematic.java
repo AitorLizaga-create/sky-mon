@@ -265,7 +265,7 @@ final class ClashCinematic extends View {
         if (Math.abs(TF - F_SLASH) <= QTE_WIN) {
             qteOk = true; qteOkAt = now;
             fShift += TF - F_SLASH;                             // el espadazo sale justo ahora
-            Sfx.crystal(getContext()); Fx.large(getContext());
+            Fx.large(getContext());                             // (el sonido es el del espadazo)
         } else qteMiss(now);
     }
 
@@ -789,10 +789,9 @@ final class ClashCinematic extends View {
         for (long at : F_CLASH) if (cross(a, b, at)) { Sfx.trueno(c); Fx.large(c); }
         if (cross(a, b, F_SWORD + 200)) Sfx.auraOn(c);
         for (int k = 0; k < 3; k++) if (cross(a, b, F_STEP + k * F_STEP_LEN)) { Sfx.shing(c, 1.15f - k * 0.25f); if (k == 2) Sfx.bigboom(c); Fx.large(c); }
-        if (cross(a, b, F_DASH)) { Sfx.whoosh(c); Sfx.auraOn(c); Sfx.ondaSombra(c); }
-        if (cross(a, b, F_SLASH)) Sfx.whoosh(c);
-        if (cross(a, b, F_SLASH + 60)) { Sfx.hit(c); Sfx.bigboom(c); Fx.large(c); }
-        if (cross(a, b, F_FALL)) naveId = Sfx.nave(c);
+        if (cross(a, b, F_DASH)) { Sfx.whoosh(c); Sfx.auraOn(c); }
+        if (cross(a, b, F_SLASH + 60)) { Sfx.shing(c, 0.5f); Fx.large(c); }   // el espadazo: un solo "piaum" grave
+        if (onlyFall && cross(a, b, F_FALL)) naveId = Sfx.nave(c);
         if (cross(a, b, F_END - 500)) { Sfx.stopLoop(naveId); naveId = 0; }
     }
 
@@ -928,11 +927,11 @@ final class ClashCinematic extends View {
         // la Sombra se lanza desde la derecha y recibe el golpe
         if (T >= F_DASH) {
             float k = Math.min(1, (T - F_DASH) / (float) (F_SLASH + 60 - F_DASH));
-            float tx = hx + h * 0.55f, ty = hy - h * L * 0.55f;             // llega a la hoja (a la vista)
-            float sx = lerp(ax + W * 2.6f, tx, k * k), sy = lerp(ay - H * 1.6f, ty, k * k);
+            float tx = hx + h * 0.55f, ty = hy - h * L * 0.40f;             // llega a la hoja (a la vista)
+            float sx = lerp(ax + W * 2.4f, tx, k * k), sy = lerp(ay + H * 1.0f, ty, k * k);   // viene de abajo a la derecha
             float sh = h * 0.9f;
             if (T < F_SLASH + 60) {
-                blackStar(c, sx + W * 0.6f, sy - H * 0.4f, sx, sy - sh * 0.5f, 2.2f, T);
+                blackStar(c, sx + W * 0.6f, sy + H * 0.4f, sx, sy - sh * 0.5f, 2.2f, T);   // la cola queda abajo a la derecha
                 aura(c, sx, sy, sh, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.5f);
                 ShadowFx.draw(c, sx, sy, sh, T, 255, 0, false);
             } else {                                                          // sale despedida hacia abajo (a la Tierra)
