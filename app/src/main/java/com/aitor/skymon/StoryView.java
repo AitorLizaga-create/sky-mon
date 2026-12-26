@@ -610,7 +610,7 @@ public class StoryView extends View {
             // a la misma escala que el retrato que haya en pantalla: de la cabeza a la cintura mide lo mismo
             float upper = H * 0.36f;
             for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { upper = f.getHeight() * WAIST * portraitScale(f, W, H); break; } }
-            float g = upper / 28f;                                      // la cintura de la Sombra esta en la fila 28 de 43
+            float g = upper * 0.78f / 28f;                              // algo mas pequeña que el retrato (cintura en la fila 28 de 43)
             float sx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);
             ShadowFx.draw(c, sx, waistY(boxTop, H) + 15 * g, 43 * g, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
             return;
