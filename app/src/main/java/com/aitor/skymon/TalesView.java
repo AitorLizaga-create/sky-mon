@@ -1219,7 +1219,8 @@ public class TalesView extends View {
             c.drawText(nm, l + s + 9 * d, cy + 3.5f * d, t);
             int nc = dm >= 25 ? 0xFFFF8A1E : dm > 0 ? 0xFFFFFFFF : 0xFF5A6478;
             num.setColor((nc & 0xFFFFFF) | ((int) (255 * aa) << 24));
-            c.drawText(dmS, l + s + 9 * d + t.measureText(nm) + 9 * d, cy + 4.5f * d, num);
+            num.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(dmS, l + cw - 6 * d, cy + 4.5f * d, num);                 // el daño al final de la linea, a la derecha
             num.setTextAlign(Paint.Align.CENTER);
         }
     }
