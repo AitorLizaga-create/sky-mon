@@ -878,7 +878,7 @@ final class ClashCinematic extends View {
     private void drawSword(Canvas c, int W, int H, long T) {
         float ax = W * 0.28f, ay = H * 0.76f;                                  // Omegamon a la izquierda
         int step = T < F_STEP ? -1 : (int) Math.min(2, (T - F_STEP) / F_STEP_LEN);
-        float[] zs = {1f, 0.58f, 0.29f}, ls = {0.7f, 1.9f, 5.0f};          // la camara se aleja mas
+        float[] zs = {1f, 0.58f, 0.30f}, ls = {0.6f, 1.5f, 3.3f};          // la camara se aleja mas; espada no tan alta
         float z = 1, L = 0;
         if (step >= 0) {
             long se = T - (F_STEP + step * F_STEP_LEN);
