@@ -12,8 +12,8 @@ import android.graphics.Shader;
 import java.util.Random;
 
 /**
- * La Sombra de la historia: una figura algo humana hecha de pixeles negros y grises, bugueada (filas que se
- * desplazan, pixeles que parpadean, las piernas deshaciendose en particulas) y con brillos morados.
+ * La Sombra de la historia: una criatura encorvada de humo negro y gris, con la cola enroscada en vez de piernas,
+ * brazos largos y finos con garras, un ojo naranja y humo que le sale de la espalda; mira a la izquierda.
  * Se dibuja en pixel art escalado (sin suavizar); los fotogramas se generan una vez y se reutilizan.
  */
 final class ShadowFx {
@@ -26,87 +26,139 @@ final class ShadowFx {
     private static final Paint px = new Paint(), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     static { px.setFilterBitmap(false); px.setAntiAlias(false); px.setDither(false); }
 
-    /** Silueta base (en unidades de la rejilla gruesa, con decimales): cabeza, hombros anchos, brazos con garras, piernas. */
-    private static boolean body(float x, float y) {
-        float cx = GW / 2f - 0.5f, dx = x - cx;
-        if (y <= 11) { float ex = dx / 4.2f, ey = (y - 6) / 5.2f; return ex * ex + ey * ey <= 1; }       // cabeza
-        if (y <= 13) return Math.abs(dx) <= 2;                                                       // cuello
-        if (y <= 28) {                                                                                // torso
-            float hw = y < 16 ? 4 + (y - 13) * 1.8f : 9.2f - (y - 16) * 0.33f;
-            if (Math.abs(dx) <= hw) return true;
-        }
-        if (y >= 14 && y <= 37) {                                                                     // brazos
-            float ac = 10.6f + (y - 14) * 0.09f, w = y > 33 ? 1.0f : 1.5f;
-            if (Math.abs(Math.abs(dx) - ac) <= w) return true;
-            if (y >= 34 && (Math.abs(Math.abs(dx) - ac - 1.4f) <= 0.5f || Math.abs(Math.abs(dx) - ac + 1.4f) <= 0.5f)) return true;  // garras
-        }
-        if (y > 28 && y <= 44) return Math.abs(Math.abs(dx) - 3.2f) <= 2.0f - (y - 28) * 0.04f;      // piernas
-        return false;
+    // ---------- forma (en unidades de la rejilla gruesa, mirando a la izquierda) ----------
+    private static float seg(float px, float py, float ax, float ay, float bx, float by) {
+        float vx = bx - ax, vy = by - ay, t = ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy);
+        t = Math.max(0, Math.min(1, t));
+        float dx = px - ax - vx * t, dy = py - ay - vy * t;
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+    /** Trazo que adelgaza de ra a rb: >0 dentro. */
+    private static float cap(float px, float py, float ax, float ay, float bx, float by, float ra, float rb) {
+        float vx = bx - ax, vy = by - ay, t = ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy);
+        t = Math.max(0, Math.min(1, t));
+        return ra + (rb - ra) * t - seg(px, py, ax, ay, bx, by);
+    }
+    private static float ell(float px, float py, float cx, float cy, float rx, float ry, float rot) {
+        float c = (float) Math.cos(rot), s = (float) Math.sin(rot), dx = px - cx, dy = py - cy;
+        float u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry;
+        return (1 - (float) Math.sqrt(u * u + v * v)) * Math.min(rx, ry);
+    }
+    private static float hash(int x, int y) {
+        int h = x * 374761393 + y * 668265263; h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0xFFFF) / 65535f;
+    }
+    /** Ruido suave (valor interpolado), 0..1. */
+    private static float noise(float x, float y) {
+        int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
+        float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+        float a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+        return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
     }
 
-    /** ¿Pixel fino (x, y) dentro de la silueta? */
-    private static boolean in(int x, int y) { return body((x + 0.5f) / R, (y + 0.5f) / R); }
+    static final int NONE = 0, BODY = 1, ARM = 2, TAIL = 3, SMOKE = 4;
+
+    /** Que hay en el punto (x, y) en el fotograma f: cuerpo encorvado, humo en la espalda, cola y brazos con garras. */
+    private static int body(float x, float y, int f) {
+        float t = f / (float) FRAMES * 6.2832f;
+        // brazos finos y largos con tres garras (por delante del cuerpo)
+        float arm = Math.max(Math.max(cap(x, y, 13.5f, 26.5f, 10.5f, 32, 0.62f, 0.5f), cap(x, y, 10.5f, 32, 8.2f, 38.6f, 0.5f, 0.42f)),
+                             Math.max(cap(x, y, 14.5f, 27, 9.5f, 30.6f, 0.62f, 0.5f), cap(x, y, 9.5f, 30.6f, 4.6f, 33.6f, 0.5f, 0.42f)));
+        float[][] hands = {{8.2f, 38.6f, 1.9f}, {4.6f, 33.6f, 2.5f}};
+        for (float[] hd : hands) for (int k = -1; k <= 1; k++) {
+            double a = hd[2] + k * 0.42;
+            arm = Math.max(arm, cap(x, y, hd[0], hd[1], hd[0] + (float) Math.cos(a) * 2.1f, hd[1] + (float) Math.sin(a) * 2.1f, 0.38f, 0.16f));
+        }
+        if (arm > 0) return ARM;
+        // cola: sale de la parte baja y se enrosca hacia la derecha
+        float tail = Math.max(Math.max(cap(x, y, 19.6f, 33.5f, 18.8f, 38.6f, 1.9f, 1.25f), cap(x, y, 18.8f, 38.6f, 22.5f, 41.6f, 1.25f, 0.9f)),
+                              Math.max(cap(x, y, 22.5f, 41.6f, 26.6f, 41.2f, 1.05f, 0.62f), cap(x, y, 26.6f, 41.2f, 27.8f, 39.4f, 0.62f, 0.3f)));
+        // cuerpo encorvado: joroba, cabeza con hocico ganchudo y parte baja
+        float n = (noise(x * 0.55f, y * 0.55f) - 0.5f) * 1.5f;          // borde irregular, como humo
+        float bd = Math.max(ell(x, y, 18.2f, 22.2f, 7.0f, 5.9f, -0.45f), ell(x, y, 20.2f, 17.6f, 5.4f, 4.6f, -0.2f));
+        bd = Math.max(bd, cap(x, y, 16.5f, 21.5f, 10.5f, 24.2f, 3.3f, 2.8f));          // cuello hacia delante
+        bd = Math.max(bd, ell(x, y, 9.4f, 24.6f, 3.9f, 3.0f, 0.25f));                  // cabeza
+        bd = Math.max(bd, cap(x, y, 8.2f, 25.6f, 5.4f, 28.2f, 1.5f, 0.45f));           // hocico hacia abajo
+        bd = Math.max(bd, cap(x, y, 19.4f, 27, 19.6f, 31, 3.2f, 2.4f));                // vientre
+        bd = Math.max(bd, ell(x, y, 20.2f, 31.6f, 3.3f, 2.8f, 0.3f));                  // bulto bajo, de donde sale la cola
+        if (y > 17) bd += n * 0.8f;
+        // humo que sale de la espalda (se mueve en cada fotograma)
+        float wob = (float) Math.sin(y * 0.55f + t) * 0.9f * Math.max(0, (17 - y) / 10f);
+        float sm = Math.max(cap(x - wob, y, 19.5f, 15.5f, 20.6f, 6.5f, 2.6f, 0.5f), cap(x - wob * 1.3f, y, 23, 16, 26.2f, 9.6f, 1.9f, 0.35f));
+        sm = Math.max(sm, cap(x - wob * 0.7f, y, 16.5f, 17.5f, 15.6f, 11.5f, 1.4f, 0.3f));
+        sm += (noise(x * 0.8f, y * 0.8f - t * 0.6f) - 0.5f) * 1.8f;
+        if (bd > 0) return BODY;
+        if (tail > 0) return TAIL;
+        if (sm > 0) return SMOKE;
+        return NONE;
+    }
+
+    private static int at(int x, int y, int f) { return body((x + 0.5f) / R, (y + 0.5f) / R, f); }
+
+    // grises del cuerpo (oscuro -> claro), brazos verdinegros y cola negra
+    private static final int[] GRAY = {0xFF0B0B0E, 0xFF18181C, 0xFF25252B, 0xFF333339, 0xFF434349, 0xFF55555C, 0xFF6B6B73};
+    private static final int[] ARMC = {0xFF061514, 0xFF0F2A2E, 0xFF1A4250, 0xFF285E6E};
 
     private static Bitmap frame(int f) {
         if (frames[f] != null) return frames[f];
         Random r = new Random(f * 7919L + 13);
         int gw = GW * R, gh = GH * R, bw = BW * R, bh = BH * R, pad = PAD * R;
+        int[] mat = new int[gw * gh];
+        for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) mat[y * gw + x] = at(x, y, f);
         int[] pix = new int[bw * bh];
         int[] shift = new int[gh];
-        for (int k = 0; k < 3 + r.nextInt(3); k++) {                       // bandas desplazadas (el "bug"), mas finas
-            int y0 = 3 * R + r.nextInt(gh - 8 * R), hh = 1 + r.nextInt(2 * R), off = (r.nextBoolean() ? 1 : -1) * (1 + r.nextInt(3 * R));
+        for (int k = 0; k < 2 + r.nextInt(2); k++) {                       // alguna banda desplazada (el "bug")
+            int y0 = 8 * R + r.nextInt(gh - 14 * R), hh = 1 + r.nextInt(R), off = (r.nextBoolean() ? 1 : -1) * (1 + r.nextInt(2 * R));
             for (int y = y0; y < y0 + hh && y < gh; y++) shift[y] = off;
         }
-        int scan = r.nextInt(gh);                                          // una fila mas clara, como una linea de escaneo
-        // venas moradas que recorren el cuerpo (caminos al azar, fijos para todos los fotogramas salvo un brillo)
-        Random vr = new Random(77);
-        boolean[] vein = new boolean[gw * gh];
-        for (int v = 0; v < 9; v++) {
-            float x = gw / 2f + (vr.nextFloat() - 0.5f) * gw * 0.35f, y = 14 * R + vr.nextFloat() * 14 * R;
-            double ang = vr.nextDouble() * Math.PI * 2;
-            for (int st = 0; st < 26 * R; st++) {
-                ang += (vr.nextFloat() - 0.5f) * 0.7f;
-                x += (float) Math.cos(ang); y += (float) Math.sin(ang) * 0.8f;
-                int ix = (int) x, iy = (int) y;
-                if (ix < 0 || iy < 0 || ix >= gw || iy >= gh || !in(ix, iy)) break;
-                vein[iy * gw + ix] = true;
-            }
-        }
-        float cxf = gw / 2f;
         for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) {
-            if (!in(x, y)) continue;
-            if (y > 34 * R && r.nextFloat() < (y - 34f * R) / (13f * R)) continue;   // las piernas se deshacen
-            if (r.nextFloat() < 0.03f) continue;                            // huecos que parpadean
-            boolean edge = !in(x - 1, y) || !in(x + 1, y) || !in(x, y - 1) || !in(x, y + 1);
-            // sombreado: luz morada desde arriba a la izquierda, mas oscuro abajo a la derecha
-            float lit = 0.5f - (x - cxf) / gw * 0.9f - (y / (float) gh - 0.4f) * 0.6f;
-            float q = r.nextFloat() * 0.75f + lit * 0.35f;
-            int col = q < 0.38f ? 0xFF050408 : q < 0.55f ? 0xFF0E0C14 : q < 0.68f ? 0xFF1C1925 : q < 0.78f ? 0xFF2C2836 : q < 0.84f ? 0xFF3E3A4A : 0xFF524C60;
-            if (r.nextFloat() < 0.025f) col = r.nextFloat() < 0.7f ? 0xFFB04CFF : 0xFFE7A8FF;          // chispas moradas
-            if (vein[y * gw + x]) col = ((y / R + f) % 5 == 0) ? 0xFFC77DFF : 0xFF6A2FA8;              // venas (con pulso)
-            if (edge) {
-                boolean litEdge = !in(x - 1, y) || !in(x, y - 1);
-                col = litEdge ? (r.nextFloat() < 0.6f ? 0xFF9A45E8 : 0xFFC88BFF) : (r.nextFloat() < 0.5f ? 0xFF3A1C5C : 0xFF4B2470);
+            int m = mat[y * gw + x];
+            if (m == NONE) continue;
+            float cx = (x + 0.5f) / R, cy = (y + 0.5f) / R;
+            boolean up = y == 0 || mat[(y - 1) * gw + x] == NONE, left = x == 0 || mat[y * gw + x - 1] == NONE;
+            boolean down = y == gh - 1 || mat[(y + 1) * gw + x] == NONE, right = x == gw - 1 || mat[y * gw + x + 1] == NONE;
+            // sombreado por zonas: luz desde arriba, manchas suaves y un poco de grano
+            float lit = 0.74f - (cy - 12) / 42f - (cx - 12) / 60f;
+            float q = lit + (noise(cx * 0.45f, cy * 0.45f) - 0.5f) * 0.55f + (hash(x * 3 + f, y * 5) - 0.5f) * 0.12f;
+            if (up) q += 0.22f; else if (y > 1 && mat[(y - 2) * gw + x] == NONE) q += 0.1f;   // borde de arriba iluminado
+            if (down || right) q -= 0.2f;
+            int col;
+            if (m == ARM) col = ARMC[Math.max(0, Math.min(3, (int) ((q + 0.25f) * 3.2f)))];
+            else if (m == TAIL) col = (up && q > 0.15f) ? GRAY[2] : hash(x, y * 7) < 0.85f ? 0xFF030304 : GRAY[1];
+            else {
+                if (m == SMOKE) { q -= 0.12f; if (hash(x + f * 31, y) < (12 - cy) / 14f) continue; }   // el humo se deshace arriba
+                col = GRAY[Math.max(0, Math.min(6, (int) (q * 7.2f)))];
             }
-            if (y / R == scan / R) col = mixPurple(col);
+            if ((left || up || down || right) && m != ARM) {               // borde morado tenue (para que se lea sobre fondos oscuros)
+                float rim = noise(cx * 0.9f + f * 0.3f, cy * 0.9f);
+                if (left || up) col = rim < 0.55f ? 0xFF6A3AA0 : 0xFF4A2A6E; else if (rim < 0.5f) col = 0xFF2E1848;
+            }
             int bx = x + pad + shift[y], by = y + 2 * R;
-            if (bx >= 0 && bx < bw) pix[by * bw + bx] = col;
+            if (bx >= 0 && bx < bw && by < bh) pix[by * bw + bx] = col;
         }
-        if (f % 6 != 0) {                                                  // ojos: rendijas brillantes con halo (a veces parpadean)
-            int eyeY = 6 * R + 2 * R, sh = shift[6 * R];
-            for (int e = 0; e < 2; e++) {
-                int ex = (e == 0 ? 12 : 17) * R + pad + sh;
-                for (int yy = -1; yy <= 1; yy++) for (int xx = -2; xx <= 3; xx++) {
-                    int px0 = ex + xx, py0 = eyeY + yy;
-                    if (px0 < 0 || px0 >= bw || py0 < 0 || py0 >= bh) continue;
-                    boolean core = yy == 0 && xx >= -1 && xx <= 2;
-                    pix[py0 * bw + px0] = core ? 0xFFFFE6FF : (Math.abs(yy) == 1 && xx >= -1 && xx <= 2 ? 0xFFC77DFF : 0xFF6A2FA8);
-                }
+        if (f % 7 != 3) {                                                  // ojo naranja brillante (a veces parpadea)
+            int ex = (int) (7.9f * R) + pad + shift[(int) (23.9f * R)], ey = (int) (23.9f * R) + 2 * R;
+            int[][] eye = {{0, 0, 0xFFFF3A12}, {1, 0, 0xFFFF6A1A}, {2, 0, 0xFFFFB03A}, {0, 1, 0xFFFF5A16}, {1, 1, 0xFFFFC94A},
+                           {2, 1, 0xFFFFE58A}, {1, 2, 0xFFFF8A26}, {2, 2, 0xFFFFB03A}, {3, 1, 0xFFFF8A26}};
+            for (int[] e : eye) { int px0 = ex + e[0], py0 = ey + e[1]; if (px0 >= 0 && px0 < bw && py0 < bh) pix[py0 * bw + px0] = e[2]; }
+            int[][] halo = {{-1, 0}, {-1, 1}, {0, 2}, {0, -1}, {1, -1}, {2, -1}, {3, 0}, {3, 2}, {4, 1}, {1, 3}, {2, 3}};
+            for (int[] e : halo) { int px0 = ex + e[0], py0 = ey + e[1]; if (px0 >= 0 && px0 < bw && py0 >= 0 && py0 < bh && pix[py0 * bw + px0] != 0) pix[py0 * bw + px0] = 0xFF5A2410; }
+        }
+        // particulas de humo que suben desde la espalda (bloques pequeños que se mueven en bucle)
+        Random pr = new Random(91);
+        for (int k = 0; k < 16; k++) {
+            float bx0 = 15 + pr.nextFloat() * 12, by0 = 10 + pr.nextFloat() * 6, ph = pr.nextFloat();
+            float life = (ph + f / (float) FRAMES) % 1f;
+            float x = bx0 + life * (2.5f + pr.nextFloat() * 2) - 1, y = by0 - life * 9;
+            int sz = life < 0.5f ? 2 : 1;
+            int col = life < 0.35f ? GRAY[3] : life < 0.7f ? GRAY[2] : 0xAA1C1C21;
+            int px0 = (int) (x * R) + pad, py0 = (int) (y * R) + 2 * R;
+            for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) {
+                int a = px0 + xx, b = py0 + yy;
+                if (a >= 0 && a < bw && b >= 0 && b < bh && pix[b * bw + a] == 0) pix[b * bw + a] = col;
             }
-            int my = 10 * R + 1, mx0 = 13 * R + pad + shift[10 * R];      // boca: una grieta morada
-            for (int xx = 0; xx < 4 * R; xx++) { int yy = my + ((xx / 2) % 2); if (mx0 + xx < bw) pix[yy * bw + mx0 + xx] = 0xFF8A3BD8; }
         }
-        for (int k = 0; k < 60; k++) {                                     // particulas que se desprenden
+        for (int k = 0; k < 10; k++) {                                     // alguna chispa morada suelta
             int x = r.nextInt(bw), y = r.nextInt(bh);
             if (pix[y * bw + x] == 0 && near(pix, bw, bh, x, y)) pix[y * bw + x] = r.nextBoolean() ? 0xCC7A3AC0 : 0xAA302A3A;
         }

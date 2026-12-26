@@ -612,7 +612,10 @@ public class StoryView extends View {
             for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { upper = f.getHeight() * WAIST * portraitScale(f, W, H); break; } }
             float g = upper * 0.78f / 28f;                              // algo mas pequeña que el retrato (cintura en la fila 28 de 43)
             float sx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);
-            ShadowFx.draw(c, sx, waistY(boxTop, H) + 15 * g, 43 * g, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
+            boolean flip = sx < W * 0.5f;                                // la Sombra mira a la izquierda: a la izquierda, se gira hacia los demas
+            if (flip) { c.save(); c.scale(-1, 1, sx, 0); }
+            ShadowFx.draw(c, sx, waistY(boxTop, H) + 9 * g, 43 * g, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
+            if (flip) c.restore();
             return;
         }
         Paint pp = new Paint(px);
