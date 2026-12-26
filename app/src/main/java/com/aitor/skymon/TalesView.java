@@ -446,8 +446,8 @@ public class TalesView extends View {
             topH = 0; barH = 50 * d;
             arL = 0; arR = w; arenaBot = h;
             cell = Math.min(h * 0.125f, w * 0.40f / 5.45f);
-            float boardW = cell * 4 * 1.08f + cell * 1.35f, total = gaugeW + 6 * d + boardW;
-            boardLeft = (w - total) / 2 + gaugeW + 6 * d;
+            float boardW = cell * 4 * 1.08f + cell * 1.35f, total = cell * 1.25f + boardW;   // boton de especial redondo a la izquierda
+            boardLeft = (w - total) / 2 + cell * 1.25f;
             boardTop = h - 10 * d - cell * 3.24f;
             rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
             stripTop = boardTop - 54 * d;
@@ -1186,6 +1186,64 @@ public class TalesView extends View {
         }
     }
 
+    /** Horizontal: boton redondo de especial; un aro que se llena de naranja y, lleno, brilla, palpita y se puede tocar. */
+    private void drawSpecialButton(Canvas c, long now, float sh) {
+        RectF r = rGauge;
+        float cx = r.centerX(), cy = r.centerY(), R = r.width() / 2, f = sp / (float) SP_MAX;
+        boolean full = sp >= SP_MAX;
+        float pulse = full ? 0.5f + 0.5f * (float) Math.sin(now / 150.0) : 0;
+        int a = (int) (255 * (1 - 0.45f * sh));
+        p.setStyle(Paint.Style.FILL);
+        if (full) {                                                   // halo naranja que palpita
+            float gr = R * (1.7f + 0.15f * pulse);
+            p.setShader(new android.graphics.RadialGradient(cx, cy, gr, ((int) ((110 + 80 * pulse) * a / 255) << 24) | 0xFF9A2A, 0x00FF9A2A, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, gr, p);
+            p.setShader(null);
+        }
+        p.setShader(new android.graphics.RadialGradient(cx, cy - R * 0.3f, R * 1.2f, (a * 0xE8 / 255 << 24) | 0x1C2436, (a * 0xE8 / 255 << 24) | 0x05080F, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, R, p);
+        p.setShader(null);
+        float rr = R * 0.84f, sw = R * 0.2f;
+        RectF ring = new RectF(cx - rr, cy - rr, cx + rr, cy + rr);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeWidth(sw);
+        p.setColor((a * 0xCC / 255 << 24) | 0x2A2418);
+        c.drawCircle(cx, cy, rr, p);
+        if (f > 0) {
+            int col = full ? Theme.mix(0xFFFF8A1E, 0xFFFFD27A, pulse) : 0xFFC27A2C;
+            p.setColor((col & 0xFFFFFF) | (a << 24));
+            c.drawArc(ring, -90, 360 * f, false, p);
+            p.setStrokeWidth(sw * 0.3f); p.setColor((a << 24) | 0xFFE6B0);            // brillo en el borde del aro
+            c.drawArc(ring, -90, 360 * f, false, p);
+        }
+        for (int i = 0; i < SP_MAX; i++) {                            // muescas: una por punto
+            double an = Math.toRadians(-90 + 360.0 * i / SP_MAX);
+            p.setStrokeWidth(1.2f * d); p.setColor((a * 0x99 / 255) << 24);
+            c.drawLine(cx + (float) Math.cos(an) * (rr - sw / 2), cy + (float) Math.sin(an) * (rr - sw / 2), cx + (float) Math.cos(an) * (rr + sw / 2), cy + (float) Math.sin(an) * (rr + sw / 2), p);
+        }
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(((full ? 0xFF : 0x88) * a / 255 << 24) | (full ? 0xFFB050 : 0x4A4030));
+        c.drawCircle(cx, cy, R, p);
+        // estrella de cuatro puntas en el centro: gris apagado, dorada y latiendo cuando esta lleno
+        float st = R * (full ? 0.46f + 0.05f * pulse : 0.38f), in = st * 0.32f;
+        Path star = new Path();
+        for (int i = 0; i < 8; i++) {
+            double an = Math.toRadians(-90 + 45 * i);
+            float rad = i % 2 == 0 ? st : in;
+            float x = cx + (float) Math.cos(an) * rad, y = cy + (float) Math.sin(an) * rad;
+            if (i == 0) star.moveTo(x, y); else star.lineTo(x, y);
+        }
+        star.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(((a << 24)) | (full ? 0xFFF0B0 : f > 0 ? 0x9A7A50 : 0x4A5060));
+        c.drawPath(star, p);
+        if (full && sh < 0.3f) {
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(9 * d);
+            t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xCC000000);
+            c.drawText("¡ESPECIAL!", cx, r.top - 5 * d, t);
+            t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFE0B0);
+            c.drawText("¡ESPECIAL!", cx, r.top - 5 * d, t);
+        }
+    }
+
     /** Barra de especial: recta y oscura; se llena de abajo arriba y, llena, palpita y se puede tocar. */
     private void drawGauge(Canvas c, long now) {
         RectF r = rGauge;
@@ -1246,17 +1304,19 @@ public class TalesView extends View {
         // la cara de ataque y la barra de especial siguen a las filas
         float ax = boardLeft + cell * 4 * 1.08f + cell * 0.32f, sz = cell * 1.02f * (0.7f + 0.3f * openK), ay = rowY(1);
         rAttack.set(ax, ay - sz / 2, ax + sz, ay + sz / 2);
-        rGauge.set(rGauge.left, rowY(0) - cell * 0.5f, rGauge.right, rowY(2) + cell * 0.55f);
+        float gs = cell * 0.98f * (0.7f + 0.3f * openK), gx = boardLeft - cell * 0.72f;
+        rGauge.set(gx - gs / 2, ay - gs / 2, gx + gs / 2, ay + gs / 2);
+        float sl = boardLeft - cell * 1.25f;
         if (openK > 0.3f) {
             float k = (openK - 0.3f) / 0.7f;
-            drawStrip(c, rGauge.left, rAttack.right - rGauge.left, stripTop + (1 - k) * 30 * d, (int) (255 * k));
+            drawStrip(c, sl, rAttack.right - sl, stripTop + (1 - k) * 30 * d, (int) (255 * k));
         }
-        drawGauge(c, now);
+        drawSpecialButton(c, now, 1 - openK);
         drawBoard(c, now);
         if (openK < 0.05f && phase == PLAN && !choosing) {                // aviso: toca para luchar
             float pulse = 0.5f + 0.5f * (float) Math.sin(now / 260.0);
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d);
-            float tx = (rGauge.left + rAttack.right) / 2, ty = rowY(0) - cell * 0.6f;
+            float tx = (sl + rAttack.right) / 2, ty = rowY(0) - cell * 0.6f;
             t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xCC000000);
             c.drawText("Toca para luchar", tx, ty, t);
             t.setStyle(Paint.Style.FILL); t.setColor(((int) (150 + 105 * pulse) << 24) | 0xFFD8A0);
@@ -1268,7 +1328,7 @@ public class TalesView extends View {
     private RectF boardArea(boolean open) {
         float bot = boardTop + cell * 3.24f + 10 * d;
         float top = open ? stripTop - 14 * d : bot - 10 * d - cell * 0.55f - cell * 0.48f - cell * 0.75f;
-        return new RectF(rGauge.left - 14 * d, top, rAttack.right + cell * 0.4f, bot);
+        return new RectF(boardLeft - cell * 1.25f - 10 * d, top, rAttack.right + cell * 0.4f, bot);
     }
 
     private float shade;                                                  // 0 normal, 1 en sombra (tablero recogido)
