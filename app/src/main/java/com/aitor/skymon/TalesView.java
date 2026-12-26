@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -105,6 +107,11 @@ public class TalesView extends View {
     private float topH, arenaBot, stripTop, cell, boardTop, boardLeft;
     // arena (arL..arR) y zona de la rejilla de fondo; en horizontal la arena va a la izquierda y el tablero a la derecha
     private float arL, arR, gL, gT, gR, gB;
+    // en horizontal (estilo Limbus): la arena ocupa toda la pantalla, la barra de arriba va encima y el tablero flota
+    // abajo en el centro, pequeño y en sombra; al tocarlo se despliega y al atacar se vuelve a recoger
+    private boolean land, boardOpen;
+    private float barH, openK;
+    private long openLast;
     private final RectF rClose = new RectF(), rSpeed = new RectF(), rAttack = new RectF(), rGauge = new RectF(), rAgain = new RectF(), rExit = new RectF();
 
     // estadisticas y premios para la pantalla de victoria
@@ -187,7 +194,7 @@ public class TalesView extends View {
     /** Escala de la hoja: el reposo mide lo mismo que los demas Digimon (un poco mas: es un Mega). */
     private float sheetScale(Sheet sh) {
         org.json.JSONObject id = sh.a("idle");
-        return (arenaBot - topH) * 0.25f / Math.max(1, id != null ? id.optInt("h", 60) : 60);
+        return (arenaBot - topH) * (land ? 0.31f : 0.25f) / Math.max(1, id != null ? id.optInt("h", 60) : 60);
     }
 
     /** Un fotograma de la hoja con el centro del cuerpo en (x) y los pies en (y), mirando hacia el rival. */
@@ -307,6 +314,7 @@ public class TalesView extends View {
         for (int i = 1; i < 4; i++) { run = fired[i] == fired[i - 1] ? run + 1 : 1; best = Math.max(best, run); }
         sp = Math.min(SP_MAX, sp + best);
         tracing = false;
+        boardOpen = false;
         phase = ALLY;
         queue.clear(); qi = 0;
         for (U a : al) { Atk k = new Atk(); k.a = a; queue.add(k); }
@@ -430,19 +438,20 @@ public class TalesView extends View {
 
     // ------------------------------------------------------------------ geometria
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        boolean land = w > h;
         topH = 84 * d;
         float gaugeW = 34 * d;
-        if (land) {                                        // arena a la izquierda (con tu equipo debajo), tablero a la derecha
-            arL = 0; arR = w * 0.58f; arenaBot = h - 58 * d;
-            stripTop = arenaBot + 6 * d;
-            float px0 = arR + 10 * d, pw = w - px0 - 10 * d, py0 = topH + 10 * d, ph = h - py0 - 10 * d;
-            cell = Math.min((pw - gaugeW - 18 * d) / 5.45f, ph / 3.3f);
-            float boardW = cell * 4 * 1.08f + cell * 1.35f;
-            boardLeft = px0 + gaugeW + 6 * d + (pw - gaugeW - 6 * d - boardW) / 2;
-            boardTop = py0 + (ph - cell * 3 * 1.08f) / 2;
+        land = w > h;
+        barH = topH;
+        if (land) {                                        // arena a pantalla completa; tablero flotando abajo en el centro
+            topH = 0; barH = 62 * d;
+            arL = 0; arR = w; arenaBot = h;
+            cell = Math.min(h * 0.125f, w * 0.40f / 5.45f);
+            float boardW = cell * 4 * 1.08f + cell * 1.35f, total = gaugeW + 6 * d + boardW;
+            boardLeft = (w - total) / 2 + gaugeW + 6 * d;
+            boardTop = h - 12 * d - cell * 3 * 1.08f;
             rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
-            gL = arR; gT = topH; gR = w; gB = h;
+            stripTop = boardTop - 54 * d;
+            gL = gT = gR = gB = 0;
         } else {
             arL = 0; arR = w; arenaBot = h * 0.47f;
             stripTop = arenaBot + 6 * d;
@@ -462,6 +471,10 @@ public class TalesView extends View {
             U[] us = side == 0 ? al : en;
             float[] ys = us.length == 3 ? new float[]{0.42f, 0.67f, 0.92f} : us.length == 2 ? new float[]{0.56f, 0.90f} : new float[]{0.80f};
             float[] xs = us.length == 3 ? new float[]{0.27f, 0.13f, 0.27f} : us.length == 2 ? new float[]{0.25f, 0.15f} : new float[]{0.22f};
+            if (land) {                                    // mas abajo (la barra va encima) y a los lados (el tablero va en medio)
+                ys = us.length == 3 ? new float[]{0.50f, 0.70f, 0.90f} : us.length == 2 ? new float[]{0.64f, 0.88f} : new float[]{0.82f};
+                xs = us.length == 3 ? new float[]{0.24f, 0.11f, 0.24f} : us.length == 2 ? new float[]{0.22f, 0.12f} : new float[]{0.20f};
+            }
             for (int i = 0; i < us.length; i++) {
                 us[i].hx = us[i].x = side == 0 ? arL + aw * xs[i] : arR - aw * xs[i];
                 us[i].hy = us[i].y = topH + ah * ys[i];
@@ -482,7 +495,7 @@ public class TalesView extends View {
         if (phase == ALLY || phase == FOE || phase == SPECIAL) stepAtk(now);
         for (int s = 0; s < 2; s++) if (hpShown[s] > hp[s]) hpShown[s] = Math.max(hp[s], hpShown[s] - maxHp[s] * 0.012f * speed);
         c.drawColor(0xFF020814);
-        drawGrid(c, W, H, now);
+        if (!land) drawGrid(c, W, H, now);
         // arena con temblor al impactar
         c.save();
         long se = now - shakeAt;
@@ -526,9 +539,11 @@ public class TalesView extends View {
         drawBanner(c, W, now);
         c.restore();
         drawTop(c, W, now);
-        drawStrip(c, (int) arR);
-        drawGauge(c, now);
-        drawBoard(c, now);
+        if (!land) {
+            drawStrip(c, 0, arR, stripTop, 255);
+            drawGauge(c, now);
+            drawBoard(c, now);
+        } else drawFloatingBoard(c, real, now);
         if (choosing) drawChoice(c, W, H, now);
         if (phase == END) drawEnd(c, W, H);
         postInvalidateOnAnimation();
@@ -593,8 +608,15 @@ public class TalesView extends View {
     }
 
     private void drawTop(Canvas c, int W, long now) {
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF070D1C); c.drawRect(0, 0, W, topH, p);
-        p.setColor(0xFFFF8A1E); c.drawRect(0, topH - 2 * d, W, topH, p);
+        if (land) {                                                  // encima de la arena: degradado oscuro, sin caja
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.LinearGradient(0, 0, 0, barH + 18 * d, 0xE0050A16, 0x00050A16, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, W, barH + 18 * d, p);
+            p.setShader(null);
+        } else {
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF070D1C); c.drawRect(0, 0, W, topH, p);
+            p.setColor(0xFFFF8A1E); c.drawRect(0, topH - 2 * d, W, topH, p);
+        }
         t.setTextAlign(Paint.Align.LEFT); t.setTextSize(16 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT);
         c.drawText("TALES", 14 * d, 27 * d, t);
         t.setTextSize(12 * d); t.setColor(Theme.TEXT2);
@@ -980,7 +1002,7 @@ public class TalesView extends View {
     private void drawUnit(Canvas c, U u, int i, long now, Bitmap force) {
         if (u.ko && now - u.koAt > 900) { u.box.setEmpty(); return; }
         if (u.id == SHADOW) {
-            float ah = arenaBot - topH, hh = ah * 0.30f;
+            float ah = arenaBot - topH, hh = ah * (land ? 0.38f : 0.30f);
             int a = u.ko && now > u.koAt ? (int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)) : 255;
             c.save();
             if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
@@ -1082,7 +1104,7 @@ public class TalesView extends View {
         long e = now - bannerAt;
         if (banner.isEmpty() || e > 1500) return;
         int a = (int) (255 * Math.min(1, (1500 - e) / 300f));
-        float y = topH + 24 * d, bx = (arL + arR) / 2f;
+        float y = barH + 24 * d, bx = (arL + arR) / 2f;
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d);
         t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(4 * d); t.setColor(a << 24);
         c.drawText(banner, bx, y, t);
@@ -1091,18 +1113,19 @@ public class TalesView extends View {
     }
 
     /** Tu equipo con su emblema y lo que pegaria cada uno con la linea que llevas trazada. */
-    private void drawStrip(Canvas c, int W) {
+    private void drawStrip(Canvas c, float x0, float W, float top, int alpha) {
         int n = al.length;
-        float m = 10 * d, cw = (W - 2 * m - 6 * d * (n - 1)) / n, top = stripTop, ch = 44 * d;
+        float m = land ? 0 : 10 * d, cw = (W - 2 * m - 6 * d * (n - 1)) / n, ch = 44 * d;
+        float aa = alpha / 255f;
         int[] cr = chainCrests();
         for (int i = 0; i < n; i++) {
             U u = al[i];
-            float l = m + i * (cw + 6 * d);
+            float l = x0 + m + i * (cw + 6 * d);
             RectF r = new RectF(l, top, l + cw, top + ch);
             int col = CREST_COLOR[u.crest];
-            p.setStyle(Paint.Style.FILL); p.setColor(Theme.mix(0xEE0B1220, col, 0.12f));
+            p.setStyle(Paint.Style.FILL); p.setColor((Theme.mix(0xEE0B1220, col, 0.12f) & 0xFFFFFF) | ((int) ((land ? 0xB0 : 0xEE) * aa) << 24));
             c.drawRoundRect(r, 10 * d, 10 * d, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor((col & 0xFFFFFF) | 0x90000000);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor((col & 0xFFFFFF) | ((int) (0x90 * aa) << 24));
             c.drawRoundRect(r, 10 * d, 10 * d, p);
             Bitmap cb = crestBmp[u.crest];
             float s = 34 * d;
@@ -1170,6 +1193,43 @@ public class TalesView extends View {
         }
     }
 
+    /** Horizontal: el tablero sin fondo encima de la arena; recogido (pequeño y en sombra) hasta que lo tocas. */
+    private void drawFloatingBoard(Canvas c, long real, long now) {
+        if (phase != PLAN || choosing) boardOpen = false;
+        float dt = openLast == 0 ? 16 : Math.min(60, real - openLast);
+        openLast = real;
+        float tgt = boardOpen ? 1 : 0;
+        openK += (tgt - openK) * Math.min(1, dt * 0.014f);
+        if (Math.abs(tgt - openK) < 0.004f) openK = tgt;
+        float sc = 0.55f + 0.45f * openK, ax = (rGauge.left + rAttack.right) / 2, ay = boardTop + cell * 3.24f;
+        shade = 1 - openK;
+        c.save();
+        c.scale(sc, sc, ax, ay);
+        if (openK > 0.02f) drawStrip(c, rGauge.left, rAttack.right - rGauge.left, stripTop, (int) (255 * openK));
+        drawGauge(c, now);
+        drawBoard(c, now);
+        c.restore();
+        shade = 0;
+        if (openK < 0.05f && phase == PLAN && !choosing) {                // aviso: toca para luchar
+            float pulse = 0.5f + 0.5f * (float) Math.sin(now / 260.0);
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(11 * d);
+            float ty = ay - cell * 3.24f * sc - 8 * d;
+            t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xCC000000);
+            c.drawText("Toca para luchar", ax, ty, t);
+            t.setStyle(Paint.Style.FILL); t.setColor(((int) (150 + 105 * pulse) << 24) | 0xFFD8A0);
+            c.drawText("Toca para luchar", ax, ty, t);
+        }
+    }
+
+    /** Zona que ocupa el tablero recogido (o desplegado) en horizontal, para los toques. */
+    private RectF boardArea(boolean open) {
+        float sc = open ? 1 : 0.55f, ax = (rGauge.left + rAttack.right) / 2, ay = boardTop + cell * 3.24f;
+        float l = rGauge.left - 10 * d, r = rAttack.right + 10 * d, tp = (open ? stripTop : boardTop) - 14 * d, b = ay + 10 * d;
+        return new RectF(ax + (l - ax) * sc, ay + (tp - ay) * sc, ax + (r - ax) * sc, ay + (b - ay) * sc);
+    }
+
+    private float shade;                                                  // 0 normal, 1 en sombra (tablero recogido)
+
     private void drawBoard(Canvas c, long now) {
         boolean plan = phase == PLAN && !choosing;
         float rad = cell * 0.46f;
@@ -1204,11 +1264,11 @@ public class TalesView extends View {
         Bitmap fb = ready ? faceOn : face;
         if (fb != null) {
             float s = R * (ready ? 1.0f + 0.05f * pulse : 0.92f);
-            smooth.setAlpha(ready ? 255 : 110 + 30 * chainLen);
+            smooth.setAlpha((int) ((ready ? 255 : 110 + 30 * chainLen) * (1 - 0.5f * shade)));
             c.drawBitmap(fb, null, new RectF(cx - s, cy - s, cx + s, cy + s), smooth);
             smooth.setAlpha(255);
         }
-        if (plan && chainLen == 0) {
+        if (plan && chainLen == 0 && shade < 0.3f) {
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT2);
             c.drawText("Empieza por la izquierda", colX(1) + cell * 0.54f, boardTop - 2 * d, t);
         }
@@ -1224,17 +1284,27 @@ public class TalesView extends View {
                 c.drawCircle(x, y, r + g * 2 * d, p);
             }
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(on ? Theme.mix(0xFF0C1322, col, 0.22f) : 0xF00C1322);
-        c.drawCircle(x, y, r, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((on ? 2.5f : 1.5f) * d);
-        p.setColor((col & 0xFFFFFF) | (on ? 0xFF000000 : dim ? 0x30000000 : 0x80000000));
-        c.drawCircle(x, y, r, p);
+        if (!land) {
+            p.setStyle(Paint.Style.FILL); p.setColor(on ? Theme.mix(0xFF0C1322, col, 0.22f) : 0xF00C1322);
+            c.drawCircle(x, y, r, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((on ? 2.5f : 1.5f) * d);
+            p.setColor((col & 0xFFFFFF) | (on ? 0xFF000000 : dim ? 0x30000000 : 0x80000000));
+            c.drawCircle(x, y, r, p);
+        } else {                                                     // sin fondo: solo una sombra suave para que se lea
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.RadialGradient(x, y, r * 1.05f, 0x88000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r * 1.05f, p);
+            p.setShader(null);
+            if (on) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f * d); p.setColor(col); c.drawCircle(x, y, r, p); }
+        }
         Bitmap b = crestBmp[k];
         if (b != null) {
             float h = r * 1.62f;
             RectF dst = new RectF(x - h / 2, y - h / 2, x + h / 2, y + h / 2);
-            smooth.setAlpha(dim ? 90 : 255);
+            smooth.setAlpha((int) ((dim ? 90 : 255) * (1 - 0.35f * shade)));
+            if (shade > 0.01f) { ColorMatrix m = new ColorMatrix(); float v = 1 - 0.62f * shade; m.setScale(v, v, v * 1.08f, 1); smooth.setColorFilter(new ColorMatrixColorFilter(m)); }
             c.drawBitmap(b, null, dst, smooth);
+            smooth.setColorFilter(null);
             if (on) {
                 smooth.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
                 smooth.setAlpha(110);
@@ -1626,6 +1696,20 @@ public class TalesView extends View {
             return true;
         }
         if (phase != PLAN) return true;
+        if (land && act == MotionEvent.ACTION_DOWN) {                      // tablero flotante: tocar para desplegar / fuera para recoger
+            for (int i = 0; i < en.length; i++) {
+                RectF b = new RectF(en[i].box); b.inset(-14 * d, -14 * d);
+                if (b.contains(x, y)) { target = i; Sfx.tap(getContext()); return true; }
+            }
+            if (!boardOpen) {
+                if (boardArea(false).contains(x, y) || y > getHeight() * 0.55f && Math.abs(x - getWidth() / 2f) < getWidth() * 0.2f) {
+                    boardOpen = true; Sfx.tab(getContext()); Fx.small(getContext());
+                }
+                return true;
+            }
+            if (openK < 0.9f) return true;                                 // aun desplegandose
+            if (!boardArea(true).contains(x, y)) { boardOpen = false; chainLen = 0; Sfx.tab(getContext()); return true; }
+        }
         switch (act) {
             case MotionEvent.ACTION_DOWN:
                 RectF g = new RectF(rGauge); g.inset(-12 * d, -8 * d);
