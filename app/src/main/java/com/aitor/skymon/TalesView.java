@@ -1494,7 +1494,12 @@ public class TalesView extends View {
         c.drawText(pair ? "Elige a uno, o a los dos para un ataque conjunto" : "Elige quién lo hace", W / 2f, H * 0.16f + 22 * d, t);
         int n = choice.length;
         float fw = pair ? Math.min(W * 0.40f, 170 * d) : choice.length == 1 ? Math.min(W * 0.46f, 190 * d) : Math.min(W * 0.29f, 120 * d), fh = fw * 1.15f, gap = 12 * d;
-        float total = n * fw + (n - 1) * gap, x0 = (W - total) / 2, y0 = H * 0.16f + 44 * d;
+        float y0 = H * 0.16f + 44 * d;
+        if (land) {                                                       // en horizontal: que quepan la tarjeta y los botones
+            float maxH = H - y0 - 66 * d;
+            if (fh > maxH) { fh = maxH; fw = fh / 1.15f; }
+        }
+        float total = n * fw + (n - 1) * gap, x0 = (W - total) / 2;
         for (int j = 0; j < 3; j++) rFace[j].setEmpty();
         for (int j = 0; j < n; j++) {
             int i = choice[j];
@@ -1523,6 +1528,7 @@ public class TalesView extends View {
                 float vis = rows[1] - rows[0] + 1;
                 float sc = fw * 1.25f / b.getWidth();
                 sc = Math.min(sc, fh * 1.4f / vis);
+                if (land) sc = Math.min(fw * 0.86f / b.getWidth(), (fh - 34 * d) / vis);   // entero dentro de la tarjeta
                 float bw = b.getWidth() * sc, bh2 = b.getHeight() * sc;
                 float left = r.centerX() - bw / 2, top = r.top + 10 * d - rows[0] * sc;
                 c.save();
@@ -1554,9 +1560,15 @@ public class TalesView extends View {
         }
         int sel = 0; for (int i : choice) if (picked[i]) sel++;
         float bw = 170 * d, bh = 44 * d, by = y0 + fh + 24 * d;
-        rGo.set(W / 2f - bw / 2, by, W / 2f + bw / 2, by + bh);
+        if (land) {                                                       // botones uno al lado del otro, debajo
+            bh = 38 * d; by = y0 + fh + 14 * d;
+            rGo.set(W / 2f - bw - 6 * d, by, W / 2f - 6 * d, by + bh);
+            rCancel.set(W / 2f + 6 * d, by, W / 2f + 6 * d + 120 * d, by + bh);
+        } else {
+            rGo.set(W / 2f - bw / 2, by, W / 2f + bw / 2, by + bh);
+            rCancel.set(W / 2f - 60 * d, by + bh + 12 * d, W / 2f + 60 * d, by + bh + 12 * d + 34 * d);
+        }
         pill(c, rGo, sel == 2 ? "¡ATAQUE CONJUNTO!" : sel == 1 ? "¡ATACAR!" : "Elige", sel > 0 ? 0xFFE0701A : 0xFF34405C);
-        rCancel.set(W / 2f - 60 * d, by + bh + 12 * d, W / 2f + 60 * d, by + bh + 12 * d + 34 * d);
         pill(c, rCancel, "Ahora no", 0xFF22293A);
     }
 
@@ -1590,8 +1602,8 @@ public class TalesView extends View {
         long e = SystemClock.uptimeMillis() - endReal;
         float in = Math.min(1, e / 350f);
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(((int) (200 * in) << 24)); c.drawRect(0, 0, W, H, p);
-        float u = Math.max(2, Math.round(3 * d));                       // un "pixel" de la caja
-        float bw = Math.min(W - 24 * d, 360 * d), bh = (lvlNow >= 0 ? 73 : 67) * u, bx = (W - bw) / 2, by = H * 0.26f + (1 - ease01(in)) * 40 * d;
+        float u = Math.max(2, Math.round((land ? 2.5f : 3) * d));       // un "pixel" de la caja (algo menor en horizontal)
+        float bw = Math.min(W - 24 * d, 360 * d), bh = (lvlNow >= 0 ? 73 : 67) * u, bx = (W - bw) / 2, by = H * (land ? 0.19f : 0.26f) + (1 - ease01(in)) * 40 * d;
         // titulo
         num.setTextAlign(Paint.Align.CENTER); num.setTextSize(40 * d);
         num.setStyle(Paint.Style.STROKE); num.setStrokeWidth(6 * d); num.setColor(0xFF000000);
@@ -1648,6 +1660,7 @@ public class TalesView extends View {
         }
         // flecha "Siguiente"
         float aw = 150 * d, ah = 40 * d, ax = W / 2f - aw / 2, ay = by + bh + 14 * d;
+        if (ay + ah > H - 10 * d) { ax = bx + bw + 14 * d; ay = by + bh - ah; }   // si no cabe debajo, al lado de la caja
         rAgain.setEmpty();
         if (e > 1900) {
             float bob = (float) Math.sin(e / 160.0) * 3 * d;
@@ -1729,7 +1742,7 @@ public class TalesView extends View {
         } else if (e < DASH + k.fire) {
             if (k.strong && !k.charged) {                                  // "chiuuum": onda de Omegamon / de la Sombra
                 k.charged = true;
-                if (k.a.id == SHADOW) Sfx.ondaSombra(getContext()); else if (k.ranged) Sfx.ondaOmega(getContext()); else Sfx.beam(getContext());
+                if (k.a.id == SHADOW) Sfx.rayoSombra(getContext()); else if (k.ranged) Sfx.rayoOmega(getContext()); else Sfx.beam(getContext());
                 Fx.medium(getContext());
             }
             float f = (e - DASH) / (float) k.fire;

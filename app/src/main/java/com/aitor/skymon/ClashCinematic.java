@@ -46,6 +46,8 @@ final class ClashCinematic extends View {
     private static final long T_PUSH = T_KWIDE + 1200, T_BREAK = T_PUSH + 2800;
     private static final long T_HOLD = T_BREAK + 500, PUSH_CLOSE = 1100;
     // modo final
+    /** Modo final: tras hablar en la luna, primero salta la Sombra (J_S) y luego Omegamon (J_O); dura JUMP. */
+    private static final long JUMP = 3000, J_S = 700, J_O = 1650;
     private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 13200, F_SLASH = 14800, F_FALL = 15300, F_END = 22100;
     private static final long[] F_CLASH = {900, 1800, 2700, 3500, 4300, 5100};
     private static final long QTE_WIN = 280;                  // margen (ms) para acertar el "¡GOLPE!"
@@ -70,6 +72,7 @@ final class ClashCinematic extends View {
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
     // QTE del espadazo (estilo osu): tiempo desplazado al fallar/acertar
+    private long lastJ = -1;
     private long fShift, lastTT = -1, qteMissAt = -99999, qteOkAt = -99999;
     private boolean qteOk;
     private float pxu = 1;                                  // tamaño de un pixel del sprite de la espada
@@ -118,6 +121,7 @@ final class ClashCinematic extends View {
         this.done = done;
         fin = "final".equals(mode) || "caida".equals(mode);
         onlyFall = "caida".equals(mode);
+        if (fin && !onlyFall) fShift = JUMP;                     // antes: los dos saltan desde la luna
         d = c.getResources().getDisplayMetrics().density;
         omega = CombatSheet.of(c, "Omegamon");
         moon = Data.bitmap(c, "tales/fondos/luna.png");
@@ -197,6 +201,11 @@ final class ClashCinematic extends View {
             long evTo = !onlyFall && !qteOk ? Math.min(TF, F_SLASH - 1) : TF;   // sin acertar no hay espadazo
             eventsFinal(lastTT < 0 && onlyFall ? F_FALL - 1 : lastTT, evTo);
             lastTT = evTo;
+            if (!onlyFall && TF < 0) {                          // sonidos del super salto
+                if (cross(lastJ, T, J_S)) { Sfx.whoosh(getContext()); Sfx.hit(getContext()); Fx.large(getContext()); }
+                if (cross(lastJ, T, J_O)) { Sfx.whoosh(getContext()); Sfx.auraOn(getContext()); Fx.large(getContext()); }
+                lastJ = T;
+            }
         } else events(last, T);
         float dt = last < 0 ? 0 : Math.min(0.05f, (T - last) / 1000f);
         last = T;
@@ -208,7 +217,8 @@ final class ClashCinematic extends View {
         float shake = fin ? shakeFinal(TD) : shakeAt(T, now);
         c.save();
         if (shake > 0 && !Fx.reduceShake(getContext())) c.translate((rnd.nextFloat() - 0.5f) * 2 * shake * d, (rnd.nextFloat() - 0.5f) * 2 * shake * d);
-        if (fin) drawFinal(c, W, H, TD, dt, now);
+        if (fin && TD < 0) drawJump(c, W, H, TD + JUMP, dt);
+        else if (fin) drawFinal(c, W, H, TD, dt, now);
         else if (T < T_CHARGE) drawChase(c, W, H, T, dt);
         else if (T < T_SMASH - 350) drawBeams(c, W, H, T);
         else if (T < T_KCH) drawToMoon(c, W, H, T, dt);
@@ -479,7 +489,7 @@ final class ClashCinematic extends View {
         if (oa.equals("idle") && ov > W * 0.012f) { oa = "run"; of = omega != null ? omega.frameAt("run", T, true) : 0; }
         boolean oRight = s[0] >= o[0];
         omegaAt(c, oa, of, o[0], o[1], h, oRight);
-        ShadowFx.draw(c, s[0], s[1], h, T, 255, 0, sHit);
+        ShadowFx.draw(c, s[0], s[1], h, T, 255, 0, sHit, o[0] > s[0]);          // mira hacia Omegamon
         for (float[] hit : HITS) {
             float e = ms - hit[0];
             if (e > -10 && e < 400) impact(c, hit[1] * W, hit[2] * H, (long) e, W * 0.16f, hit[3] == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
@@ -547,7 +557,7 @@ final class ClashCinematic extends View {
         if (T < T_SMASH + 700) {
             float k = ease((T - (T_SMASH - 350)) / 250f);
             aura(c, sx, sy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.2f * k);
-            ShadowFx.draw(c, sx, sy, h, T, (int) (255 * k), (1 - k) * 10 * d, false);
+            ShadowFx.draw(c, sx, sy, h, T, (int) (255 * k), (1 - k) * 10 * d, false, ox0 > sx);
         }
         if (!crashed) {
             if (T >= T_SMASH) trail(c, Math.max(ox0, oxw - W * 0.9f), oyw - h * 0.5f, oxw, oyw - h * 0.5f, h * 0.22f, 0xFFBFE4FF);
@@ -728,7 +738,7 @@ final class ClashCinematic extends View {
             halfBeam(c, fx, fy, 180, -(66 + 20 * open), W * 2.2f, TH, T, false);
             aura(c, sx, sy, hs, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.8f);
             c.save(); c.rotate(12, sx, sy - hs * 0.5f);
-            ShadowFx.draw(c, sx, sy, hs, T, 255, 0, (T / 90) % 4 == 0);
+            ShadowFx.draw(c, sx, sy, hs, T, 255, 0, (T / 90) % 4 == 0, true);    // el rayo le llega por la derecha
             c.restore();
             ball(c, fx, fy, W * 0.06f, T);
             spark(c, fx, fy, W * 0.10f, W * 0.13f, T);
@@ -783,7 +793,7 @@ final class ClashCinematic extends View {
         }
         float h = H * 0.022f * kl;                                                         // diminuta al lado de la luna
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
-        ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
+        ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false, dx < 0);   // mira al rayo que la empuja
         if (!broken) ball(c, sx + bt * 0.1f, sy, W * 0.018f, T);
         c.restore();
     }
@@ -826,11 +836,68 @@ final class ClashCinematic extends View {
             {4700, 0.78f, 0.22f}, {5100, 0.52f, 0.30f}, {5800, 0.52f, 0.30f}};
 
     private void drawFinal(Canvas c, int W, int H, long T, float dt, long now) {
+        if (lastBurst >= 0) { dbN = 0; lastBurst = -2; }           // fuera los escombros del salto
         if (T < F_SWORD) { drawEarthSky(c, W, H, T); return; }
         if (T < F_RISE || T >= F_DASH) { if (T < F_FALL) { drawSword(c, W, H, T); return; } }
         else { drawRise(c, W, H, T); return; }
         drawFall(c, W, H, T);
     }
+
+    /** En la superficie de la luna, al acabar de hablar: la Sombra pega un super salto hacia arriba y luego Omegamon. */
+    private void drawJump(Canvas c, int W, int H, long j, float dt) {
+        camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
+        spaceBg(c, W, H, j);
+        float tilt = ease((j - (J_O + 300)) / 800f) * H * 0.95f;      // al irse los dos, la camara mira hacia arriba
+        float sk = Math.max(decay(j, J_S, 350, 7), decay(j, J_O, 350, 9));
+        c.save();
+        if (sk > 0 && !Fx.reduceShake(getContext())) c.translate((rnd.nextFloat() - 0.5f) * 2 * sk * d, (rnd.nextFloat() - 0.5f) * 2 * sk * d);
+        c.translate(0, tilt);
+        drawSurface(c, W, H, j);
+        float gy = H * 0.72f, h = H * 0.15f * kl, ox = W * 0.36f, sx = W * 0.64f;
+        if (j >= J_S) cracks(c, sx, gy, W / 4, j);
+        if (j >= J_O) cracks(c, ox, gy, W / 4, j);
+        if (j >= J_S && lastBurst < J_S) { burstDebris(sx, gy, j, W / 2); lastBurst = J_S; }
+        if (j >= J_O && lastBurst < J_O) { burstDebris(ox, gy, j, W / 2); lastBurst = J_O; }
+        debris(c, j, dt, gy);
+        // la Sombra: se agacha, salta y sale disparada hacia arriba dejando una estela morada
+        if (j < J_S) {
+            float cr = ease((j - (J_S - 260)) / 260f);
+            aura(c, sx, gy, h, 0xFF8A2BE2, 0xFFE0B0FF, j + 500, 1.1f + 0.6f * cr);
+            c.save(); c.scale(1 + 0.15f * cr, 1 - 0.2f * cr, sx, gy);
+            ShadowFx.draw(c, sx, gy, h, j, 255, 0, false);
+            c.restore();
+        } else {
+            float e = (j - J_S) / 640f, y = gy - H * 2.4f * e * e - H * 0.2f * e;
+            if (y > -h * 2) {
+                trail(c, sx, gy - h * 0.4f, sx, y - h * 0.5f, h * 0.38f, 0xFFB04CFF);
+                aura(c, sx, y, h, 0xFF8A2BE2, 0xFFE0B0FF, j + 500, 1.6f);
+                c.save(); c.scale(0.85f, 1.2f, sx, y);
+                ShadowFx.draw(c, sx, y, h, j, 255, 0, false);
+                c.restore();
+            }
+        }
+        // Omegamon: la mira irse, se agacha y salta detras con su estela dorada
+        if (j < J_O) {
+            float cr = ease((j - (J_O - 300)) / 300f);
+            aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, j, 1.1f + 0.7f * cr);
+            if (j < J_O - 300) omegaAt(c, "idle", omega != null ? omega.frameAt("idle", j, true) : 0, ox, gy, h, true);
+            else omegaAt(c, "jump", Math.min(4, omega != null ? omega.frameAt("jump", j - (J_O - 300), false) : 0), ox, gy, h, true);
+        } else {
+            float e = (j - J_O) / 520f, y = gy - H * 2.6f * e * e - H * 0.25f * e;
+            if (y > -h * 2) {
+                trail(c, ox, gy - h * 0.4f, ox, y - h * 0.5f, h * 0.38f, 0xFFFFD040);
+                aura(c, ox, y, h, 0xFFFFF2B0, 0xFFFFFFFF, j, 1.8f);
+                omegaAt(c, "jump", Math.min(8, 5 + (omega != null ? omega.frameAt("jump", j - J_O, false) : 0)), ox, y, h, true);
+            }
+        }
+        c.restore();
+        if (j > JUMP - 380) {                                          // a negro para pasar al cielo de la Tierra
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            p.setColor(((int) (255 * ease((j - (JUMP - 380)) / 380f))) << 24);
+            c.drawRect(0, 0, W, H, p);
+        }
+    }
+    private long lastBurst = -1;
 
     /** Cielo nocturno visto desde la Tierra: una estrella blanca y otra morada y negra chocan una y otra vez. */
     private void drawEarthSky(Canvas c, int W, int H, long T) {
@@ -1199,31 +1266,49 @@ final class ClashCinematic extends View {
         drawButton(c, W, H, T, now);
     }
 
+    /** "¡RESISTE!": boton pixel art pequeño, abajo en el centro, con letras bien remarcadas y su barra encima. */
     private void drawButton(Canvas c, int W, int H, long T, long now) {
         if (finishAt >= 0) { rButton.setEmpty(); return; }
         float k = ease((T - T_HOLD) / 300f);
-        boolean land = W > H;                                          // en horizontal: abajo a la derecha, sin tapar a nadie
-        float bw = land ? Math.min(W * 0.30f, 300 * d) : W * 0.62f, bh = 62 * d;
-        float bcx = land ? W - bw / 2 - 28 * d : W * 0.5f, bcy = H - H * 0.06f - (land ? 40 : 54) * d;
-        float pulse = 1 + 0.05f * (float) Math.sin(T / 110.0) + decay(now, lastTap, 120, 0.08f);
+        boolean land = W > H;
+        float u = Math.max(2, Math.round(2.5f * d));                          // un "pixel" del boton
+        float bw = Math.round(Math.min(W * (land ? 0.2f : 0.44f), 176 * d) / u) * u, bh = Math.round(38 * d / u) * u;
+        float bcx = W * 0.5f, bcy = H - H * 0.06f - (land ? 12 : 30) * d - bh / 2;          // encima de la barra de cine
+        float press = decay(now, lastTap, 120, 1);                            // al pulsar se hunde un pixel
+        float pulse = 1 + 0.04f * (float) Math.sin(T / 110.0);
         rButton.set(bcx - bw / 2, bcy - bh / 2, bcx + bw / 2, bcy + bh / 2);
         c.save();
         c.scale(pulse * k, pulse * k, bcx, bcy);
-        p.setShader(null); p.setStyle(Paint.Style.FILL);
-        p.setColor(0xCC1A0E30); c.drawRoundRect(rButton, 18 * d, 18 * d, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(0xFFFFE070);
-        c.drawRoundRect(rButton, 18 * d, 18 * d, p);
-        t.setTextSize(28 * d); t.setColor(0xFFFFFFFF);
-        c.drawText("¡RESISTE!", bcx, bcy + 10 * d, t);
+        RectF r = new RectF(rButton);
+        float off = press > 0.3f ? u : 0;
+        pixelFrame(c, new RectF(r.left + u, r.top + 2 * u, r.right + u, r.bottom + 2 * u), u, 0xCC000000, 0xCC000000);   // sombra
+        r.offset(off, off);
+        pixelFrame(c, r, u, 0xFFE0701A, 0xFF2A1004);                        // cuerpo naranja con borde oscuro
+        p.setColor(0xFFFFB060);                                               // brillo arriba
+        c.drawRect(r.left + 2 * u, r.top + u, r.right - 2 * u, r.top + 2 * u, p);
+        p.setColor(0xFFA84A0C);                                               // sombra abajo
+        c.drawRect(r.left + 2 * u, r.bottom - 2 * u, r.right - 2 * u, r.bottom - u, p);
+        t.setTextAlign(Paint.Align.CENTER); t.setTextSize(17 * d);
+        float ty = r.centerY() + 6 * d;
+        t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(4 * d); t.setStrokeJoin(Paint.Join.ROUND); t.setColor(0xFF2A1004);
+        c.drawText("¡RESISTE!", r.centerX(), ty, t);
+        t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFF4D6);
+        c.drawText("¡RESISTE!", r.centerX(), ty, t);
         c.restore();
-        float mw = land ? bw * 1.05f : W * 0.70f, mh = 12 * d, mtop = rButton.top - 26 * d;
-        p.setStyle(Paint.Style.FILL); p.setColor(0x99000000);
-        c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx + mw / 2, mtop + mh), mh / 2, mh / 2, p);
-        p.setShader(new LinearGradient(bcx - mw / 2, 0, bcx + mw / 2, 0, 0xFFFFE070, 0xFFFFFFFF, Shader.TileMode.CLAMP));
-        c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx - mw / 2 + mw * meter, mtop + mh), mh / 2, mh / 2, p);
-        p.setShader(null);
-        t.setTextSize(12 * d); t.setColor(0xCCFFFFFF);
-        c.drawText("¡Pulsa muchas veces!", bcx, mtop - 8 * d, t);
+        // barra de aguante: pixel, del mismo ancho que el boton
+        float mw = Math.round(bw * 1.1f / u) * u, mh = 4 * u, ml = Math.round((bcx - mw / 2) / u) * u, mtop = Math.round((rButton.top - 3 * u - mh) / u) * u;
+        pixelFrame(c, new RectF(ml, mtop, ml + mw, mtop + mh), u, 0xFF140A22, 0xFF000000);
+        float fw = Math.round((mw - 4 * u) * Math.max(0, Math.min(1, meter)) / u) * u;
+        if (fw > 0) {
+            p.setColor(0xFFFFE070); c.drawRect(ml + 2 * u, mtop + u, ml + 2 * u + fw, mtop + mh - u, p);
+            p.setColor(0xFFFFFFFF); c.drawRect(ml + 2 * u, mtop + u, ml + 2 * u + fw, mtop + 2 * u, p);
+        }
+        if (now - lastTap < 1500) return;                                    // el aviso solo si llevas un rato sin pulsar
+        t.setTextSize(10 * d);
+        t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xDD000000);
+        c.drawText("¡Pulsa muchas veces!", bcx, mtop - 5 * d, t);
+        t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFFFFF);
+        c.drawText("¡Pulsa muchas veces!", bcx, mtop - 5 * d, t);
     }
 
     // ------------------------------------------------------------------ toques
@@ -1362,7 +1447,7 @@ final class ClashCinematic extends View {
             px.setAlpha(70 / g);
             omegaAt(c, "run", omega != null ? omega.frameAt("run", T, true) : 0, lerp(ox, ox0, k), lerp(oy, oy0, k), h, true);
             px.setAlpha(255);
-            ShadowFx.draw(c, lerp(sx, sx0, k), lerp(sy, sy0, k), h, T, 70 / g, 0, false);
+            ShadowFx.draw(c, lerp(sx, sx0, k), lerp(sy, sy0, k), h, T, 70 / g, 0, false, ox > sx);
         }
     }
 

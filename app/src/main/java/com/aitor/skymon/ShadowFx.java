@@ -186,6 +186,14 @@ final class ShadowFx {
      * La Sombra con los pies en (cx, footY) y altura h. alpha 0..255; blur (px) la dibuja difuminada (copias
      * desplazadas, para cuando va apareciendo); hit la pinta de blanco un instante (golpe).
      */
+    /** Igual, pero mirando a la derecha si faceRight (hacia donde le vienen los golpes). */
+    static void draw(Canvas c, float cx, float footY, float h, long now, int alpha, float blur, boolean hit, boolean faceRight) {
+        if (!faceRight) { draw(c, cx, footY, h, now, alpha, blur, hit); return; }
+        c.save(); c.scale(-1, 1, cx, 0);
+        draw(c, cx, footY, h, now, alpha, blur, hit);
+        c.restore();
+    }
+
     static void draw(Canvas c, float cx, float footY, float h, long now, int alpha, float blur, boolean hit) {
         if (alpha <= 0) return;
         float sc = h / 43f;
