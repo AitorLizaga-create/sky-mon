@@ -103,6 +103,8 @@ public class TalesView extends View {
 
     // geometria
     private float topH, arenaBot, stripTop, cell, boardTop, boardLeft;
+    // arena (arL..arR) y zona de la rejilla de fondo; en horizontal la arena va a la izquierda y el tablero a la derecha
+    private float arL, arR, gL, gT, gR, gB;
     private final RectF rClose = new RectF(), rSpeed = new RectF(), rAttack = new RectF(), rGauge = new RectF(), rAgain = new RectF(), rExit = new RectF();
 
     // estadisticas y premios para la pantalla de victoria
@@ -428,25 +430,40 @@ public class TalesView extends View {
 
     // ------------------------------------------------------------------ geometria
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        topH = 84 * d; arenaBot = h * 0.47f;
-        stripTop = arenaBot + 6 * d;
-        float stripBot = stripTop + 46 * d;
+        boolean land = w > h;
+        topH = 84 * d;
         float gaugeW = 34 * d;
-        float bh = h - stripBot - 14 * d;
-        cell = Math.min((w - gaugeW - 28 * d) / 5.45f, bh / 3.25f);
-        float boardW = cell * 4 * 1.08f + cell * 1.35f;
-        boardLeft = gaugeW + 6 * d + (w - gaugeW - 6 * d - boardW) / 2;
-        boardTop = stripBot + 6 * d + (bh - cell * 3 * 1.08f) / 2;
+        if (land) {                                        // arena a la izquierda (con tu equipo debajo), tablero a la derecha
+            arL = 0; arR = w * 0.58f; arenaBot = h - 58 * d;
+            stripTop = arenaBot + 6 * d;
+            float px0 = arR + 10 * d, pw = w - px0 - 10 * d, py0 = topH + 10 * d, ph = h - py0 - 10 * d;
+            cell = Math.min((pw - gaugeW - 18 * d) / 5.45f, ph / 3.3f);
+            float boardW = cell * 4 * 1.08f + cell * 1.35f;
+            boardLeft = px0 + gaugeW + 6 * d + (pw - gaugeW - 6 * d - boardW) / 2;
+            boardTop = py0 + (ph - cell * 3 * 1.08f) / 2;
+            rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
+            gL = arR; gT = topH; gR = w; gB = h;
+        } else {
+            arL = 0; arR = w; arenaBot = h * 0.47f;
+            stripTop = arenaBot + 6 * d;
+            float stripBot = stripTop + 46 * d;
+            float bh = h - stripBot - 14 * d;
+            cell = Math.min((w - gaugeW - 28 * d) / 5.45f, bh / 3.25f);
+            float boardW = cell * 4 * 1.08f + cell * 1.35f;
+            boardLeft = gaugeW + 6 * d + (w - gaugeW - 6 * d - boardW) / 2;
+            boardTop = stripBot + 6 * d + (bh - cell * 3 * 1.08f) / 2;
+            rGauge.set(12 * d, boardTop - cell * 0.05f, 12 * d + 16 * d, boardTop + cell * 3.2f);
+            gL = 0; gT = arenaBot; gR = w; gB = h;
+        }
         float ax = boardLeft + cell * 4 * 1.08f + cell * 0.32f, s = cell * 1.02f, ay = boardTop + cell * 1.62f;
         rAttack.set(ax, ay - s / 2, ax + s, ay + s / 2);
-        rGauge.set(12 * d, boardTop - cell * 0.05f, 12 * d + 16 * d, boardTop + cell * 3.2f);
-        float ah = arenaBot - topH;
+        float ah = arenaBot - topH, aw = arR - arL;
         for (int side = 0; side < 2; side++) {
             U[] us = side == 0 ? al : en;
             float[] ys = us.length == 3 ? new float[]{0.42f, 0.67f, 0.92f} : us.length == 2 ? new float[]{0.56f, 0.90f} : new float[]{0.80f};
             float[] xs = us.length == 3 ? new float[]{0.27f, 0.13f, 0.27f} : us.length == 2 ? new float[]{0.25f, 0.15f} : new float[]{0.22f};
             for (int i = 0; i < us.length; i++) {
-                us[i].hx = us[i].x = side == 0 ? w * xs[i] : w * (1 - xs[i]);
+                us[i].hx = us[i].x = side == 0 ? arL + aw * xs[i] : arR - aw * xs[i];
                 us[i].hy = us[i].y = topH + ah * ys[i];
             }
         }
@@ -473,24 +490,24 @@ public class TalesView extends View {
             float k = (1 - se / 260f), a = shakeAmp * d * k * k;
             c.translate((rnd.nextFloat() - 0.5f) * 2 * a, (rnd.nextFloat() - 0.5f) * 2 * a);
         }
-        c.clipRect(0, topH, W, arenaBot);
+        c.clipRect(arL, topH, arR, arenaBot);
         Atk cur = (phase == ALLY || phase == FOE || phase == SPECIAL) && qi < queue.size() ? queue.get(qi) : null;
         if (cur != null && cur.b == null) cur = null;
         // camara: se acerca al choque mientras pelean y se aleja al acabar (suave)
         updateCamera(cur, now, W);
         c.save();
         float cz = camShow;
-        float vw = W / cz, vh = (arenaBot - topH) / cz;
-        float vl = Math.max(0, Math.min(W - vw, camX - vw / 2)), vt = Math.max(topH, Math.min(arenaBot - vh, camY - vh / 2));
-        c.translate(0, topH);                              // el punto (vl, vt) del mundo va a (0, topH) de la pantalla
+        float vw = (arR - arL) / cz, vh = (arenaBot - topH) / cz;
+        float vl = Math.max(arL, Math.min(arR - vw, camX - vw / 2)), vt = Math.max(topH, Math.min(arenaBot - vh, camY - vh / 2));
+        c.translate(arL, topH);                            // el punto (vl, vt) del mundo va a (arL, topH) de la pantalla
         c.scale(cz, cz);
         c.translate(-vl, -vt);
         if (bg != null) {
-            float sc = Math.max(W / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
-            float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc;
-            c.drawBitmap(bg, null, new RectF((W - bw) / 2, arenaBot - bh, (W + bw) / 2, arenaBot), px);
+            float sc = Math.max((arR - arL) / (float) bg.getWidth(), (arenaBot - topH) / bg.getHeight());
+            float bw = bg.getWidth() * sc, bh = bg.getHeight() * sc, mx = (arL + arR) / 2;
+            c.drawBitmap(bg, null, new RectF(mx - bw / 2, arenaBot - bh, mx + bw / 2, arenaBot), px);
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(0, topH, W, arenaBot, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(0x66000000); c.drawRect(arL, topH, arR, arenaBot, p);
         for (U[] us : new U[][]{al, en}) for (int i = 0; i < us.length; i++) { U u = us[i]; if (cur == null || (u != cur.a && u != cur.a2 && u != cur.b)) drawUnit(c, u, i, now, null); }
         if (cur != null) {
             drawUnit(c, cur.b, 0, now, null);
@@ -502,14 +519,14 @@ public class TalesView extends View {
         }
         if (now - flashAt < 90 && now >= flashAt) {
             p.setStyle(Paint.Style.FILL); p.setColor(Fx.reduceFlash(getContext()) ? 0x33FF8A3A : 0x66FFFFFF);
-            c.drawRect(0, topH, W, arenaBot, p);
+            c.drawRect(arL, topH, arR, arenaBot, p);
         }
         drawNums(c, now);
         c.restore();                                       // fin de la camara: el letrero no se amplia
         drawBanner(c, W, now);
         c.restore();
         drawTop(c, W, now);
-        drawStrip(c, W);
+        drawStrip(c, (int) arR);
         drawGauge(c, now);
         drawBoard(c, now);
         if (choosing) drawChoice(c, W, H, now);
@@ -524,7 +541,7 @@ public class TalesView extends View {
     /** Objetivo: durante un ataque, acercarse (x1,45; x1,6 en especiales) al punto medio entre los que chocan; si no, plano general. */
     private void updateCamera(Atk cur, long now, int W) {
         float ah = arenaBot - topH;
-        float tz = 1, tx = W / 2f, ty = topH + ah / 2;
+        float tz = 1, tx = (arL + arR) / 2f, ty = topH + ah / 2;
         float punch = 0;
         if (cur != null && now >= cur.start) {
             long end = cur.start + DASH + cur.fire + HOLD;           // hasta que empiezan a volver
@@ -546,9 +563,9 @@ public class TalesView extends View {
 
     /** Rejilla de neon rosa en perspectiva que avanza despacio hacia el fondo (oscurecida para que se vea lo de delante). */
     private void drawGrid(Canvas c, int W, int H, long now) {
-        float hz = arenaBot - 30 * d, bottom = H + 20 * d, vx = W / 2f;
+        float hz = gT - 30 * d, bottom = gB + 20 * d, vx = (gL + gR) / 2f;
         c.save();
-        c.clipRect(0, arenaBot, W, H);
+        c.clipRect(gL, gT, gR, gB);
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT);
         float[] wd = {6f, 2.6f, 1.1f};
         int[] ga = {0x14, 0x26, 0x50};
@@ -556,7 +573,7 @@ public class TalesView extends View {
             p.setStrokeWidth(wd[layer] * d);
             // lineas hacia el punto de fuga
             for (int i = -7; i <= 7; i++) {
-                float xb = vx + i * W * 0.22f, xt = vx + i * W * 0.22f * 0.08f;
+                float xb = vx + i * (gR - gL) * 0.22f, xt = vx + i * (gR - gL) * 0.22f * 0.08f;
                 p.setColor((ga[layer] << 24) | 0xFF6AE8);
                 c.drawLine(xb, bottom, xt, hz, p);
             }
@@ -569,7 +586,7 @@ public class TalesView extends View {
                 if (y > bottom || y < hz) continue;
                 float fade = Math.min(1, (y - hz) / (bottom - hz) * 3.5f);
                 p.setColor(((int) (ga[layer] * fade) << 24) | 0xFF6AE8);
-                c.drawLine(0, y, W, y, p);
+                c.drawLine(gL, y, gR, y, p);
             }
         }
         c.restore();
@@ -750,9 +767,9 @@ public class TalesView extends View {
         if (big && e < k.fire + 200) {                              // "mal de ojo": ojos y boca sobre la arena
             float fa = Math.min(1, e / 200f) * (e > k.fire ? Math.max(0, 1 - (e - k.fire) / 200f) : 1);
             float flick = (now / 70) % 5 == 0 ? 0.6f : 1;
-            float cx = getWidth() / 2f, cy = topH + ah * 0.38f, eye = ah * 0.20f;
+            float cx = (arL + arR) / 2f, cy = topH + ah * 0.38f, eye = ah * 0.20f;
             int al = (int) (230 * fa * flick);
-            p.setStyle(Paint.Style.FILL); p.setColor(((int) (120 * fa) << 24)); c.drawRect(0, topH, getWidth(), arenaBot, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(((int) (120 * fa) << 24)); c.drawRect(arL, topH, arR, arenaBot, p);
             fxDraw(c, fx("sombra_ojo_i"), cx - eye * 0.62f, cy, eye, 0, al);
             fxDraw(c, fx("sombra_ojo_d"), cx + eye * 0.62f, cy, eye, 0, al);
             fxDraw(c, fx("sombra_boca"), cx, cy + eye * 0.75f, eye * 2.4f, 0, al);
@@ -1065,12 +1082,12 @@ public class TalesView extends View {
         long e = now - bannerAt;
         if (banner.isEmpty() || e > 1500) return;
         int a = (int) (255 * Math.min(1, (1500 - e) / 300f));
-        float y = topH + 24 * d;
+        float y = topH + 24 * d, bx = (arL + arR) / 2f;
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d);
         t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(4 * d); t.setColor(a << 24);
-        c.drawText(banner, W / 2f, y, t);
+        c.drawText(banner, bx, y, t);
         t.setStyle(Paint.Style.FILL); t.setColor((a << 24) | 0xFFFFFF);
-        c.drawText(banner, W / 2f, y, t);
+        c.drawText(banner, bx, y, t);
     }
 
     /** Tu equipo con su emblema y lo que pegaria cada uno con la linea que llevas trazada. */
@@ -1479,9 +1496,9 @@ public class TalesView extends View {
         Atk k = queue.get(qi);
         if (k.b == null || now < k.start) return;
         long e = now - k.start;
-        float W = getWidth(), side = k.a.ally ? 1 : -1;
+        float W = arR - arL, side = k.a.ally ? 1 : -1, mid = (arL + arR) / 2;
         float gap = (k.strong && !k.ownAnim) || k.ranged ? W * 0.2f : 22 * d;              // pegados; en los disparos fuertes con sitio para el rayo
-        float my = k.b.hy, ax = W / 2 - side * gap, bx = W / 2 + side * gap;
+        float my = k.b.hy, ax = mid - side * gap, bx = mid + side * gap;
         float off2 = k.a2 != null ? 20 * d : 0;                                  // en el conjunto van uno encima del otro
         if (e < DASH) {
             if (!k.whoosh) { k.whoosh = true; Sfx.whoosh(getContext()); }     // sonido al lanzarse

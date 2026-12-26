@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
         overlay.setVisibility(View.GONE);
         overlay.setClickable(true);
         content.addView(overlay);
-        root.addView(buildNav(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (68 * d)));
+        root.addView(navBar = buildNav(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (68 * d)));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top, bottom, left, right;
             if (Build.VERSION.SDK_INT >= 30) {
@@ -694,7 +694,24 @@ public class MainActivity extends Activity {
     // ================================================================== TALES (prototipo de combate)
 
     /** Tales: el modo historia (novela visual); los combates de emblemas salen dentro de la historia. */
+    private boolean talesLandscape;
+    private View navBar;
+
+    /** El modo historia se juega en horizontal y a pantalla completa; al salir vuelve a vertical. */
+    private void talesOrientation(boolean on) {
+        talesLandscape = on;
+        setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                   : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if (navBar != null) navBar.setVisibility(on ? View.GONE : View.VISIBLE);   // la barra de abajo no se ve en Tales
+        View dv = getWindow().getDecorView();
+        if (on) dv.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        else dv.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
     private void openTales() {
+        talesOrientation(true);
         FrameLayout.LayoutParams full = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         StoryView sv = new StoryView(this, new StoryView.Host() {
             @Override public void battle(int[] allies, int[] enemies, android.graphics.Bitmap bg, TalesView.ResultListener onResult) {
@@ -1070,6 +1087,7 @@ public class MainActivity extends Activity {
     }
 
     void closeOverlay() {
+        if (talesLandscape) talesOrientation(false);
         overlay.removeAllViews();
         overlay.setVisibility(View.GONE);
         overlayBusy = false;

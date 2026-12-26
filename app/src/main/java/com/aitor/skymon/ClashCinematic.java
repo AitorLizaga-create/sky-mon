@@ -63,6 +63,7 @@ final class ClashCinematic extends View {
     private final Bitmap chBola, chBolaM, chOnda, chispaA, chispaM, auraF, bolaS, earth;
     private final Bitmap kameO, cargaBolaO, cargaChispaO;              // onda naranja de Omegamon (Saiyagami)
     private long beamAge = -1;
+    private float kl = 1, sF = 1;                                      // en horizontal: personajes y efectos a escala del alto
     private boolean landBurst;
     private boolean raggedStart, raggedEnd, whiteOnly;                  // whiteOnly: solo la franja blanca del rayo naranja                             // el rayo naranja acaba en dientes de pixel                                          // edad del rayo que se dibuja (para el arranque)      // efectos de choque (bola electrica, onda, chispas)
     private final Paint sp = new Paint();
@@ -200,6 +201,7 @@ final class ClashCinematic extends View {
         float dt = last < 0 ? 0 : Math.min(0.05f, (T - last) / 1000f);
         last = T;
         int W = getWidth(), H = getHeight();
+        kl = W > H ? 1.6f : 1f; sF = W > H ? 1.6f * (H / (float) W) * (H / (float) W) : 1f;
         c.drawColor(0xFF000000);
         long TD = fin && !onlyFall && !qteOk ? Math.min(TF, F_SLASH - 1) : TF;   // la Sombra espera al golpe
 
@@ -274,7 +276,9 @@ final class ClashCinematic extends View {
         boolean showOk = now - qteOkAt < 700, showMiss = now - qteMissAt < 900;
         if (!showOk && !showMiss && (qteOk || TF < F_DASH - 300)) return;
         float u = Math.max(2, Math.round(3 * d));
-        float bw = Math.round(W * 0.46f / u) * u, bh = Math.round(52 * d / u) * u, tx = W * 0.5f, ty = H - H * 0.06f - 54 * d;
+        boolean land = W > H;                                          // en horizontal, mas estrecho
+        float bw = Math.round((land ? Math.min(W * 0.26f, 240 * d) : W * 0.46f) / u) * u, bh = Math.round(52 * d / u) * u;
+        float tx = W * 0.5f, ty = H - H * 0.06f - (land ? 40 : 54) * d;
         if (!qteOk && TF >= F_DASH - 300) {
             float in = ease((TF - (F_DASH - 300)) / 300f);
             RectF tr = new RectF(tx - bw / 2, ty - bh / 2, tx + bw / 2, ty + bh / 2);
@@ -337,12 +341,12 @@ final class ClashCinematic extends View {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
             p.setColor(e < 55 ? 0xFF000000 : 0xFFFFFFFF); c.drawRect(0, 0, W, H, p);
             sp.setColorFilter(new android.graphics.PorterDuffColorFilter(e < 55 ? 0xFFFFFFFF : 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN));
-            frame(c, star, 5, 4, cx, cy, W * 1.3f, false, 255);
+            frame(c, star, 5, 4, cx, cy, Math.min(W, H) * 1.3f, false, 255);
             sp.setColorFilter(null);
             return;
         }
         int fi = (int) Math.min(4, (e - 110) / 70);
-        frame(c, star, 5, fi, cx, cy, W * (0.55f + 0.5f * fi / 4f), false, (int) (255 * Math.min(1, (520 - e) / 160f)));
+        frame(c, star, 5, fi, cx, cy, Math.min(W, H) * (0.55f + 0.5f * fi / 4f), false, (int) (255 * Math.min(1, (520 - e) / 160f)));
     }
 
     /** Dibuja el fotograma i de una tira de n; bottom=true: (cx, y) es el centro de abajo; si no, el centro. */
@@ -446,7 +450,7 @@ final class ClashCinematic extends View {
         float[] o = key(KO, ms, W, H), s = key(KS, ms, W, H);
         float[] o2 = key(KO, ms - 40, W, H), s2 = key(KS, ms - 40, W, H);
         float dist = (float) Math.hypot(o[0] - s[0], o[1] - s[1]);
-        float tz = Math.max(0.62f, Math.min(1f, W * 0.72f / Math.max(1, dist)));
+        float tz = Math.max(0.5f, Math.min(1f, Math.min(W * 0.72f / Math.max(1, Math.abs(o[0] - s[0])), H * 0.55f / Math.max(1, Math.abs(o[1] - s[1])))));
         float tx = (o[0] + s[0]) / 2, ty = (o[1] + s[1]) / 2 - H * 0.05f;
         if (T < T_EX) { tx = W / 2f; ty = H / 2f; tz = 1; }
         if (ms > CHASE - 500) { float k = ease((ms - (CHASE - 500)) / 400f); tx = lerp(tx, W / 2f, k); ty = lerp(ty, H / 2f, k); tz = lerp(tz, 1, k); }
@@ -454,7 +458,7 @@ final class ClashCinematic extends View {
         spaceBg(c, W, H, T);
         c.save();
         applyCam(c, W, H);
-        float h = H * 0.17f;
+        float h = H * 0.17f * kl;
         float auraK = T < T_EX ? ease((T - 250) / 500f) : 0.95f;
         // estela si van rapido
         float ov = (float) Math.hypot(o[0] - o2[0], o[1] - o2[1]), sv = (float) Math.hypot(s[0] - s2[0], s[1] - s2[1]);
@@ -490,7 +494,7 @@ final class ClashCinematic extends View {
     private void drawBeams(Canvas c, int W, int H, long T) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
         spaceBg(c, W, H, T);
-        float h = H * 0.17f, gy = H * 0.62f;
+        float h = H * 0.17f * kl, gy = H * 0.62f;
         float charge = ease((T - T_CHARGE) / 600f), spread = ease((T - T_CHARGE) / 400f);
         float ox = lerp(W * 0.24f, W * 0.13f, spread), sx = lerp(W * 0.76f, W * 0.88f, spread), oy = gy, sy = gy - H * 0.03f;
         aura(c, ox, oy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, 1 + charge * 0.6f);
@@ -512,13 +516,13 @@ final class ClashCinematic extends View {
             ball(c, meetX, meetY, W * (0.07f + 0.015f * (float) Math.sin(e / 45.0)), T);
             
             spark(c, meetX, meetY, W * 0.12f, W * 0.16f, T);
-        } else smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, W);
+        } else smoke(c, W * 0.5f, H * 0.48f, T - T_BOOM, (int) (W * sF));
     }
 
     // ------------------------------------------------------------------ 4-5: a la luna
     private void drawToMoon(Canvas c, int W, int H, long T, float dt) {
         if (T >= T_LAND) { drawLanding(c, W, H, T, dt); return; }      // al llegar a la luna: plano de la superficie
-        float ox0 = W * 0.5f, oy0 = H * 0.58f, h = H * 0.17f;
+        float ox0 = W * 0.5f, oy0 = H * 0.58f, h = H * 0.17f * kl;
         float limb = (MOON_X - MOON_R) * W;
         // Omegamon: quieto hasta el golpe, luego sale disparado a la derecha
         float fe = Math.max(0, T - T_SMASH) / 1000f;
@@ -534,7 +538,7 @@ final class ClashCinematic extends View {
         } else if (T >= T_SMASH) follow(tx, ty, 1, dt, 6f, W, H);
         else { camX = tx; camY = ty; camZ = 1; camVX = 0; }
         spaceBg(c, W, H, T);
-        if (T < T_SMASH + 300) smoke(c, W * 0.5f - (camX - W / 2f), H * 0.48f, T - T_BOOM, W);
+        if (T < T_SMASH + 300) smoke(c, W * 0.5f - (camX - W / 2f), H * 0.48f, T - T_BOOM, (int) (W * sF));
         c.save();
         applyCam(c, W, H);
         drawMoon(c, MOON_X * W, H * 0.5f, MOON_R * 2 * W);
@@ -588,7 +592,7 @@ final class ClashCinematic extends View {
     private void drawKame(Canvas c, int W, int H, long T) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
         drawSurface(c, W, H, T);
-        float gy = H * 0.80f, h = H * 0.24f, ox = W * 0.68f;
+        float gy = H * 0.80f, h = H * 0.24f * kl, ox = W * 0.68f;
         boolean fired = T >= T_KFIRE;
         float charge = ease((T - T_KCH) / (float) (T_KFIRE - T_KCH));
         aura(c, ox, gy, h, 0xFFFFC860, 0xFFFFFFFF, T, 0.8f + charge * 0.9f + (fired ? 0.4f : 0));
@@ -606,11 +610,11 @@ final class ClashCinematic extends View {
             for (int i = 0; i < 6; i++) {
                 float ph = ((T + i * 173) % 650) / 650f;
                 double an = i * 1.047 + (T / 2600.0);
-                float r1 = W * 0.32f * (1 - ph);
+                float r1 = W * sF * 0.32f * (1 - ph);
                 frame(c, cargaChispaO, 4, (i + (int) (T / 80)) % 4, mx + (float) Math.cos(an) * r1, my + (float) Math.sin(an) * r1,
-                        W * 0.05f * (1 - ph * 0.5f), false, (int) (255 * Math.min(1, ph * 4)));
+                        W * sF * 0.05f * (1 - ph * 0.5f), false, (int) (255 * Math.min(1, ph * 4)));
             }
-            frame(c, cargaBolaO, 4, (int) ((T / 70) % 4), mx, my, W * (0.05f + 0.17f * charge), false, 255);
+            frame(c, cargaBolaO, 4, (int) ((T / 70) % 4), mx, my, W * sF * (0.05f + 0.17f * charge), false, 255);
         } else {
             float grow = ease((T - T_KFIRE) / 220f);
             float L = W * 2.2f * grow;
@@ -627,7 +631,7 @@ final class ClashCinematic extends View {
      */
     private void drawLanding(Canvas c, int W, int H, long T, float dt) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
-        float gx = W * 0.68f, gy = H * 0.80f, hEnd = H * 0.24f;
+        float gx = W * 0.68f, gy = H * 0.80f, hEnd = H * 0.24f * kl;
         // la camara gira: el borde de la luna (que venia a la derecha, en vertical) acaba siendo el suelo de abajo
         float rk = ease(Math.min(1, (T - T_LAND) / 650f)), rot = -90 * (1 - rk);
         spaceBg(c, W, H, T);
@@ -647,7 +651,7 @@ final class ClashCinematic extends View {
             // el, en pantalla: llega por la izquierda (como venia volando) y baja en diagonal hasta el suelo
             float kk = (float) Math.pow(k, 1.4);
             float x0 = W * 0.16f, y0 = H * 0.36f;
-            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.12f, hEnd, kk);
+            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.12f * kl, hEnd, kk);
             float dx = gx - x0, dy = gy - y0, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
             trail(c, x - dx * W * 0.7f, y - hh * 0.5f - dy * W * 0.7f, x, y - hh * 0.5f, hh * 0.35f, 0xFFFFE6A0);
             aura(c, x, y, hh, 0xFFFFF2B0, 0xFFFFFFFF, T, 0.6f);
@@ -661,7 +665,7 @@ final class ClashCinematic extends View {
         if (!landBurst) { landBurst = true; burstDebris(gx, gy, T, W); }
         p.setColor(0x99181C26);                                                  // crater
         c.drawOval(new RectF(gx - W * 0.24f, gy - H * 0.022f, gx + W * 0.24f, gy + H * 0.026f), p);
-        smoke(c, gx, gy - H * 0.04f, e, W);
+        smoke(c, gx, gy - H * 0.04f, e, (int) (W * sF));
         if (e > 250) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (e - 250) / 450f * 0.8f));
         omegaAt(c, e < 380 ? "hurt" : "idle", e < 380 ? 3 : (omega != null ? omega.frameAt("idle", T, true) : 0), gx, gy, hEnd, false);
         debris(c, T, dt, gy);
@@ -712,7 +716,7 @@ final class ClashCinematic extends View {
             // camara alejada: la Sombra pequeña dentro de un rayo enorme
             float z = 0.62f;
             c.save(); c.scale(z, z, W * 0.5f, H * 0.5f);
-            float h = H * 0.22f, hs = H * 0.13f, sx = W * 0.40f, sy = H * 0.58f, fx = sx + hs * 0.30f, fy = sy - hs * 0.48f;
+            float h = H * 0.22f * kl, hs = H * 0.13f * kl, sx = W * 0.40f, sy = H * 0.58f, fx = sx + hs * 0.30f, fy = sy - hs * 0.48f;
             float open = ease((T - T_PUSH) / 300f);
             // el rayo que llega es gordo; justo donde choca con la Sombra se parte en dos mitades (cada una la mitad de
             // gruesa) que salen de su borde de arriba y de abajo y se van abriendo
@@ -736,12 +740,13 @@ final class ClashCinematic extends View {
         float k = (T - T_PUSH - PUSH_CLOSE) / (float) (T_BREAK - T_PUSH - PUSH_CLOSE);
         final float KB = 0.68f;                                        // aqui revienta el kamehameha
         float kk = Math.min(1, k / KB), e = kk < 0.5f ? 2 * kk * kk : 1 - (float) Math.pow(-2 * kk + 2, 2) / 2;   // le cuesta y luego acelera
-        float dx = -1f, dy = -0.12f, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
+        float dx = -1f, dy = -0.12f * Math.min(1f, H / (float) W * 2.17f), dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
         float dStop = W * 0.62f;                                       // donde esta cuando lo rompe (aun lejos de la luna)
         float dist = k < KB ? lerp(W * 1.55f, dStop, e) : dStop * (1 - (float) Math.pow((k - KB) / (1 - KB), 1.6));
         boolean broken = k >= KB;
         long tb = (long) ((k - KB) * (T_BREAK - T_PUSH - PUSH_CLOSE));
         float sx = ix + dx * dist, sy = iy + dy * dist;
+        if (T - T_PUSH - PUSH_CLOSE < 50) { camX = (sx + ix) / 2f - W * 0.1f; camY = (sy + iy) / 2f; camZ = 0.55f; camVX = 0; }   // cambio de plano: sin arrastre
         follow((sx + ix) / 2f - W * 0.1f, (sy + iy) / 2f, 0.55f, dt, 4f, W, H);
         spaceBg(c, W, H, T);
         c.save();
@@ -776,7 +781,7 @@ final class ClashCinematic extends View {
             p.setStrokeWidth(Math.max(2, 2 * d)); p.setStyle(Paint.Style.STROKE);
             c.drawLine(sx - dx * W * 0.18f, sy - dy * W * 0.18f, sx, sy, p); p.setStyle(Paint.Style.FILL);
         }
-        float h = H * 0.022f;                                                         // diminuta al lado de la luna
+        float h = H * 0.022f * kl;                                                         // diminuta al lado de la luna
         aura(c, sx + h * 0.2f, sy + h * 0.5f, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f);
         ShadowFx.draw(c, sx + h * 0.2f, sy + h * 0.5f, h, T, 255, 0, false);
         if (!broken) ball(c, sx + bt * 0.1f, sy, W * 0.018f, T);
@@ -878,7 +883,7 @@ final class ClashCinematic extends View {
     private void drawSword(Canvas c, int W, int H, long T) {
         float ax = W * 0.28f, ay = H * 0.76f;                                  // Omegamon a la izquierda
         int step = T < F_STEP ? -1 : (int) Math.min(2, (T - F_STEP) / F_STEP_LEN);
-        float[] zs = {1f, 0.58f, 0.30f}, ls = {0.6f, 1.5f, 3.3f};          // la camara se aleja mas; espada no tan alta
+        float[] zs = {1f, 0.58f, 0.30f}, ls = {0.6f, 1.5f, W > H ? 2.4f : 3.3f};          // la camara se aleja mas; espada no tan alta
         float z = 1, L = 0;
         if (step >= 0) {
             long se = T - (F_STEP + step * F_STEP_LEN);
@@ -891,7 +896,7 @@ final class ClashCinematic extends View {
         spaceBg(c, W, H, T + 20000);
         c.save();
         c.scale(z, z, ax, ay);
-        float h = H * 0.30f;
+        float h = H * 0.30f * kl;
         aura(c, ax, ay, h, 0xFFFFF2B0, 0xFFFFFFFF, T, 1.2f + (step + 1) * 0.25f);
         // Omegamon con el brazo naranja alzado (sprite) y la hoja naranja que crece desde su mano
         float hx, hy;
@@ -1086,7 +1091,8 @@ final class ClashCinematic extends View {
         // la Tierra abajo (pixel art), cada vez mas cerca: se amplia desde abajo
         if (earth != null) {
             float z = lerp(1f, 1.9f, ease(k));
-            float eh = H * 0.56f * z, ew = eh * earth.getWidth() / earth.getHeight();
+            float asp = earth.getWidth() / (float) earth.getHeight();
+            float eh = Math.max(H * 0.56f, W * 1.02f / asp) * z, ew = eh * asp;      // siempre de lado a lado
             c.drawBitmap(earth, null, new RectF(W / 2f - ew / 2, H - eh, W / 2f + ew / 2, H), px);
         } else {
             p.setStyle(Paint.Style.FILL);
@@ -1104,7 +1110,7 @@ final class ClashCinematic extends View {
         }
         p.setStyle(Paint.Style.FILL);
         // la Sombra como meteoro
-        float sx = W * 0.5f + (float) Math.sin(T / 400.0) * W * 0.02f, sy = H * 0.42f, sh = H * 0.15f;
+        float sx = W * 0.5f + (float) Math.sin(T / 400.0) * W * 0.02f, sy = H * 0.42f, sh = H * 0.15f * kl;
         float heat = (float) Math.pow(Math.min(1, k * 1.15f), 1.7);     // al principio sin fuego; prende al coger velocidad
         if (heat > 0.06f) {                                               // cola de fuego hacia arriba
             float tw = sh * (0.2f + 0.9f * heat);
@@ -1174,7 +1180,7 @@ final class ClashCinematic extends View {
             c.save();
             c.scale(z, z, cx, gy - H * 0.06f);
             drawSurface(c, W, H, T);
-            float h = H * 0.11f, push = (meter - 0.35f) * W * 0.06f;
+            float h = H * 0.11f * kl, push = (meter - 0.35f) * W * 0.06f;
             float cxm = cx + push, ox = cxm - h * 0.40f, sx = cxm + h * 0.36f;
             float pump = 1.4f + 0.5f * meter + decay(now, lastTap, 160, 0.4f);
             aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, pump);
@@ -1196,7 +1202,9 @@ final class ClashCinematic extends View {
     private void drawButton(Canvas c, int W, int H, long T, long now) {
         if (finishAt >= 0) { rButton.setEmpty(); return; }
         float k = ease((T - T_HOLD) / 300f);
-        float bw = W * 0.62f, bh = 62 * d, bcx = W * 0.5f, bcy = H - H * 0.06f - 54 * d;
+        boolean land = W > H;                                          // en horizontal: abajo a la derecha, sin tapar a nadie
+        float bw = land ? Math.min(W * 0.30f, 300 * d) : W * 0.62f, bh = 62 * d;
+        float bcx = land ? W - bw / 2 - 28 * d : W * 0.5f, bcy = H - H * 0.06f - (land ? 40 : 54) * d;
         float pulse = 1 + 0.05f * (float) Math.sin(T / 110.0) + decay(now, lastTap, 120, 0.08f);
         rButton.set(bcx - bw / 2, bcy - bh / 2, bcx + bw / 2, bcy + bh / 2);
         c.save();
@@ -1208,7 +1216,7 @@ final class ClashCinematic extends View {
         t.setTextSize(28 * d); t.setColor(0xFFFFFFFF);
         c.drawText("¡RESISTE!", bcx, bcy + 10 * d, t);
         c.restore();
-        float mw = W * 0.70f, mh = 12 * d, mtop = rButton.top - 26 * d;
+        float mw = land ? bw * 1.05f : W * 0.70f, mh = 12 * d, mtop = rButton.top - 26 * d;
         p.setStyle(Paint.Style.FILL); p.setColor(0x99000000);
         c.drawRoundRect(new RectF(bcx - mw / 2, mtop, bcx + mw / 2, mtop + mh), mh / 2, mh / 2, p);
         p.setShader(new LinearGradient(bcx - mw / 2, 0, bcx + mw / 2, 0, 0xFFFFE070, 0xFFFFFFFF, Shader.TileMode.CLAMP));
@@ -1322,6 +1330,7 @@ final class ClashCinematic extends View {
     /** Impacto de un golpe: destello, la onda de choque y un chispazo (sprites), del color de quien pega. */
     private void impact(Canvas c, float x, float y, long e, float size, int col) {
         if (e < 0 || e > 380) return;
+        size *= sF;
         float k = e / 380f;
         p.setStyle(Paint.Style.FILL); p.setShader(null);
         p.setShader(new RadialGradient(x, y, size * 0.45f, ((int) (230 * (1 - k)) << 24) | 0xFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
@@ -1358,6 +1367,7 @@ final class ClashCinematic extends View {
     }
 
     private void orb(Canvas c, float x, float y, float r, int col, long T) {
+        r *= sF;
         if (r <= 0.5f) return;
         float pr = r * (1 + 0.15f * (float) Math.sin(T / 40.0));
         p.setStyle(Paint.Style.FILL);
@@ -1569,6 +1579,7 @@ final class ClashCinematic extends View {
 
     /** Bola de energia donde chocan dos fuerzas: la bola electrica y, de vez en cuando, la onda de choque. */
     private void ball(Canvas c, float x, float y, float r, long T) {
+        r *= sF;
         p.setStyle(Paint.Style.FILL);
         p.setShader(new RadialGradient(x, y, r * 2.2f, 0x77E8C8FF, 0x00B080FF, Shader.TileMode.CLAMP));
         c.drawCircle(x, y, r * 2.2f, p); p.setShader(null);
@@ -1579,6 +1590,7 @@ final class ClashCinematic extends View {
 
     /** Un solo chispazo que salta de vez en cuando cerca del choque (amarillo o morado, por turnos). */
     private void spark(Canvas c, float x, float y, float spread, float size, long T) {
+        spread *= sF; size *= sF;
         long slot = T / 240;
         Random r = new Random(slot * 31 + 7);
         if (r.nextFloat() < 0.4f) return;

@@ -363,7 +363,7 @@ public class StoryView extends View {
             c.drawBitmap(bg, null, new RectF((W - bw) / 2, (H - bh) / 2, (W + bw) / 2, (H + bh) / 2), px);
             p.setStyle(Paint.Style.FILL); p.setColor(0x33000000); c.drawRect(0, 0, W, H, p);
         }
-        float boxTop = H * 0.70f;
+        float boxTop = H * (W > H ? 0.64f : 0.70f);                  // en horizontal la caja ocupa algo mas de alto
         for (int i = 0; i < 3; i++) if (slot[i] != null && slotBust[i]) drawBust(c, i, W, H, boxTop, now);     // los bustos detras
         for (int pass = 0; pass < 2; pass++)                          // quien habla, delante
             for (int i = 0; i < 3; i++) if (slot[i] != null && !slotBust[i] && speaks(i) == (pass == 1)) drawChar(c, i, W, H, boxTop, now);
@@ -541,8 +541,10 @@ public class StoryView extends View {
 
     /** Escala de un retrato: de la cabeza a la cintura ~27% de la pantalla (sin pasarse de ancho); entera si es pixel art. */
     private float portraitScale(Bitmap face, int W, int H) {
-        float sc = H * 0.27f / (face.getHeight() * WAIST);
-        if (face.getWidth() * sc > W * 0.72f) sc = W * 0.72f / face.getWidth();
+        boolean land = W > H;                                          // en horizontal: mas grandes respecto al alto
+        float sc = H * (land ? 0.50f : 0.27f) / (face.getHeight() * WAIST);
+        float maxW = W * (land ? 0.34f : 0.72f);
+        if (face.getWidth() * sc > maxW) sc = maxW / face.getWidth();
         if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);
         return sc;
     }
@@ -650,8 +652,8 @@ public class StoryView extends View {
     }
 
     private void drawBox(Canvas c, int W, int H, float top, long now) {
-        float m = 10 * d;
-        RectF r = new RectF(m, top, W - m, H - m);
+        float m = 10 * d, mx = W > H ? Math.max(10 * d, W * 0.07f) : m;     // en horizontal, caja centrada (no de lado a lado)
+        RectF r = new RectF(mx, top, W - mx, H - m);
         p.setStyle(Paint.Style.FILL); p.setColor(0xE60C1220); c.drawRoundRect(r, 14 * d, 14 * d, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor((Theme.ACCENT & 0xFFFFFF) | 0xAA000000); c.drawRoundRect(r, 14 * d, 14 * d, p);
         // nombre
@@ -660,7 +662,7 @@ public class StoryView extends View {
             String who = me ? playerName() : speaker;
             t.setTextSize(15 * d);
             float nw = t.measureText(who) + 26 * d;
-            RectF nr = new RectF(m + 14 * d, top - 16 * d, m + 14 * d + nw, top + 14 * d);
+            RectF nr = new RectF(mx + 14 * d, top - 16 * d, mx + 14 * d + nw, top + 14 * d);
             p.setStyle(Paint.Style.FILL); p.setColor(Theme.ACCENT); c.drawRoundRect(nr, 10 * d, 10 * d, p);
             t.setStyle(Paint.Style.FILL); t.setColor(Theme.isLight(Theme.ACCENT) ? 0xFF101010 : 0xFFFFFFFF); t.setTextAlign(Paint.Align.LEFT);
             c.drawText(who, nr.left + 13 * d, nr.centerY() + 5 * d, t);
@@ -723,10 +725,10 @@ public class StoryView extends View {
     }
 
     private void drawChoices(Canvas c, int W, int H) {
-        p.setStyle(Paint.Style.FILL); p.setColor(0x88000000); c.drawRect(0, 0, W, H * 0.70f, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(0x88000000); c.drawRect(0, 0, W, H * (W > H ? 0.64f : 0.70f), p);
         rChoice.clear();
         float bw = Math.min(W - 40 * d, 340 * d), bh = 46 * d, gap = 12 * d;
-        float y = H * 0.36f - (choices.size() * (bh + gap)) / 2;
+        float y = H * (W > H ? 0.32f : 0.36f) - (choices.size() * (bh + gap)) / 2;
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d);
         for (String[] o : choices) {
             RectF r = new RectF(W / 2f - bw / 2, y, W / 2f + bw / 2, y + bh);
