@@ -1029,10 +1029,10 @@ final class ClashCinematic extends View {
         c.drawCircle(ox, oy, ho * 0.75f, p); p.setShader(null);
         if (omegaTop != null) {                                        // sprite visto desde arriba (dibujo de Aitor)
             int fw = omegaTop.getWidth() / 8, fh = omegaTop.getHeight();
-            int[] loop = {0, 1, 2, 3, 2, 1};
+            int[] loop = {0, 6, 1, 6};
             int fr = loop[(int) ((s / 110) % loop.length)];
-            if (s >= S_FIRE0 && s <= S_FIRE1 && s - lastFire < 90) fr = 4;       // boca abierta al disparar
-            if (s >= S_CHARGE && s < S_LAUNCH) fr = 6;
+            if (s >= S_FIRE0 && s <= S_FIRE1 && s - lastFire < 90) fr = (lastFire / 130) % 2 == 0 ? 2 : 4;   // cañon o boca abierta al disparar
+            if (s >= S_CHARGE && s < S_LAUNCH) fr = 7;                         // cañon hacia abajo cargando
             if (s >= S_LAUNCH && s < S_LAUNCH + 320) fr = 5;                     // tajo al soltar el disparo grande
             float dh = ho * 1.25f, dw = dh * fw / fh;
             c.save();
