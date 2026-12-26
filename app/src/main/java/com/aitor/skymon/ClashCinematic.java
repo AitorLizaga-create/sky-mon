@@ -876,9 +876,9 @@ final class ClashCinematic extends View {
 
     /** Omegamon alza el brazo naranja; su espada crece tres veces ("chiiin") mientras la camara se aleja; espadazo. */
     private void drawSword(Canvas c, int W, int H, long T) {
-        float ax = W * 0.40f, ay = H * 0.76f;
+        float ax = W * 0.28f, ay = H * 0.76f;                                  // Omegamon a la izquierda
         int step = T < F_STEP ? -1 : (int) Math.min(2, (T - F_STEP) / F_STEP_LEN);
-        float[] zs = {1f, 0.62f, 0.36f}, ls = {0.7f, 1.9f, 5.0f};
+        float[] zs = {1f, 0.58f, 0.29f}, ls = {0.7f, 1.9f, 5.0f};          // la camara se aleja mas
         float z = 1, L = 0;
         if (step >= 0) {
             long se = T - (F_STEP + step * F_STEP_LEN);
