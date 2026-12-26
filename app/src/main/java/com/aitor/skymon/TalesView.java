@@ -1730,7 +1730,7 @@ public class TalesView extends View {
         float my = k.b.hy, ax = mid - side * gap, bx = mid + side * gap;
         float off2 = k.a2 != null ? 20 * d : 0;                                  // en el conjunto van uno encima del otro
         if (e < DASH) {
-            if (!k.whoosh) { k.whoosh = true; Sfx.whoosh(getContext()); }     // sonido al lanzarse
+            if (!k.whoosh) { k.whoosh = true; Sfx.talesSalto(getContext()); }     // sonido al lanzarse
             float f = e / (float) DASH, ea = 1 - (float) Math.pow(1 - f, 2.4);
             float fb = Math.max(0, (e - 40) / (float) (DASH - 40)), eb = 1 - (float) Math.pow(1 - fb, 2.4);
             move(k.a, ax, my - off2, ea);
@@ -1742,7 +1742,7 @@ public class TalesView extends View {
         } else if (e < DASH + k.fire) {
             if (k.strong && !k.charged) {                                  // "chiuuum": onda de Omegamon / de la Sombra
                 k.charged = true;
-                if (k.a.id == SHADOW) Sfx.rayoSombra(getContext()); else if (k.ranged) Sfx.rayoOmega(getContext()); else Sfx.beam(getContext());
+                if (k.a.id == SHADOW) Sfx.rayoSombra(getContext()); else if (k.ranged) Sfx.rayoOmega(getContext()); else Sfx.talesTajo(getContext());
                 Fx.medium(getContext());
             }
             float f = (e - DASH) / (float) k.fire;
@@ -1765,7 +1765,7 @@ public class TalesView extends View {
                 n.y = (k.b.box.isEmpty() ? my - 60 * d : k.b.box.top) + 6 * d;
                 n.s = String.valueOf(k.dmg); n.t0 = now; n.big = k.special;
                 nums.add(n);
-                if (k.strong) { Sfx.bigboom(getContext()); Sfx.crunch(getContext()); } else { Sfx.crunch(getContext()); Sfx.hit(getContext()); }
+                if (k.strong) Sfx.talesGolpeFuerte(getContext()); else Sfx.talesGolpe(getContext());
                 if (k.special) Fx.large(getContext()); else Fx.medium(getContext());
             }
             float h = (e - DASH - k.fire) / (float) HOLD, kb = (1 - h) * (1 - h);

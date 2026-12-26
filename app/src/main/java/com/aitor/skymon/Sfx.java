@@ -14,13 +14,14 @@ final class Sfx {
     // indices en S
     private static final int TAP = 0, TAB = 1, OK = 2, ERROR = 3, FANFARE = 4, HIT = 5, COIN = 6, WHOOSH = 7, SPECIAL = 8, CRUNCH = 9,
             BEAM = 10, BIGBOOM = 11, BATTLESTART = 12, WIN = 13, LOSE = 14, LEVELUP = 15, ITEMGET = 16, BUY = 17, OPEN = 18, CLOSE = 19,
-            EVOLVE = 20, LINK1 = 21, BLIP = 25, CHIN = 26, AURA_ON = 27, CLASH = 28, MASH1 = 29, LIMITMAX = 33, CRYSTAL = 34, TRUENO = 35, SHING = 36, NAVE = 37, ONDA_O = 38, ONDA_S = 39, RAYO_O = 40, RAYO_S = 41;
+            EVOLVE = 20, LINK1 = 21, BLIP = 25, CHIN = 26, AURA_ON = 27, CLASH = 28, MASH1 = 29, LIMITMAX = 33, CRYSTAL = 34, TRUENO = 35, SHING = 36, NAVE = 37, ONDA_O = 38, ONDA_S = 39, RAYO_O = 40, RAYO_S = 41, T_GOLPE = 42, T_GOLPE_F = 43, T_SALTO = 44, T_TAJO = 45;
     private static final int[] RES = {R.raw.ff7_tap, R.raw.ff7_tab, R.raw.ff7_ok, R.raw.ff7_error, R.raw.ff7_fanfare, R.raw.sfx_hit,
             R.raw.ff7_coin, R.raw.sfx_whoosh, R.raw.ff7_special, R.raw.sfx_crunch, R.raw.sfx_beam, R.raw.sfx_bigboom, R.raw.ff7_battlestart,
             R.raw.ff7_win, R.raw.ff7_lose, R.raw.ff7_levelup, R.raw.ff7_itemget, R.raw.ff7_buy, R.raw.ff7_open, R.raw.ff7_close,
             R.raw.ff7_evolve, R.raw.ff7_link1, R.raw.ff7_link2, R.raw.ff7_link3, R.raw.ff7_link4, R.raw.sfx_blip, R.raw.sfx_chin,
             R.raw.ff7_aura_on, R.raw.ff7_clash, R.raw.ff7_mash1, R.raw.ff7_mash2, R.raw.ff7_mash3, R.raw.ff7_mash4, R.raw.ff7_limitmax, R.raw.ff7_crystal,
-            R.raw.sfx_trueno, R.raw.sfx_shing, R.raw.sfx_nave, R.raw.sfx_onda_omega, R.raw.sfx_onda_sombra, R.raw.sfx_rayo_omega, R.raw.sfx_rayo_sombra};
+            R.raw.sfx_trueno, R.raw.sfx_shing, R.raw.sfx_nave, R.raw.sfx_onda_omega, R.raw.sfx_onda_sombra, R.raw.sfx_tales_rayo_omega, R.raw.sfx_tales_rayo_sombra,
+            R.raw.sfx_tales_golpe, R.raw.sfx_tales_golpe_fuerte, R.raw.sfx_tales_salto, R.raw.sfx_tales_tajo};
     private static final int[] S = new int[RES.length];
 
     private static synchronized void init(Context c) {
@@ -77,6 +78,10 @@ final class Sfx {
     /** Ataques del combate (sonidos propios, sintetizados). */
     static void rayoOmega(Context c) { play(c, RAYO_O); }
     static void rayoSombra(Context c) { play(c, RAYO_S); }
+    static void talesGolpe(Context c) { play(c, T_GOLPE); }
+    static void talesGolpeFuerte(Context c) { play(c, T_GOLPE_F); }
+    static void talesSalto(Context c) { play(c, T_SALTO); }
+    static void talesTajo(Context c) { play(c, T_TAJO); }
     static void stopLoop(int id) { if (pool != null && id != 0) pool.stop(id); }
 
     /** Al pasar al siguiente bocadillo. */
