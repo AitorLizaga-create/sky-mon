@@ -472,7 +472,7 @@ public class TalesView extends View {
             float[] ys = us.length == 3 ? new float[]{0.42f, 0.67f, 0.92f} : us.length == 2 ? new float[]{0.56f, 0.90f} : new float[]{0.80f};
             float[] xs = us.length == 3 ? new float[]{0.27f, 0.13f, 0.27f} : us.length == 2 ? new float[]{0.25f, 0.15f} : new float[]{0.22f};
             if (land) {                                    // mas abajo (la barra va encima) y a los lados (el tablero va en medio)
-                ys = us.length == 3 ? new float[]{0.50f, 0.63f, 0.76f} : us.length == 2 ? new float[]{0.58f, 0.74f} : new float[]{0.68f};
+                ys = us.length == 3 ? new float[]{0.56f, 0.69f, 0.82f} : us.length == 2 ? new float[]{0.64f, 0.80f} : new float[]{0.75f};
                 xs = us.length == 3 ? new float[]{0.24f, 0.11f, 0.24f} : us.length == 2 ? new float[]{0.22f, 0.12f} : new float[]{0.20f};
             }
             for (int i = 0; i < us.length; i++) {
