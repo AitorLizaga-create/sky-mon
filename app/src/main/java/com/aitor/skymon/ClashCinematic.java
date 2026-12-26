@@ -132,6 +132,7 @@ final class ClashCinematic extends View {
             fireBall = Data.bitmap(c, "tales/efectos/bola_fuego.png");
             neonShot = Data.bitmap(c, "tales/efectos/disparo_neon.png");
             moonTop = Data.bitmap(c, "tales/fondos/luna_arriba.png");
+            omegaTop = Data.bitmap(c, "tales/efectos/omegamon_arriba.png");
         }
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
@@ -909,7 +910,7 @@ final class ClashCinematic extends View {
     private long lastBurst = -1;
 
     // ---------------------------------------------------------------- tiroteo visto desde arriba
-    private Bitmap shadowTop, fireBall, neonShot, moonTop;
+    private Bitmap shadowTop, fireBall, neonShot, moonTop, omegaTop;
     private static final int MAXB = 260, MAXF = 90, MAXP = 220;
     private final float[] nbx = new float[MAXB], nby = new float[MAXB], nbvx = new float[MAXB], nbvy = new float[MAXB];
     private final float[] fbx = new float[MAXF], fby = new float[MAXF], fbvx = new float[MAXF], fbvy = new float[MAXF];
@@ -1026,9 +1027,22 @@ final class ClashCinematic extends View {
         trail(c, ox, oy, ox, oy + ho * 1.3f, ho * 0.3f, 0xFFFFB030);
         p.setShader(new RadialGradient(ox, oy, ho * 0.75f, 0x88FFE08A, 0x00FFB030, Shader.TileMode.CLAMP));
         c.drawCircle(ox, oy, ho * 0.75f, p); p.setShader(null);
-        c.save(); c.rotate(-90, ox, oy);
-        omegaAt(c, "cannon_air", omega != null ? omega.frameAt("cannon_air", s, true) : 0, ox, oy + ho * 0.5f, ho, true);
-        c.restore();
+        if (omegaTop != null) {                                        // sprite visto desde arriba (dibujo de Aitor)
+            int fw = omegaTop.getWidth() / 8, fh = omegaTop.getHeight();
+            int[] loop = {0, 1, 2, 3, 2, 1};
+            int fr = loop[(int) ((s / 110) % loop.length)];
+            if (s >= S_FIRE0 && s <= S_FIRE1 && s - lastFire < 90) fr = 4;       // boca abierta al disparar
+            if (s >= S_CHARGE && s < S_LAUNCH) fr = 6;
+            if (s >= S_LAUNCH && s < S_LAUNCH + 320) fr = 5;                     // tajo al soltar el disparo grande
+            float dh = ho * 1.25f, dw = dh * fw / fh;
+            c.save();
+            c.drawBitmap(omegaTop, new Rect(fr * fw, 0, fr * fw + fw, fh), new RectF(ox - dw / 2, oy - dh / 2, ox + dw / 2, oy + dh / 2), px);
+            c.restore();
+        } else {
+            c.save(); c.rotate(-90, ox, oy);
+            omegaAt(c, "cannon_air", omega != null ? omega.frameAt("cannon_air", s, true) : 0, ox, oy + ho * 0.5f, ho, true);
+            c.restore();
+        }
         // la Sombra, vista desde arriba
         float sh = decay(s, shieldAt, 260, 1);
         if (sh > 0) {                                                  // escudo morado al recibir una bola
