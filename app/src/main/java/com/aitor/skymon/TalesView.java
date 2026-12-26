@@ -443,12 +443,12 @@ public class TalesView extends View {
         land = w > h;
         barH = topH;
         if (land) {                                        // arena a pantalla completa; tablero flotando abajo en el centro
-            topH = 0; barH = 62 * d;
+            topH = 0; barH = 50 * d;
             arL = 0; arR = w; arenaBot = h;
             cell = Math.min(h * 0.125f, w * 0.40f / 5.45f);
             float boardW = cell * 4 * 1.08f + cell * 1.35f, total = gaugeW + 6 * d + boardW;
             boardLeft = (w - total) / 2 + gaugeW + 6 * d;
-            boardTop = h - 12 * d - cell * 3 * 1.08f;
+            boardTop = h - 10 * d - cell * 3.24f;
             rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
             stripTop = boardTop - 54 * d;
             gL = gT = gR = gB = 0;
@@ -483,7 +483,12 @@ public class TalesView extends View {
     }
 
     private float colX(int c) { return boardLeft + c * cell * 1.08f + cell / 2; }
-    private float rowY(int r) { return boardTop + r * cell * 1.08f + cell / 2; }
+    private float rowY(int r) {
+        float o = boardTop + r * cell * 1.08f + cell / 2;
+        if (!land) return o;
+        float cl = boardTop + cell * 3.24f - cell * 0.55f - (2 - r) * cell * 0.24f;     // recogido: las 3 filas casi en una linea
+        return cl + (o - cl) * openK;
+    }
 
     // ------------------------------------------------------------------ dibujo
     @Override protected void onDraw(Canvas c) {
@@ -642,9 +647,46 @@ public class TalesView extends View {
             c.drawPath(tri, p);
         }
         // barras de vida de cada equipo (compartida por los 3), gruesas y brillantes
+        if (land) {                                                  // pequeñas y pixeladas
+            float bw = W * 0.26f, bh = 10 * d;
+            pixelHp(c, 14 * d, 40 * d, bw, bh, 0, 0xFF3AF08A, "TU EQUIPO", false, now);
+            pixelHp(c, W - 14 * d - bw, 40 * d, bw, bh, 1, 0xFFFF4A5A, "RIVALES", true, now);
+            return;
+        }
         float by = 44 * d, bh = 16 * d, gap = 14 * d, bw = (W - 28 * d - gap) / 2;
         teamBar(c, 14 * d, by, bw, bh, 0, 0xFF3AF08A, "TU EQUIPO", false, now);
         teamBar(c, 14 * d + bw + gap, by, bw, bh, 1, 0xFFFF4A5A, "RIVALES", true, now);
+    }
+
+    /** Barra de vida pixel art: borde negro con esquinas en escalon, relleno en saltos de un pixel y la parte blanca del golpe. */
+    private void pixelHp(Canvas c, float x, float y, float w, float h, int side, int col, String label, boolean right, long now) {
+        float u = Math.max(1, Math.round(1.5f * d));
+        x = Math.round(x / u) * u; y = Math.round(y / u) * u; w = Math.round(w / u) * u; h = Math.round(h / u) * u;
+        float f = Math.max(0, hp[side]) / (float) maxHp[side], fs = hpShown[side] / maxHp[side];
+        boolean low = f < 0.3f && (now / 250) % 2 == 0;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0x99000000); c.drawRect(x + u, y + u, x + w + u, y + h + u, p);          // sombra
+        p.setColor(0xFF000000);                                                            // borde con esquinas recortadas
+        c.drawRect(x + u, y, x + w - u, y + h, p); c.drawRect(x, y + u, x + w, y + h - u, p);
+        p.setColor(0xFF1A2030); c.drawRect(x + u, y + u, x + w - u, y + h - u, p);
+        float iw = w - 2 * u, ih = h - 2 * u, il = x + u, it = y + u;
+        float ws = Math.round(iw * Math.min(1, fs) / u) * u, wf = Math.round(iw * f / u) * u;
+        p.setColor(0xFFF2F2F2);
+        if (right) c.drawRect(il + iw - ws, it, il + iw, it + ih, p); else c.drawRect(il, it, il + ws, it + ih, p);
+        int fc = low ? Theme.light(col, 0.35f) : col;
+        float l0 = right ? il + iw - wf : il, r0 = right ? il + iw : il + wf;
+        if (wf > 0) {
+            p.setColor(fc); c.drawRect(l0, it, r0, it + ih, p);
+            p.setColor(Theme.light(fc, 0.5f)); c.drawRect(l0, it, r0, it + u, p);                // brillo arriba
+            p.setColor(Theme.shade(fc, 0.35f)); c.drawRect(l0, it + ih - u, r0, it + ih, p);     // sombra abajo
+            p.setColor(0x33000000);                                                            // muescas cada 10 %
+            for (int i = 1; i < 10; i++) { float sx = Math.round((il + iw * i / 10f) / u) * u; if (sx > l0 && sx < r0) c.drawRect(sx, it + u, sx + u, it + ih - u, p); }
+        }
+        t.setTextSize(8.5f * d); t.setStyle(Paint.Style.FILL); t.setColor(0xFFB8C4DC);
+        t.setTextAlign(right ? Paint.Align.RIGHT : Paint.Align.LEFT);
+        c.drawText(label, right ? x + w : x, y - 3 * d, t);
+        t.setTextAlign(right ? Paint.Align.LEFT : Paint.Align.RIGHT); t.setColor(0xFFFFFFFF);
+        c.drawText(Math.max(0, hp[side]) + "/" + maxHp[side], right ? x : x + w, y - 3 * d, t);
     }
 
     private void teamBar(Canvas c, float x, float y, float w, float h, int side, int col, String label, boolean right, long now) {
@@ -1193,39 +1235,40 @@ public class TalesView extends View {
         }
     }
 
-    /** Horizontal: el tablero sin fondo encima de la arena; recogido (pequeño y en sombra) hasta que lo tocas. */
+    /** Horizontal: el tablero sin fondo encima de la arena; recogido, las 3 filas casi superpuestas en una linea abajo. */
     private void drawFloatingBoard(Canvas c, long real, long now) {
         if (phase != PLAN || choosing) boardOpen = false;
         float dt = openLast == 0 ? 16 : Math.min(60, real - openLast);
         openLast = real;
         float tgt = boardOpen ? 1 : 0;
-        openK += (tgt - openK) * Math.min(1, dt * 0.014f);
+        openK += (tgt - openK) * Math.min(1, dt * 0.016f);
         if (Math.abs(tgt - openK) < 0.004f) openK = tgt;
-        float sc = 0.55f + 0.45f * openK, ax = (rGauge.left + rAttack.right) / 2, ay = boardTop + cell * 3.24f;
-        shade = 1 - openK;
-        c.save();
-        c.scale(sc, sc, ax, ay);
-        if (openK > 0.02f) drawStrip(c, rGauge.left, rAttack.right - rGauge.left, stripTop, (int) (255 * openK));
+        // la cara de ataque y la barra de especial siguen a las filas
+        float ax = boardLeft + cell * 4 * 1.08f + cell * 0.32f, sz = cell * 1.02f * (0.7f + 0.3f * openK), ay = rowY(1);
+        rAttack.set(ax, ay - sz / 2, ax + sz, ay + sz / 2);
+        rGauge.set(rGauge.left, rowY(0) - cell * 0.5f, rGauge.right, rowY(2) + cell * 0.55f);
+        if (openK > 0.3f) {
+            float k = (openK - 0.3f) / 0.7f;
+            drawStrip(c, rGauge.left, rAttack.right - rGauge.left, stripTop + (1 - k) * 30 * d, (int) (255 * k));
+        }
         drawGauge(c, now);
         drawBoard(c, now);
-        c.restore();
-        shade = 0;
         if (openK < 0.05f && phase == PLAN && !choosing) {                // aviso: toca para luchar
             float pulse = 0.5f + 0.5f * (float) Math.sin(now / 260.0);
-            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(11 * d);
-            float ty = ay - cell * 3.24f * sc - 8 * d;
+            t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d);
+            float tx = (rGauge.left + rAttack.right) / 2, ty = rowY(0) - cell * 0.6f;
             t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xCC000000);
-            c.drawText("Toca para luchar", ax, ty, t);
+            c.drawText("Toca para luchar", tx, ty, t);
             t.setStyle(Paint.Style.FILL); t.setColor(((int) (150 + 105 * pulse) << 24) | 0xFFD8A0);
-            c.drawText("Toca para luchar", ax, ty, t);
+            c.drawText("Toca para luchar", tx, ty, t);
         }
     }
 
-    /** Zona que ocupa el tablero recogido (o desplegado) en horizontal, para los toques. */
+    /** Zona que ocupa el tablero recogido o desplegado en horizontal, para los toques. */
     private RectF boardArea(boolean open) {
-        float sc = open ? 1 : 0.55f, ax = (rGauge.left + rAttack.right) / 2, ay = boardTop + cell * 3.24f;
-        float l = rGauge.left - 10 * d, r = rAttack.right + 10 * d, tp = (open ? stripTop : boardTop) - 14 * d, b = ay + 10 * d;
-        return new RectF(ax + (l - ax) * sc, ay + (tp - ay) * sc, ax + (r - ax) * sc, ay + (b - ay) * sc);
+        float bot = boardTop + cell * 3.24f + 10 * d;
+        float top = open ? stripTop - 14 * d : bot - 10 * d - cell * 0.55f - cell * 0.48f - cell * 0.75f;
+        return new RectF(rGauge.left - 14 * d, top, rAttack.right + cell * 0.4f, bot);
     }
 
     private float shade;                                                  // 0 normal, 1 en sombra (tablero recogido)
@@ -1246,8 +1289,10 @@ public class TalesView extends View {
             boolean on = col < chainLen && chain[col] == r;
             boolean reachable = plan && (chainLen == 0 ? col == 0 : col == chainLen && Math.abs(r - chain[chainLen - 1]) <= 1);
             boolean dim = plan && chainLen > 0 && !on && !reachable;
-            drawCrestTile(c, colX(col), rowY(r), rad, k, on, dim, now);
+            if (land) shade = (1 - openK) * (r == 2 ? 0.2f : r == 1 ? 0.55f : 0.8f);   // recogido: las filas de atras en sombra
+            drawCrestTile(c, colX(col), rowY(r), rad * (land ? 0.8f + 0.2f * openK : 1), k, on, dim, now);
         }
+        shade = land ? (1 - openK) * 0.5f : 0;
         // cara de ataque: blanca mientras trazas, negra y brillando con la mezcla de colores cuando esta lista
         boolean ready = chainLen == 4;
         float pulse = 0.5f + 0.5f * (float) Math.sin(now / 170.0);
@@ -1268,7 +1313,8 @@ public class TalesView extends View {
             c.drawBitmap(fb, null, new RectF(cx - s, cy - s, cx + s, cy + s), smooth);
             smooth.setAlpha(255);
         }
-        if (plan && chainLen == 0 && shade < 0.3f) {
+        shade = 0;
+        if (plan && chainLen == 0 && (!land || openK > 0.9f)) {
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL); t.setColor(Theme.TEXT2);
             c.drawText("Empieza por la izquierda", colX(1) + cell * 0.54f, boardTop - 2 * d, t);
         }
