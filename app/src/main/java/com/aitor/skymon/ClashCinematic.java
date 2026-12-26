@@ -52,7 +52,7 @@ final class ClashCinematic extends View {
     private static final long SHOOT = 7000;
     private static final float SHO = 0.16f;                          // tamaño de Omegamon en el tiroteo
     /** Tras la caida: Omegamon de espaldas mira la Tierra, respirando fuerte. */
-    private static final long WATCH = 5600, F_DONE = 22100 + WATCH;   // 22100 = F_END
+    private static final long WATCH = 7200, F_DONE = 22100 + WATCH;   // 22100 = F_END
     private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 13200, F_SLASH = 14800, F_FALL = 15300, F_END = 22100;
     private static final long[] F_CLASH = {900, 1800, 2700, 3500, 4300, 5100};
     private static final long QTE_WIN = 280;                  // margen (ms) para acertar el "¡GOLPE!"
@@ -934,12 +934,46 @@ final class ClashCinematic extends View {
     private float shOX(int W, long s) { return W * 0.5f + (float) Math.sin(s / 610.0 + 1.3) * W * (W > H() ? 0.13f : 0.22f); }
     private int H() { return getHeight() > 0 ? getHeight() : 1; }
     /** Boca del cañon de Omegamon: en el fotograma esta en (21, 75) de 96x104; girado 180 grados queda arriba a la derecha. */
-    private float muzzleX(float ox, float ho) { float dh = ho * 1.25f, dw = dh * 96 / 104f; return ox + (75 - 48) / 96f * dw; }
-    private float muzzleY(float oy, float ho) { float dh = ho * 1.25f; return oy + (29 - 52) / 104f * dh; }
+    private float otPx(float ho) { return ho * 1.25f / 104f; }        // tamaño de un pixel del sprite
+    private float muzzleX(float ox, float ho) { return ox + (80 - 66) * otPx(ho); }
+    private float muzzleY(float oy, float ho) { return oy + (31 - 60.5f) * otPx(ho); }
     private void boom(float x, float y, float size, boolean purple, long t) {
         if (nEx >= MAXX) { System.arraycopy(exX, 1, exX, 0, MAXX - 1); System.arraycopy(exY, 1, exY, 0, MAXX - 1); System.arraycopy(exS, 1, exS, 0, MAXX - 1); System.arraycopy(exT, 1, exT, 0, MAXX - 1); System.arraycopy(exP, 1, exP, 0, MAXX - 1); nEx--; }
         exX[nEx] = x; exY[nEx] = y; exS[nEx] = size; exT[nEx] = t; exP[nEx] = purple; nEx++;
     }
+    // hoja de 12 fotogramas de 132x121: 0,10,11 reposo; 1-3 tajo; 4 carga; 5 destello; 6 rayo; 7 fin; 8-9 humo
+    private static final int OT_W = 132, OT_H = 121;
+    private static final long[] SLASH_T = {1650, 3250, 4750};          // espadazos al aire (onda naranja)
+    private static final long CAN0 = 750, CAN_P = 1000;               // rafagas del cañon
+    private boolean slashNear(long t0) { for (long sl : SLASH_T) if (t0 > sl - 860 && t0 < sl + 300) return true; return false; }
+    /** Momento dentro de la rafaga del cañon (-1 si no hay rafaga ahora). */
+    private long cannonRel(long s) {
+        if (s < CAN0 || s > S_FIRE1) return -1;
+        long k = (s - CAN0) / CAN_P, t0 = CAN0 + k * CAN_P;
+        if (slashNear(t0)) return -1;
+        return s - t0;
+    }
+    private long slashRel(long s) { for (long sl : SLASH_T) if (s >= sl && s < sl + 320) return s - sl; return -1; }
+    private int omegaTopFrame(long s) {
+        if (s >= S_CHARGE && s < S_LAUNCH) return 4;                       // cargando el cañonazo grande
+        if (s >= S_LAUNCH && s < S_LAUNCH + 90) return 5;
+        if (s >= S_LAUNCH + 90 && s < S_LAUNCH + 330) return 6;
+        if (s >= S_LAUNCH + 330 && s < S_LAUNCH + 700) return s < S_LAUNCH + 450 ? 7 : s < S_LAUNCH + 580 ? 8 : 9;
+        long sr = slashRel(s);
+        if (sr >= 0) return sr < 80 ? 1 : sr < 170 ? 2 : 3;
+        long cr = cannonRel(s);
+        if (cr >= 0 && cr < 820) return cr < 160 ? 4 : cr < 240 ? 5 : cr < 460 ? 6 : cr < 560 ? 7 : cr < 700 ? 8 : 9;
+        int[] loop = {0, 10, 0, 11};
+        return loop[(int) ((s / 150) % loop.length)];
+    }
+    // ondas naranjas del espadazo
+    private static final int MAXW = 8;
+    private final float[] waX = new float[MAXW], waY = new float[MAXW];
+    private final long[] waT = new long[MAXW];
+    private int nWa;
+    private float waveR(int H, long e) { return H * (0.09f + 0.00055f * e); }
+    private float waveY(float y0, int H, long e) { return y0 - H * 0.00085f * e; }
+
     private float shSY(int H, long s) { return lerp(-H * 0.25f, H * 0.24f, ease(s / 700f)); }
     private float shOY(int H, long s) { return lerp(H * 1.25f, H * 0.78f, ease((s - 150) / 700f)); }
 
@@ -973,13 +1007,34 @@ final class ClashCinematic extends View {
             Sfx.blip(getContext());
         }
         // Omegamon: bola de fuego cada 160 ms hacia arriba, un poco abiertas
-        if (s >= S_FIRE0 + 100 && s <= S_FIRE1 && s - lastFire >= 110 && nFb < MAXF - 1) {
+        long cr = cannonRel(s);
+        boolean shot = cr >= 0 && (cr - 16 < 170 && cr >= 170 || cr - 16 < 260 && cr >= 260 || cr - 16 < 340 && cr >= 340 || cr - 16 < 420 && cr >= 420);
+        if (shot && nFb < MAXF - 1) {
             lastFire = s;                                              // un cañonazo: sale de la boca del cañon
             float ho = H * SHO, mx = muzzleX(ox, ho), my = muzzleY(oy, ho);
             float a = (float) (-Math.PI / 2 + (rnd.nextFloat() - 0.5f) * 0.14f), v = 1.05f * unit;
             fbx[nFb] = mx; fby[nFb] = my; fbvx[nFb] = (float) Math.cos(a) * v; fbvy[nFb] = (float) Math.sin(a) * v; nFb++;
-            if ((s / 110) % 4 == 0) Sfx.talesSalto(getContext());
+            if (cr < 200) Sfx.talesSalto(getContext());
         }
+        long sr = slashRel(s);
+        if (sr >= 100 && sr - 16 < 100 && nWa < MAXW) {
+            float ho = H * SHO;
+            waX[nWa] = ox; waY[nWa] = oy - ho * 0.35f; waT[nWa] = s; nWa++;
+            Sfx.talesTajo(getContext()); Sfx.shing(getContext(), 1.3f);
+        }
+        // la onda deshace los disparos morados que toca (solo por delante, hacia arriba)
+        for (int w = 0; w < nWa; w++) {
+            long e = s - waT[w]; float r = waveR(H, e), cy = waveY(waY[w], H, e), th = H * 0.045f;
+            for (int j = 0; j < nNb; j++) {
+                float dx = nbx[j] - waX[w], dy = nby[j] - cy, dd = (float) Math.hypot(dx, dy);
+                if (dy < r * 0.2f && Math.abs(dd - r) < th && Math.abs(dx) < r * 0.95f) {
+                    boom(nbx[j], nby[j], H * 0.06f, true, s); nby[j] = -99999;
+                }
+            }
+        }
+        int kw = 0;
+        for (int w = 0; w < nWa; w++) if (s - waT[w] < 1100) { waX[kw] = waX[w]; waY[kw] = waY[w]; waT[kw] = waT[w]; kw++; }
+        nWa = kw;
         float rb = H * 0.011f, rf = H * 0.017f;
         for (int i = 0; i < nNb; i++) { nbx[i] += nbvx[i] * 16; nby[i] += nbvy[i] * 16; }
         for (int i = 0; i < nFb; i++) { fbx[i] += fbvx[i] * 16; fby[i] += fbvy[i] * 16; }
@@ -999,7 +1054,7 @@ final class ClashCinematic extends View {
         }
         // limpiar lo que sale de la pantalla
         int k = 0;
-        for (int i = 0; i < nNb; i++) if (nby[i] > -H * 0.2f && nby[i] < H * 1.2f && nbx[i] > -W * 0.2f && nbx[i] < W * 1.2f) { nbx[k] = nbx[i]; nby[k] = nby[i]; nbvx[k] = nbvx[i]; nbvy[k] = nbvy[i]; k++; }
+        for (int i = 0; i < nNb; i++) if (nby[i] > -H * 0.5f && nby[i] < H * 1.2f && nby[i] > -9000 && nbx[i] > -W * 0.2f && nbx[i] < W * 1.2f) { nbx[k] = nbx[i]; nby[k] = nby[i]; nbvx[k] = nbvx[i]; nbvy[k] = nbvy[i]; k++; }
         nNb = k; k = 0;
         for (int i = 0; i < nFb; i++) if (fby[i] > -H * 0.2f) { fbx[k] = fbx[i]; fby[k] = fby[i]; fbvx[k] = fbvx[i]; fbvy[k] = fbvy[i]; k++; }
         nFb = k; k = 0;
@@ -1032,7 +1087,7 @@ final class ClashCinematic extends View {
         float sx = shSX(W, s), sy = shSY(H, s), ox = shOX(W, s), oy = shOY(H, s);
         if (bigOn) {                                                   // para el disparo grande se ponen en el centro
             float k = ease((s - S_CHARGE) / 500f);
-            sx = lerp(sx, W * 0.5f, k); ox = lerp(ox, W * 0.5f - (75 - 48) / 96f * H * SHO * 1.25f * 96 / 104f, k);   // el cañon queda en el centro
+            sx = lerp(sx, W * 0.5f, k); ox = lerp(ox, W * 0.5f - (80 - 66) * otPx(H * SHO), k);   // el cañon queda en el centro
         }
         float hs = H * 0.19f, ho = H * SHO;
         // sombras en el suelo (desplazadas, porque vuelan alto)
@@ -1044,24 +1099,35 @@ final class ClashCinematic extends View {
         p.setShader(new RadialGradient(ox, oy, ho * 0.75f, 0x88FFE08A, 0x00FFB030, Shader.TileMode.CLAMP));
         c.drawCircle(ox, oy, ho * 0.75f, p); p.setShader(null);
         if (omegaTop != null) {                                        // sprite visto desde arriba (dibujo de Aitor)
-            int fw = omegaTop.getWidth() / 8, fh = omegaTop.getHeight();
-            int[] loop = {0, 6, 1, 6};
-            int fr = loop[(int) ((s / 110) % loop.length)];
-            if (s >= S_FIRE0 && s <= S_FIRE1) fr = 2;                            // con el cañon fuera mientras dispara
-            if (s >= S_CHARGE && s < S_LAUNCH) fr = 7;                           // cargando el cañonazo grande
-            if (s >= S_LAUNCH && s < S_LAUNCH + 320) fr = 2;
-            float dh = ho * 1.25f, dw = dh * fw / fh;
+            int fr = omegaTopFrame(s);
+            float vx = shOX(W, s + 40) - shOX(W, s);                         // se inclina hacia donde se mueve
+            if (bigOn) vx = 0;
+            float tilt = Math.max(-14, Math.min(14, vx / Math.max(1, W * 0.004f) * 9));
+            float bob = (float) Math.sin(s / 260.0) * H * 0.008f, breathe = 1 + 0.025f * (float) Math.sin(s / 380.0);
+            long crr = cannonRel(s); float kick = crr >= 160 && crr < 460 ? (1 - (crr - 160) % 80 / 80f) * H * 0.012f : 0;   // retroceso del cañon
+            long srr = slashRel(s); float lunge = srr >= 0 ? (float) Math.sin(srr / 320.0 * Math.PI) * H * 0.02f : 0;     // embestida del tajo
+            float px1 = otPx(ho), dw = OT_W * px1 * breathe, dh = OT_H * px1 * breathe;
+            float cy0 = oy + bob + kick - lunge;
             c.save();
-            c.rotate(180, ox, oy);                                               // mirando hacia la Sombra
-            c.drawBitmap(omegaTop, new Rect(fr * fw, 0, fr * fw + fw, fh), new RectF(ox - dw / 2, oy - dh / 2, ox + dw / 2, oy + dh / 2), px);
+            c.rotate(180 + tilt, ox, cy0);                                   // mirando hacia la Sombra
+            c.drawBitmap(omegaTop, new Rect(fr * OT_W, 0, fr * OT_W + OT_W, OT_H), new RectF(ox - dw / 2, cy0 - dh / 2, ox + dw / 2, cy0 + dh / 2), px);
             c.restore();
         } else {
             c.save(); c.rotate(-90, ox, oy);
             omegaAt(c, "cannon_air", omega != null ? omega.frameAt("cannon_air", s, true) : 0, ox, oy + ho * 0.5f, ho, true);
             c.restore();
         }
-        if (s >= S_FIRE0 && s <= S_FIRE1 && s - lastFire < 80)                 // destello en la boca del cañon
-            frame(c, cargaChispaO, 4, (int) ((s / 40) % 4), muzzleX(ox, ho), muzzleY(oy, ho), ho * 0.32f, false, 255);
+        // ondas naranjas de neon de los espadazos
+        for (int w = 0; w < nWa; w++) {
+            long e = s - waT[w]; float r = waveR(H, e), cy = waveY(waY[w], H, e), fa = Math.min(1, (1100 - e) / 300f);
+            RectF ov = new RectF(waX[w] - r, cy - r, waX[w] + r, cy + r);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(H * 0.09f); p.setColor(((int) (55 * fa)) << 24 | 0xFF5A00); c.drawArc(ov, -162, 144, false, p);
+            p.setStrokeWidth(H * 0.05f); p.setColor(((int) (110 * fa)) << 24 | 0xFF6A00); c.drawArc(ov, -158, 136, false, p);
+            p.setStrokeWidth(H * 0.026f); p.setColor(((int) (240 * fa)) << 24 | 0xFF8A1E); c.drawArc(ov, -150, 120, false, p);
+            p.setStrokeWidth(H * 0.01f); p.setColor(((int) (255 * fa)) << 24 | 0xFFF0D0); c.drawArc(ov, -140, 100, false, p);
+            p.setStyle(Paint.Style.FILL);
+        }
         // la Sombra, vista desde arriba
         float sh = decay(s, shieldAt, 260, 1);
         if (sh > 0) {                                                  // escudo morado al recibir una bola
@@ -1392,54 +1458,79 @@ final class ClashCinematic extends View {
     }
 
     /** Cae a la Tierra desde la estratosfera: cada vez mas envuelta en fuego, como un meteoro; habla mientras cae. */
-    /** Omegamon de espaldas en la luna, mirando la Tierra a lo lejos, respirando fuerte: "Tengo un muy mal presentimiento...". */
+    /** Omegamon de espaldas, flotando en el espacio, ve caer a la Sombra hacia la Tierra. Respira cansado:
+     *  al subir los hombros se le hincha el pecho y al bajarlos se desinfla. "Tengo un muy mal presentimiento...". */
     private void drawWatch(Canvas c, int W, int H, long w) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
         boolean land = W > H;
-        float z = 1 + 0.07f * ease(w / (float) WATCH);                    // la camara se acerca despacio
-        c.save(); c.translate(0, H * 0.08f); drawSurface(c, W, H, w); c.restore();   // la luna (con su cielo)
-        c.save(); c.scale(z, z, W * 0.62f, H * 0.35f);
-        if (earthFar != null) {                                           // la Tierra, lejos y redonda
-            float ew = Math.min(W, H) * (land ? 0.30f : 0.42f), eh = ew;
-            float ex = W * (land ? 0.66f : 0.6f), ey = H * 0.30f;
+        spaceBg(c, W, H, w + 40000);
+        float z = 1 + 0.08f * ease(w / (float) WATCH);                    // la camara se acerca despacio
+        float ex = W * (land ? 0.66f : 0.6f), ey = H * 0.36f, ew = Math.min(W, H) * (land ? 0.34f : 0.46f);
+        c.save(); c.scale(z, z, ex, ey);
+        if (earthFar != null) {
             p.setShader(new RadialGradient(ex, ey, ew * 0.75f, 0x334A9AFF, 0x004A9AFF, Shader.TileMode.CLAMP));
             p.setStyle(Paint.Style.FILL); c.drawCircle(ex, ey, ew * 0.75f, p); p.setShader(null);
-            c.drawBitmap(earthFar, null, new RectF(ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2), px);
-            float gl = 0.5f + 0.5f * (float) Math.sin(w / 180.0);         // un brillo naranja donde ha caido la Sombra
-            p.setShader(new RadialGradient(ex - ew * 0.12f, ey + eh * 0.08f, ew * 0.1f, ((int) (120 + 100 * gl) << 24) | 0xFF6A1A, 0x00FF6A1A, Shader.TileMode.CLAMP));
-            c.drawCircle(ex - ew * 0.12f, ey + eh * 0.08f, ew * 0.1f, p); p.setShader(null);
+            c.drawBitmap(earthFar, null, new RectF(ex - ew / 2, ey - ew / 2, ex + ew / 2, ey + ew / 2), px);
+        }
+        // la Sombra cayendo hacia la Tierra: una bola de fuego con estela que se hace pequeña
+        float gx = ex - ew * 0.12f, gy = ey + ew * 0.08f;
+        float fk = Math.min(1, w / 2600f);
+        if (fk < 1) {
+            float kk = ease(fk);
+            float sx0 = W * (land ? 0.42f : 0.3f), sy0 = H * 0.12f;
+            float fx = lerp(sx0, gx, kk), fy = lerp(sy0, gy, kk), fr = lerp(H * 0.03f, H * 0.006f, kk);
+            trail(c, lerp(sx0, gx, Math.max(0, kk - 0.25f)), lerp(sy0, gy, Math.max(0, kk - 0.25f)), fx, fy, fr * 1.6f, 0xFFFF7A1E);
+            p.setShader(new RadialGradient(fx, fy, fr * 3, 0xCCFF9A2A, 0x00FF5A00, Shader.TileMode.CLAMP));
+            c.drawCircle(fx, fy, fr * 3, p); p.setShader(null);
+            p.setColor(0xFF1A0E22); c.drawCircle(fx, fy, fr, p);
+        } else {                                                           // ha llegado: brillo naranja que palpita
+            float gl = 0.5f + 0.5f * (float) Math.sin(w / 180.0), ap = Math.min(1, (w - 2600) / 300f);
+            p.setShader(new RadialGradient(gx, gy, ew * 0.1f, ((int) ((120 + 100 * gl) * ap) << 24) | 0xFF6A1A, 0x00FF6A1A, Shader.TileMode.CLAMP));
+            c.drawCircle(gx, gy, ew * 0.1f, p); p.setShader(null);
+            if (w < 2900) { p.setColor(((int) (200 * (1 - (w - 2600) / 300f))) << 24 | 0xFFFFFF); c.drawCircle(gx, gy, ew * 0.06f, p); }
         }
         c.restore();
-        // Omegamon de espaldas: los dos fotogramas de respirar, rapido y marcando los hombros
-        float oh = H * (land ? 0.62f : 0.42f), ox = W * (land ? 0.30f : 0.38f), oy = H * 0.97f;
+        // Omegamon de espaldas flotando (sin suelo), respirando cansado
+        float oh = H * (land ? 0.74f : 0.5f), ox = W * (land ? 0.28f : 0.34f);
+        float drift = (float) Math.sin(w / 1300.0) * H * 0.012f;
+        float oy = H * 1.02f + drift;                                      // los pies se salen por abajo: esta flotando
         if (omegaBack != null) {
             int fw = omegaBack.getWidth() / 8, fh = omegaBack.getHeight();
-            int fr = (w / 420) % 2 == 0 ? 5 : 6;
-            float br = (float) Math.sin(w / 420.0 * Math.PI);
-            float ow = oh * fw / fh, sy = 1 + 0.018f * br;
-            c.save(); c.scale(1, sy, ox, oy);
-            c.drawBitmap(omegaBack, new Rect(fr * fw, 0, fr * fw + fw, fh), new RectF(ox - ow / 2, oy - oh, ox + ow / 2, oy), px);
+            double ph = w / 1150.0 * Math.PI * 2;                          // una respiracion cada 1,15 s (cansado)
+            float br = (float) Math.sin(ph);                               // >0 inhala (hombros arriba), <0 exhala
+            float up = Math.max(0, br), dn = Math.max(0, -br);
+            int fr = br > 0.15f ? 5 : 6;
+            float ow = oh * fw / fh;
+            float chest = 1 + 0.045f * up - 0.02f * dn;                    // el pecho se hincha y se desinfla
+            float lift = (0.035f * up - 0.02f * dn) * oh;                  // los hombros suben y bajan
+            float pivot = oy - oh * 0.55f;                                 // cintura
+            c.save();
+            c.translate(0, -lift * 0.35f);
+            c.scale(chest, 1 + 0.012f * up, ox, pivot);
+            // parte de arriba un poco mas: los hombros suben mas que la cintura
+            c.drawBitmap(omegaBack, new Rect(fr * fw, 0, fr * fw + fw, fh), new RectF(ox - ow / 2, oy - oh - lift * 0.65f, ox + ow / 2, oy), px);
             c.restore();
-            // vaho: bocanadas de aire que salen junto a la cabeza
+            // vaho al soltar el aire
             for (int k = 0; k < 3; k++) {
-                long e = (w + k * 280) % 840;
-                if (e > 600) continue;
-                float q = e / 600f, bx = ox + ow * (0.12f + 0.25f * q) * (k % 2 == 0 ? 1 : -0.6f), by = oy - oh * (0.95f + 0.12f * q);
-                int a = (int) (170 * (1 - q));
-                float u = Math.max(2, oh / 70);
+                double pk = ((ph / (Math.PI * 2)) % 1 + 1) % 1;            // momento dentro de la respiracion
+                float q = (float) ((pk - 0.55 - k * 0.08) / 0.4);
+                if (q < 0 || q > 1) continue;
+                float bx = ox + ow * (0.1f + 0.3f * q) * (k % 2 == 0 ? 1 : -0.5f), by = oy - oh * (0.96f + 0.14f * q) - lift;
+                int a = (int) (170 * (1 - q)); float u = Math.max(2, oh / 70);
                 p.setColor((a << 24) | 0xE8F0FF);
                 c.drawRect(bx - u, by - u, bx + u, by + u, p);
                 c.drawRect(bx + u * 0.5f, by - u * 2.2f, bx + u * 2.5f, by - u * 0.4f, p);
                 c.drawRect(bx - u * 2.6f, by - u * 1.6f, bx - u * 0.8f, by + u * 0.2f, p);
             }
         }
-        // lo que dice, en una caja pixel que se va escribiendo
+        // lo que dice, en una caja pixel que se va escribiendo (cuando la Sombra ya ha caido)
         String line = "Tengo un muy mal presentimiento...";
-        int nch = (int) Math.max(0, Math.min(line.length(), (w - 1100) / 50));
-        if (w > 900) {
+        long t0 = 2900;
+        int nch = (int) Math.max(0, Math.min(line.length(), (w - t0 - 200) / 50));
+        if (w > t0) {
             float u = Math.max(2, Math.round(2 * d)), bl = land ? W * 0.48f : W * 0.06f, brr = land ? W * 0.95f : W * 0.94f;
-            float bt = H * (land ? 0.66f : 0.70f), bb = bt + 52 * d;
-            float a = Math.min(1, (w - 900) / 250f);
+            float bt = H * (land ? 0.70f : 0.74f), bb = bt + 52 * d;
+            float a = Math.min(1, (w - t0) / 250f);
             pixelFrame(c, new RectF(bl, bt, brr, bb), u, ((int) (225 * a) << 24) | 0x0B1220, ((int) (255 * a) << 24) | 0x000000);
             t.setTextAlign(Paint.Align.LEFT); t.setTextSize(11 * d); t.setStyle(Paint.Style.FILL);
             t.setColor(((int) (255 * a) << 24) | 0xFFD27A);
