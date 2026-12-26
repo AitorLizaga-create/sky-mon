@@ -194,7 +194,7 @@ public class TalesView extends View {
     /** Escala de la hoja: el reposo mide lo mismo que los demas Digimon (un poco mas: es un Mega). */
     private float sheetScale(Sheet sh) {
         org.json.JSONObject id = sh.a("idle");
-        return (arenaBot - topH) * (land ? 0.31f : 0.25f) / Math.max(1, id != null ? id.optInt("h", 60) : 60);
+        return (arenaBot - topH) * (land ? 0.24f : 0.25f) / Math.max(1, id != null ? id.optInt("h", 60) : 60);
     }
 
     /** Un fotograma de la hoja con el centro del cuerpo en (x) y los pies en (y), mirando hacia el rival. */
@@ -445,10 +445,10 @@ public class TalesView extends View {
         if (land) {                                        // arena a pantalla completa; tablero flotando abajo en el centro
             topH = 0; barH = 50 * d;
             arL = 0; arR = w; arenaBot = h;
-            cell = Math.min(h * 0.125f, w * 0.40f / 5.45f);
-            float boardW = cell * 4 * 1.08f + cell * 1.35f, total = cell * 1.25f + boardW;   // boton de especial redondo a la izquierda
+            cell = Math.min(h * 0.105f, w * 0.34f / 5.45f);
+            float boardW = cell * 4 + cell * 1.2f, total = cell * 1.25f + boardW;   // boton de especial redondo a la izquierda
             boardLeft = (w - total) / 2 + cell * 1.25f;
-            boardTop = h - 10 * d - cell * 3.24f;
+            boardTop = h - 4 * d - cell * 3.24f;
             rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
             stripTop = boardTop - 54 * d;
             gL = gT = gR = gB = 0;
@@ -472,7 +472,7 @@ public class TalesView extends View {
             float[] ys = us.length == 3 ? new float[]{0.42f, 0.67f, 0.92f} : us.length == 2 ? new float[]{0.56f, 0.90f} : new float[]{0.80f};
             float[] xs = us.length == 3 ? new float[]{0.27f, 0.13f, 0.27f} : us.length == 2 ? new float[]{0.25f, 0.15f} : new float[]{0.22f};
             if (land) {                                    // mas abajo (la barra va encima) y a los lados (el tablero va en medio)
-                ys = us.length == 3 ? new float[]{0.50f, 0.70f, 0.90f} : us.length == 2 ? new float[]{0.64f, 0.88f} : new float[]{0.82f};
+                ys = us.length == 3 ? new float[]{0.50f, 0.63f, 0.76f} : us.length == 2 ? new float[]{0.58f, 0.74f} : new float[]{0.68f};
                 xs = us.length == 3 ? new float[]{0.24f, 0.11f, 0.24f} : us.length == 2 ? new float[]{0.22f, 0.12f} : new float[]{0.20f};
             }
             for (int i = 0; i < us.length; i++) {
@@ -482,9 +482,9 @@ public class TalesView extends View {
         }
     }
 
-    private float colX(int c) { return boardLeft + c * cell * 1.08f + cell / 2; }
+    private float colX(int c) { return boardLeft + c * cell * (land ? 1.0f : 1.08f) + cell / 2; }
     private float rowY(int r) {
-        float o = boardTop + r * cell * 1.08f + cell / 2;
+        float o = boardTop + r * cell * (land ? 1.0f : 1.08f) + cell / 2 + (land ? cell * 0.12f : 0);
         if (!land) return o;
         float cl = boardTop + cell * 3.24f - cell * 0.55f - (2 - r) * cell * 0.24f;     // recogido: las 3 filas casi en una linea
         return cl + (o - cl) * openK;
@@ -567,6 +567,7 @@ public class TalesView extends View {
             long end = cur.start + DASH + cur.fire + HOLD;           // hasta que empiezan a volver
             if (now < end) {
                 tz = cur.special ? 2.0f : cur.strong ? 1.85f : 1.7f;
+                if (land) tz = 1 + (tz - 1) * 0.6f;                 // en horizontal la camara se queda mas lejos
                 tx = (cur.a.x + cur.b.x) / 2;
                 ty = Math.min(cur.a.y, cur.b.y) - ah * 0.13f;
                 long he = now - cur.b.hitAt;                         // empujon de zoom en el impacto
@@ -1044,7 +1045,7 @@ public class TalesView extends View {
     private void drawUnit(Canvas c, U u, int i, long now, Bitmap force) {
         if (u.ko && now - u.koAt > 900) { u.box.setEmpty(); return; }
         if (u.id == SHADOW) {
-            float ah = arenaBot - topH, hh = ah * (land ? 0.38f : 0.30f);
+            float ah = arenaBot - topH, hh = ah * (land ? 0.29f : 0.30f);
             int a = u.ko && now > u.koAt ? (int) (255 * Math.max(0, 1 - (now - u.koAt) / 900f)) : 255;
             c.save();
             if (u.lean != 0) c.rotate(u.lean, u.x, u.y);
@@ -1302,7 +1303,7 @@ public class TalesView extends View {
         openK += (tgt - openK) * Math.min(1, dt * 0.016f);
         if (Math.abs(tgt - openK) < 0.004f) openK = tgt;
         // la cara de ataque y la barra de especial siguen a las filas
-        float ax = boardLeft + cell * 4 * 1.08f + cell * 0.32f, sz = cell * 1.02f * (0.7f + 0.3f * openK), ay = rowY(1);
+        float ax = boardLeft + cell * 4 * 1.0f + cell * 0.2f, sz = cell * 1.02f * (0.7f + 0.3f * openK), ay = rowY(1);
         rAttack.set(ax, ay - sz / 2, ax + sz, ay + sz / 2);
         float gs = cell * 0.98f * (0.7f + 0.3f * openK), gx = boardLeft - cell * 0.72f;
         rGauge.set(gx - gs / 2, ay - gs / 2, gx + gs / 2, ay + gs / 2);
@@ -1326,7 +1327,7 @@ public class TalesView extends View {
 
     /** Zona que ocupa el tablero recogido o desplegado en horizontal, para los toques. */
     private RectF boardArea(boolean open) {
-        float bot = boardTop + cell * 3.24f + 10 * d;
+        float bot = boardTop + cell * 3.24f + 4 * d;
         float top = open ? stripTop - 14 * d : bot - 10 * d - cell * 0.55f - cell * 0.48f - cell * 0.75f;
         return new RectF(boardLeft - cell * 1.25f - 10 * d, top, rAttack.right + cell * 0.4f, bot);
     }
@@ -1398,8 +1399,8 @@ public class TalesView extends View {
             c.drawCircle(x, y, r, p);
         } else {                                                     // sin fondo: solo una sombra suave para que se lea
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new android.graphics.RadialGradient(x, y, r * 1.05f, 0x88000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP));
-            c.drawCircle(x, y, r * 1.05f, p);
+            p.setShader(new android.graphics.RadialGradient(x, y, r * 1.1f, new int[]{0xC0000000, 0xA0000000, 0x00000000}, new float[]{0, 0.6f, 1}, android.graphics.Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r * 1.1f, p);
             p.setShader(null);
             if (on) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f * d); p.setColor(col); c.drawCircle(x, y, r, p); }
         }
@@ -1407,9 +1408,10 @@ public class TalesView extends View {
         if (b != null) {
             float h = r * 1.62f;
             RectF dst = new RectF(x - h / 2, y - h / 2, x + h / 2, y + h / 2);
-            smooth.setAlpha((int) ((dim ? 90 : 255) * (1 - 0.35f * shade)));
+            smooth.setAlpha((int) ((dim ? (land ? 140 : 90) : 255) * (1 - 0.35f * shade)));
             if (shade > 0.01f) { ColorMatrix m = new ColorMatrix(); float v = 1 - 0.62f * shade; m.setScale(v, v, v * 1.08f, 1); smooth.setColorFilter(new ColorMatrixColorFilter(m)); }
             c.drawBitmap(b, null, dst, smooth);
+            if (land && !dim) c.drawBitmap(b, null, dst, smooth);        // dos veces: el neon se ve mas solido sobre la arena
             smooth.setColorFilter(null);
             if (on) {
                 smooth.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
