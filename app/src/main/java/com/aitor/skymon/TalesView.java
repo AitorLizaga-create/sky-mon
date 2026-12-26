@@ -450,7 +450,7 @@ public class TalesView extends View {
             boardLeft = (w - total) / 2 + cell * 1.25f;
             boardTop = h - 4 * d - cell * 3.24f;
             rGauge.set(boardLeft - gaugeW - 4 * d, boardTop - cell * 0.05f, boardLeft - gaugeW + 12 * d, boardTop + cell * 3.2f);
-            stripTop = boardTop - 54 * d;
+            stripTop = boardTop - 20 * d;
             gL = gT = gR = gB = 0;
         } else {
             arL = 0; arR = w; arenaBot = h * 0.47f;
@@ -1161,6 +1161,7 @@ public class TalesView extends View {
         float m = land ? 0 : 10 * d, cw = (W - 2 * m - 6 * d * (n - 1)) / n, ch = 44 * d;
         float aa = alpha / 255f;
         int[] cr = chainCrests();
+        if (land) { drawStripLine(c, x0, W, top, aa, cr); return; }
         for (int i = 0; i < n; i++) {
             U u = al[i];
             float l = x0 + m + i * (cw + 6 * d);
@@ -1184,6 +1185,42 @@ public class TalesView extends View {
                 c.drawText(chainLen > 0 ? String.valueOf(dm) : "–", l + s + 4 * d, top + 37 * d, num);
                 num.setTextAlign(Paint.Align.CENTER);
             }
+        }
+    }
+
+    /** Horizontal: tu equipo en una sola linea fina (emblema, nombre y daño de cada uno). */
+    private void drawStripLine(Canvas c, float x0, float W, float top, float aa, int[] cr) {
+        int n = al.length;
+        float ch = 18 * d, gap = 6 * d, cw = (W - gap * (n - 1)) / n, s = 14 * d;
+        for (int i = 0; i < n; i++) {
+            U u = al[i];
+            float l = x0 + i * (cw + gap), cy = top + ch / 2;
+            int col = CREST_COLOR[u.crest];
+            RectF r = new RectF(l, top, l + cw, top + ch);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.LinearGradient(l, 0, l + cw, 0, ((int) (0xC0 * aa) << 24) | 0x05080F, 0x0005080F, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(r, p);
+            p.setShader(null);
+            p.setColor((col & 0xFFFFFF) | ((int) (0xE0 * aa) << 24)); c.drawRect(l, top, l + 2 * d, top + ch, p);     // marca de su color
+            Bitmap cb = crestBmp[u.crest];
+            smooth.setAlpha((int) (255 * aa));
+            if (cb != null) c.drawBitmap(cb, null, new RectF(l + 5 * d, cy - s / 2, l + 5 * d + s, cy + s / 2), smooth);
+            smooth.setAlpha(255);
+            String dmS = "";
+            int dm = 0;
+            if (phase == PLAN) { dm = chainLen > 0 ? damage(u, cr, chainLen, en[target]) : 0; dmS = chainLen > 0 ? String.valueOf(dm) : "–"; }
+            num.setTextSize(13 * d); num.setStyle(Paint.Style.FILL); num.setTextAlign(Paint.Align.LEFT);
+            float dw = num.measureText(dmS);
+            t.setTextAlign(Paint.Align.LEFT); t.setTextSize(10 * d); t.setStyle(Paint.Style.FILL);
+            t.setColor((Theme.TEXT & 0xFFFFFF) | ((int) (255 * aa) << 24));
+            String nm = u.name;
+            float room = cw - s - 14 * d - dw;
+            while (nm.length() > 3 && t.measureText(nm) > room) nm = nm.substring(0, nm.length() - 1);
+            c.drawText(nm, l + s + 9 * d, cy + 3.5f * d, t);
+            int nc = dm >= 25 ? 0xFFFF8A1E : dm > 0 ? 0xFFFFFFFF : 0xFF5A6478;
+            num.setColor((nc & 0xFFFFFF) | ((int) (255 * aa) << 24));
+            c.drawText(dmS, l + s + 9 * d + t.measureText(nm) + 9 * d, cy + 4.5f * d, num);
+            num.setTextAlign(Paint.Align.CENTER);
         }
     }
 
@@ -1310,7 +1347,7 @@ public class TalesView extends View {
         float sl = boardLeft - cell * 1.25f;
         if (openK > 0.3f) {
             float k = (openK - 0.3f) / 0.7f;
-            drawStrip(c, sl, rAttack.right - sl, stripTop + (1 - k) * 30 * d, (int) (255 * k));
+            drawStrip(c, sl, rAttack.right - sl, stripTop + (1 - k) * 14 * d, (int) (255 * k));
         }
         drawSpecialButton(c, now, 1 - openK);
         drawBoard(c, now);
