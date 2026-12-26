@@ -5,4 +5,4 @@ Bola eléctrica, onda de choque y chispazos: hojas "Effects" y "Skill and Power 
 Onda naranja del kamehameha de Omegamon y bolas de carga: "Energy blast" creado por Saiyagami (recoloreado por Saiyagami / FullPower).
 
 omegamon_arriba.png: Omegamon visto desde arriba, dibujado por Aitor Lizaga (recortado y sin fondo para la escena del tiroteo).
-sombra_arriba.png, bola_fuego.png, disparo_neon.png y ../fondos/luna_arriba.png: pixel art propio de Sky-Mon.
+sombra_arriba.png y ../fondos/luna_arriba.png: pixel art propio de Sky-Mon.
