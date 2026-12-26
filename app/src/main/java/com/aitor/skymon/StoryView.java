@@ -539,10 +539,10 @@ public class StoryView extends View {
     /** Donde esta la cintura en los retratos (fraccion de su alto desde arriba): se ven de cintura para arriba. */
     private static final float WAIST = 0.55f;
 
-    /** Escala de un retrato: de la cabeza a la cintura ~40% de la pantalla (sin pasarse mucho de ancho); entera si es pixel art. */
+    /** Escala de un retrato: de la cabeza a la cintura ~27% de la pantalla (sin pasarse de ancho); entera si es pixel art. */
     private float portraitScale(Bitmap face, int W, int H) {
-        float sc = H * 0.40f / (face.getHeight() * WAIST);
-        if (face.getWidth() * sc > W * 1.1f) sc = W * 1.1f / face.getWidth();
+        float sc = H * 0.27f / (face.getHeight() * WAIST);
+        if (face.getWidth() * sc > W * 0.72f) sc = W * 0.72f / face.getWidth();
         if (sc >= 2 && face.getHeight() < 400) sc = (float) Math.floor(sc);
         return sc;
     }
@@ -553,7 +553,7 @@ public class StoryView extends View {
     private void drawPortrait(Canvas c, int i, Bitmap face, Bitmap base, int W, int H, float boxTop, long now, boolean talking, boolean dim) {
         float sc = portraitScale(base, W, H);                         // todas las poses a la misma escala
         float pw = face.getWidth() * sc, ph = face.getHeight() * sc;
-        float cx = W * (i == 0 ? 0.26f : i == 1 ? 0.5f : 0.74f);
+        float cx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);          // separados hacia los lados
         float k = Math.min(1, (now - slotAt[i]) / 380f), ek = 1 - (1 - k) * (1 - k);
         float slide = (1 - ek) * 46 * d * (i == 2 ? 1 : i == 0 ? -1 : 0);
         float rise = i == 1 ? (1 - ek) * 30 * d : 0;
@@ -609,7 +609,7 @@ public class StoryView extends View {
             float upper = H * 0.36f;
             for (int j = 0; j < 3; j++) { Bitmap f = j != i ? portrait(slot[j]) : null; if (f != null) { upper = f.getHeight() * WAIST * portraitScale(f, W, H); break; } }
             float g = upper / 28f;                                      // la cintura de la Sombra esta en la fila 28 de 43
-            float sx = W * (i == 0 ? 0.26f : i == 1 ? 0.5f : 0.74f);
+            float sx = W * (i == 0 ? 0.24f : i == 1 ? 0.5f : 0.76f);
             ShadowFx.draw(c, sx, waistY(boxTop, H) + 15 * g, 43 * g, now, (int) (255 * ks * (dim ? 0.7f : 1)), (1 - ks) * 12 * d, false);
             return;
         }
