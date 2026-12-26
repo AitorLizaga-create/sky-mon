@@ -1374,7 +1374,7 @@ public class TalesView extends View {
 
     private void drawBoard(Canvas c, long now) {
         boolean plan = phase == PLAN && !choosing;
-        float rad = cell * 0.46f;
+        float rad = cell * (land ? 0.38f : 0.46f);                         // en horizontal mas pequeños: no se tocan
         if (chainLen > 0) {
             Path path = new Path();
             path.moveTo(colX(0), rowY(chain[0]));
@@ -1421,12 +1421,12 @@ public class TalesView extends View {
 
     private void drawCrestTile(Canvas c, float x, float y, float rad, int k, boolean on, boolean dim, long now) {
         int col = CREST_COLOR[k];
-        float r = rad * (on ? 1.1f : 1f);
+        float r = rad * (on ? (land ? 1.04f : 1.1f) : 1f);
         if (on) {
             float pulse = 0.5f + 0.5f * (float) Math.sin(now / 200.0 + x);
             for (int g = 3; g >= 1; g--) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(g * 4 * d); p.setColor(((int) ((50 + 50 * pulse) / g) << 24) | (col & 0xFFFFFF));
-                c.drawCircle(x, y, r + g * 2 * d, p);
+                c.drawCircle(x, y, r + g * (land ? 1.2f : 2) * d, p);
             }
         }
         if (!land) {
