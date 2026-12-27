@@ -1062,7 +1062,10 @@ final class ClashCinematic extends View {
         if (shot && nFb < MAXF - 1) {
             lastFire = s;                                              // un cañonazo: sale de la boca del cañon
             float ho = H * SHO, mx = muzzleX(ox, ho), my = muzzleY(oy, ho);
-            float a = (float) (-Math.PI / 2 + (rnd.nextFloat() - 0.5f) * 0.14f), v = 1.05f * unit;
+            // ayuda de punteria: sale apuntando mas o menos a la Sombra (sin pasarse de 40 grados de la vertical)
+            float aim = (float) Math.atan2(sy - my, sx - mx), up = (float) (-Math.PI / 2);
+            aim = up + Math.max(-0.7f, Math.min(0.7f, aim - up));
+            float a = aim + (rnd.nextFloat() - 0.5f) * 0.12f, v = 1.05f * unit;
             fbx[nFb] = mx; fby[nFb] = my; fbvx[nFb] = (float) Math.cos(a) * v; fbvy[nFb] = (float) Math.sin(a) * v; nFb++;
             if (cr < 200) Sfx.talesSalto(getContext());
         }
@@ -1087,7 +1090,16 @@ final class ClashCinematic extends View {
         nWa = kw;
         float rb = H * 0.011f, rf = H * 0.017f;
         for (int i = 0; i < nNb; i++) { nbx[i] += nbvx[i] * 16; nby[i] += nbvy[i] * 16; }
-        for (int i = 0; i < nFb; i++) { fbx[i] += fbvx[i] * 16; fby[i] += fbvy[i] * 16; }
+        for (int i = 0; i < nFb; i++) {                               // y en el aire corrige un poco el rumbo hacia ella
+            if (fby[i] > sy) {
+                float va = (float) Math.atan2(fbvy[i], fbvx[i]), ta = (float) Math.atan2(sy - fby[i], sx - fbx[i]);
+                float da = (float) Math.atan2(Math.sin(ta - va), Math.cos(ta - va));
+                va += Math.max(-0.035f, Math.min(0.035f, da * 0.12f));
+                float vl = (float) Math.hypot(fbvx[i], fbvy[i]);
+                fbvx[i] = (float) Math.cos(va) * vl; fbvy[i] = (float) Math.sin(va) * vl;
+            }
+            fbx[i] += fbvx[i] * 16; fby[i] += fbvy[i] * 16;
+        }
         // choques fuego contra neon
         for (int i = 0; i < nFb; i++) for (int j = 0; j < nNb; j++) {
             float dx = fbx[i] - nbx[j], dy = fby[i] - nby[j];
