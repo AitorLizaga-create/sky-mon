@@ -137,7 +137,6 @@ final class ClashCinematic extends View {
             shadowTop = Data.bitmap(c, "tales/efectos/sombra_arriba.png");
             moonTop = Data.bitmap(c, "tales/fondos/luna_arriba.png");
             omegaTop = Data.bitmap(c, "tales/efectos/omegamon_arriba.png");
-            portrait = Data.bitmap(c, "tales/efectos/retrato_omegamon.png");
         }
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
