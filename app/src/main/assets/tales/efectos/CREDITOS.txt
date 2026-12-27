@@ -7,5 +7,4 @@ Onda naranja del kamehameha de Omegamon y bolas de carga: "Energy blast" creado 
 omegamon_arriba.png: Omegamon visto desde arriba, dibujado por Aitor Lizaga (recortado y sin fondo para la escena del tiroteo).
 sombra_arriba.png y ../fondos/luna_arriba.png: pixel art propio de Sky-Mon.
 
-retratos/*.png (135 retratos de las barras de vida): imagen de Aitor Lizaga, recortada por Digimon.
-retrato_omegamon.png: de la barra de vida que diseno Aitor Lizaga.
+retratos/*.png: la cara de cada Digimon recortada de su propio sprite; estilo de barra de vida disenado por Aitor Lizaga.

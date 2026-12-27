@@ -967,7 +967,8 @@ final class ClashCinematic extends View {
     }
     // hoja de 12 fotogramas de 132x121: 0,10,11 reposo; 1-3 tajo; 4 carga; 5 destello; 6 rayo; 7 fin; 8-9 humo
     private static final int OT_W = 132, OT_H = 121;
-    private static final long CAN0 = 800, CAN_P = 1000;               // rafagas del cañon (dispara solo)
+    private static final long CAN0 = 800, CAN_P = 1000, FIRE_GAP = 150;   // el cañon dispara solo, cada 150 ms
+    private int shots;
     /** Momento dentro de la rafaga del cañon (-1 si no hay rafaga ahora). */
     private long cannonRel(long s) {
         if (s < CAN0 || s > S_FIRE1) return -1;
@@ -982,8 +983,7 @@ final class ClashCinematic extends View {
         if (s >= S_LAUNCH + 330 && s < S_LAUNCH + 700) return s < S_LAUNCH + 450 ? 7 : s < S_LAUNCH + 580 ? 8 : 9;
         long sr = slashRel(s);
         if (sr >= 0) return sr < 80 ? 1 : sr < 170 ? 2 : 3;
-        long cr = cannonRel(s);
-        if (cr >= 0 && cr < 820) return cr < 160 ? 4 : cr < 240 ? 5 : cr < 460 ? 6 : cr < 560 ? 7 : cr < 700 ? 8 : 9;
+        if (s >= S_FIRE0 + 100 && s <= S_FIRE1) return s - lastFire < 70 ? 5 : 4;   // disparando: destello y bola cargada
         int[] loop = {0, 10, 0, 11};
         return loop[(int) ((s / 150) % loop.length)];
     }
@@ -1057,8 +1057,7 @@ final class ClashCinematic extends View {
             Sfx.blip(getContext());
         }
         // Omegamon: bola de fuego cada 160 ms hacia arriba, un poco abiertas
-        long cr = cannonRel(s);
-        boolean shot = cr >= 0 && (cr - 16 < 170 && cr >= 170 || cr - 16 < 260 && cr >= 260 || cr - 16 < 340 && cr >= 340 || cr - 16 < 420 && cr >= 420);
+        boolean shot = s >= S_FIRE0 + 100 && s <= S_FIRE1 && s - lastFire >= FIRE_GAP;   // dispara sin parar
         if (shot && nFb < MAXF - 1) {
             lastFire = s;                                              // un cañonazo: sale de la boca del cañon
             float ho = H * SHO, mx = muzzleX(ox, ho), my = muzzleY(oy, ho);
@@ -1067,7 +1066,7 @@ final class ClashCinematic extends View {
             aim = up + Math.max(-0.7f, Math.min(0.7f, aim - up));
             float a = aim + (rnd.nextFloat() - 0.5f) * 0.12f, v = 1.05f * unit;
             fbx[nFb] = mx; fby[nFb] = my; fbvx[nFb] = (float) Math.cos(a) * v; fbvy[nFb] = (float) Math.sin(a) * v; nFb++;
-            if (cr < 200) Sfx.talesSalto(getContext());
+            if (++shots % 3 == 0) Sfx.talesSalto(getContext());
         }
         long sr = slashRel(s);
         if (sr >= 100 && sr - 16 < 100 && nWa < MAXW) {          // la onda sale en el segundo fotograma del tajo
@@ -1183,53 +1182,12 @@ final class ClashCinematic extends View {
     /** Barra de vida al estilo que dibujo Aitor: retrato con marco de bronce, nombre y HP en dorado, barra naranja
      *  por segmentos y, debajo, una barra fina con la carga del espadazo. */
     private void drawHpBar(Canvas c, int W, int H, long s, int A, float slashK) {
-        float u = Math.max(2, Math.round(Math.min(W, H) / 230f));          // un "pixel" de la barra
-        float x0 = Math.round(W * 0.03f / u) * u, y0 = Math.round((H * 0.06f + 6 * d) / u) * u;
-        float P = (portrait != null ? portrait.getWidth() : 34) * u;
-        if (portrait != null) c.drawBitmap(portrait, null, new RectF(x0, y0, x0 + P, y0 + portrait.getHeight() * u), alphaPx(A));
-        float bl = x0 + P + u, bw = Math.round(Math.min(W * 0.36f, 80 * u) / u) * u;
-        float bt = y0 + 13 * u, bh = 9 * u;                                 // barra gruesa
+        if (A < 250) return;                                                // aparece con la escena, sin transparencias raras
+        float u = Math.max(2, Math.round(Math.min(W, H) / 230f));
         hpLag += (plHp - hpLag) * 0.06f;
-        // nombre y HP en dorado
-        t.setTextAlign(Paint.Align.LEFT); t.setStyle(Paint.Style.FILL);
-        t.setTextSize(7 * u); t.setColor((A << 24) | 0xF0B83A);
-        float tx = bl + 2 * u; c.drawText("OMEGAMON", tx, bt - 3 * u, t);
-        t.setTextSize(4.5f * u); t.setColor((A << 24) | 0xE8B040); t.setTextAlign(Paint.Align.RIGHT);   // HP a la derecha, encima del final
         int hpv = Math.max(0, Math.round(9999f * plHp / MAX_HP));
-        c.drawText("HP", bl + bw - 2 * u, bt - 8 * u, t);
-        c.drawText(hpv + "/9999", bl + bw - 2 * u, bt - 3 * u, t);
-        t.setTextAlign(Paint.Align.LEFT);
-        // marco de bronce
-        p.setStyle(Paint.Style.FILL); p.setShader(null);
-        p.setColor((A << 24) | 0x2A1408); c.drawRect(bl - u, bt - u, bl + bw + u, bt + bh + 6 * u, p);
-        p.setColor((A << 24) | 0xA8642E); c.drawRect(bl, bt, bl + bw, bt + bh + 5 * u, p);
-        p.setColor((A << 24) | 0xE3BC95); c.drawRect(bl + u, bt, bl + bw - 2 * u, bt + u, p);         // brillo de arriba
-        p.setColor((A << 24) | 0x744325); c.drawRect(bl, bt + bh + 4 * u, bl + bw, bt + bh + 5 * u, p);
-        // remate de la derecha con su rombo
-        float cx0 = bl + bw - u;
-        p.setColor((A << 24) | 0xC07A3A); c.drawRect(cx0, bt - u, cx0 + 3 * u, bt + bh + 6 * u, p);
-        p.setColor((A << 24) | 0xE3BC95); c.drawRect(cx0 + u, bt + u, cx0 + 2 * u, bt + 2 * u, p); c.drawRect(cx0 + u, bt + bh + 3 * u, cx0 + 2 * u, bt + bh + 4 * u, p);
-        // barra gruesa de vida: hueco oscuro, parte blanca que se va (el golpe), relleno naranja por segmentos
-        float il = bl + 2 * u, ir = cx0 - u, it = bt + 2 * u, ib = bt + bh - u, iw = ir - il;
-        p.setColor((A << 24) | 0x6A2F29); c.drawRect(il, it, ir, ib, p);
-        float wl = Math.round(iw * Math.max(0, hpLag) / MAX_HP / u) * u, wf = Math.round(iw * Math.max(0, plHp) / MAX_HP / u) * u;
-        if (wl > wf) { p.setColor((A << 24) | 0xFFE8C8); c.drawRect(il + wf, it, il + wl, ib, p); }
-        boolean low = plHp <= 2 && (s / 220) % 2 == 0;
-        if (wf > 0) {
-            p.setColor((A << 24) | (low ? 0xFFD060 : 0xEF9E28)); c.drawRect(il, it, il + wf, ib, p);
-            p.setColor((A << 24) | 0xFFC868); c.drawRect(il, it, il + wf, it + u, p);                  // brillo
-            p.setColor((A << 24) | 0xF8B048); c.drawRect(il, it + u, il + wf, it + 2 * u, p);
-            p.setColor((A << 24) | 0xEA5616); c.drawRect(il, ib - u, il + wf, ib, p);                  // sombra
-            p.setColor((A << 24) | 0xC8501A);                                                          // separadores de segmentos
-            for (int i = 1; i < 11; i++) { float sx2 = Math.round((il + iw * i / 11f) / u) * u; if (sx2 < il + wf) c.drawRect(sx2, it, sx2 + u, ib, p); }
-        }
-        // barra fina: carga del espadazo
-        float ft = bt + bh + u, fb = ft + 2 * u;
-        p.setColor((A << 24) | 0x65302C); c.drawRect(il, ft, ir, fb, p);
-        float ws = Math.round(iw * slashK / u) * u;
-        boolean full = slashK >= 1;
-        p.setColor((A << 24) | (full && (s / 160) % 2 == 0 ? 0xFFB040 : 0xC63B1E)); c.drawRect(il, ft, il + ws, fb, p);
-        p.setColor((A << 24) | (full ? 0xFFE0A0 : 0xF07028)); c.drawRect(il, ft, il + ws, ft + u, p);
+        HpBar.draw(c, getContext(), t, W * 0.03f, H * 0.06f + 6 * d, Math.min(W * 0.42f, 110 * u), u, 123, "Omegamon", hpv, 9999,
+                plHp / (float) MAX_HP, hpLag / MAX_HP, slashK, false, s);
     }
 
     private Paint alphaPaint;
@@ -1276,7 +1234,7 @@ final class ClashCinematic extends View {
             float tilt = bigOn ? 0 : Math.max(-14, Math.min(14, plVX / Math.max(0.01f, H * 0.00062f) * 12));   // se inclina hacia donde se mueve
             boolean blink = s - hitAt < INVUL && (s / 70) % 2 == 0;           // parpadea tras un golpe
             float bob = (float) Math.sin(s / 260.0) * H * 0.008f, breathe = 1 + 0.025f * (float) Math.sin(s / 380.0);
-            long crr = cannonRel(s); float kick = crr >= 160 && crr < 460 ? (1 - (crr - 160) % 80 / 80f) * H * 0.012f : 0;   // retroceso del cañon
+            long sinceShot = s - lastFire; float kick = sinceShot >= 0 && sinceShot < 90 && s <= S_FIRE1 ? (1 - sinceShot / 90f) * H * 0.010f : 0;   // retroceso del cañon
             long srr = slashRel(s); float lunge = srr >= 0 ? (float) Math.sin(srr / 320.0 * Math.PI) * H * 0.02f : 0;     // embestida del tajo
             float px1 = otPx(ho), dw = OT_W * px1 * breathe, dh = OT_H * px1 * breathe;
             float cy0 = oy + bob + kick - lunge;

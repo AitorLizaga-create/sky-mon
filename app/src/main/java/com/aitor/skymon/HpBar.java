@@ -33,9 +33,21 @@ final class HpBar {
         float ph = 24 * u, pw = ph * 36 / 39f;
         // retrato
         float pl = right ? x + w - pw : x;
-        Bitmap b = id >= 0 ? Data.bitmap(ctx, "retratos/" + id + ".png") : null;
-        if (b != null) c.drawBitmap(b, null, new RectF(pl, y, pl + pw, y + ph), IMG);
-        else portraitShadow(c, pl, y, pw, ph, u, now);
+        Bitmap b = id >= 0 ? Data.bitmap(ctx, "retratos/" + id + ".png") : null;   // la cara, sacada de su sprite
+        if (b != null) {
+            P.setStyle(Paint.Style.FILL); P.setShader(null);
+            P.setColor(0xFF2A1408); c.drawRect(pl, y, pl + pw, y + ph, P);                  // marco de bronce como la barra
+            P.setColor(0xFFA8642E); c.drawRect(pl + u, y + u, pl + pw - u, y + ph - u, P);
+            P.setColor(0xFFE3BC95); c.drawRect(pl + u, y + u, pl + pw - u, y + 2 * u, P);
+            P.setColor(0xFF1C2232); c.drawRect(pl + 2 * u, y + 2 * u, pl + pw - 2 * u, y + ph - 2 * u, P);
+            P.setColor(0xFF283046); c.drawRect(pl + 2 * u, y + 2 * u, pl + pw - 2 * u, y + ph * 0.5f, P);
+            float side = Math.min(pw, ph) - 4 * u;
+            float ix = pl + (pw - side) / 2, iy = y + (ph - side) / 2;
+            c.save(); c.clipRect(pl + 2 * u, y + 2 * u, pl + pw - 2 * u, y + ph - 2 * u);
+            if (Data.facesRight(id) == right) c.scale(-1, 1, pl + pw / 2, 0);              // cada uno mira hacia el centro
+            c.drawBitmap(b, null, new RectF(ix, iy, ix + side, iy + side), IMG);
+            c.restore();
+        } else portraitShadow(c, pl, y, pw, ph, u, now);
         // zona de la barra
         float bl = right ? x : x + pw + u, br = right ? x + w - pw - u : x + w;
         float bw = br - bl, bt = y + 12 * u, bh = 8 * u;
