@@ -8,3 +8,5 @@ omegamon_arriba.png: Omegamon visto desde arriba, dibujado por Aitor Lizaga (rec
 sombra_arriba.png y ../fondos/luna_arriba.png: pixel art propio de Sky-Mon.
 
 retratos/*.png: la cara de cada Digimon recortada de su propio sprite; estilo de barra de vida disenado por Aitor Lizaga.
+
+sprites/137 (Mastemon): sprites dibujados por Aitor Lizaga; los fotogramas extra (respirar, volar, la bola que avanza, el saltito de victoria) se han montado moviendo y combinando sus poses.
