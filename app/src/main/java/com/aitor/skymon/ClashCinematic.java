@@ -137,6 +137,7 @@ final class ClashCinematic extends View {
             shadowTop = Data.bitmap(c, "tales/efectos/sombra_arriba.png");
             moonTop = Data.bitmap(c, "tales/fondos/luna_arriba.png");
             omegaTop = Data.bitmap(c, "tales/efectos/omegamon_arriba.png");
+            portrait = Data.bitmap(c, "tales/efectos/retrato_omegamon.png");
         }
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
@@ -915,7 +916,7 @@ final class ClashCinematic extends View {
     private long lastBurst = -1;
 
     // ---------------------------------------------------------------- tiroteo visto desde arriba
-    private Bitmap shadowTop, moonTop, omegaTop, omegaBack, earthFar;
+    private Bitmap shadowTop, moonTop, omegaTop, omegaBack, earthFar, portrait;
     // explosiones pequeñas de los choques (sprites de chispas)
     private static final int MAXX = 60;
     private final float[] exX = new float[MAXX], exY = new float[MAXX], exS = new float[MAXX];
@@ -1163,23 +1164,64 @@ final class ClashCinematic extends View {
             t.setTextAlign(Paint.Align.CENTER); t.setTextSize(15 * d); t.setStyle(Paint.Style.FILL); t.setColor((A << 24) | 0xFFFFFF);
             c.drawText(String.valueOf((int) Math.ceil((SLASH_CD - (s - lastSlash)) / 1000.0)), bcx, bcy + 5 * d, t);
         }
-        // vida (pixel) y tiempo que queda
-        float u = Math.max(2, Math.round(2 * d)), bw = Math.min(W * 0.28f, 170 * d), bx = W * 0.04f, by = H * 0.06f + 10 * d;
-        pixelFrame(c, new RectF(bx, by, bx + bw, by + 5 * u), u, (A * 230 / 255) << 24 | 0x140A22, (A << 24));
-        float fw = (bw - 4 * u) * Math.max(0, plHp) / MAX_HP;
-        boolean low = plHp <= 2 && (s / 200) % 2 == 0;
-        p.setColor((A << 24) | (low ? 0xFFFFFF : 0x3AF08A)); c.drawRect(bx + 2 * u, by + u, bx + 2 * u + fw, by + 4 * u, p);
-        p.setColor((A * 120 / 255) << 24 | 0xFFFFFF); c.drawRect(bx + 2 * u, by + u, bx + 2 * u + fw, by + 2 * u, p);
-        t.setTextAlign(Paint.Align.LEFT); t.setTextSize(9 * d); t.setColor((A << 24) | 0xFFD27A);
-        c.drawText("Omegamon", bx, by - 3 * d, t);
-        long left = Math.max(0, S_FIRE1 - Math.max(s, S_FIRE0));
-        t.setTextAlign(Paint.Align.CENTER); t.setTextSize(16 * d);
-        t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor((A * 200 / 255) << 24);
-        String tm = (left / 60000) + ":" + String.format(java.util.Locale.ROOT, "%02d", (left / 1000) % 60);
-        c.drawText(tm, W / 2f, by + 12 * d, t);
-        t.setStyle(Paint.Style.FILL); t.setColor((A << 24) | (left < 10000 ? 0xFFD27A : 0xFFFFFF));
-        c.drawText(tm, W / 2f, by + 12 * d, t);
+        drawHpBar(c, W, H, s, A, cd);
     }
+
+    private float hpLag = MAX_HP;
+    /** Barra de vida al estilo que dibujo Aitor: retrato con marco de bronce, nombre y HP en dorado, barra naranja
+     *  por segmentos y, debajo, una barra fina con la carga del espadazo. */
+    private void drawHpBar(Canvas c, int W, int H, long s, int A, float slashK) {
+        float u = Math.max(2, Math.round(Math.min(W, H) / 230f));          // un "pixel" de la barra
+        float x0 = Math.round(W * 0.03f / u) * u, y0 = Math.round((H * 0.06f + 6 * d) / u) * u;
+        float P = (portrait != null ? portrait.getWidth() : 34) * u;
+        if (portrait != null) c.drawBitmap(portrait, null, new RectF(x0, y0, x0 + P, y0 + portrait.getHeight() * u), alphaPx(A));
+        float bl = x0 + P + u, bw = Math.round(Math.min(W * 0.36f, 80 * u) / u) * u;
+        float bt = y0 + 13 * u, bh = 9 * u;                                 // barra gruesa
+        hpLag += (plHp - hpLag) * 0.06f;
+        // nombre y HP en dorado
+        t.setTextAlign(Paint.Align.LEFT); t.setStyle(Paint.Style.FILL);
+        t.setTextSize(7 * u); t.setColor((A << 24) | 0xF0B83A);
+        float tx = bl + 2 * u; c.drawText("OMEGAMON", tx, bt - 3 * u, t);
+        t.setTextSize(4.5f * u); t.setColor((A << 24) | 0xE8B040); t.setTextAlign(Paint.Align.RIGHT);   // HP a la derecha, encima del final
+        int hpv = Math.max(0, Math.round(9999f * plHp / MAX_HP));
+        c.drawText("HP", bl + bw - 2 * u, bt - 8 * u, t);
+        c.drawText(hpv + "/9999", bl + bw - 2 * u, bt - 3 * u, t);
+        t.setTextAlign(Paint.Align.LEFT);
+        // marco de bronce
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setColor((A << 24) | 0x2A1408); c.drawRect(bl - u, bt - u, bl + bw + u, bt + bh + 6 * u, p);
+        p.setColor((A << 24) | 0xA8642E); c.drawRect(bl, bt, bl + bw, bt + bh + 5 * u, p);
+        p.setColor((A << 24) | 0xE3BC95); c.drawRect(bl + u, bt, bl + bw - 2 * u, bt + u, p);         // brillo de arriba
+        p.setColor((A << 24) | 0x744325); c.drawRect(bl, bt + bh + 4 * u, bl + bw, bt + bh + 5 * u, p);
+        // remate de la derecha con su rombo
+        float cx0 = bl + bw - u;
+        p.setColor((A << 24) | 0xC07A3A); c.drawRect(cx0, bt - u, cx0 + 3 * u, bt + bh + 6 * u, p);
+        p.setColor((A << 24) | 0xE3BC95); c.drawRect(cx0 + u, bt + u, cx0 + 2 * u, bt + 2 * u, p); c.drawRect(cx0 + u, bt + bh + 3 * u, cx0 + 2 * u, bt + bh + 4 * u, p);
+        // barra gruesa de vida: hueco oscuro, parte blanca que se va (el golpe), relleno naranja por segmentos
+        float il = bl + 2 * u, ir = cx0 - u, it = bt + 2 * u, ib = bt + bh - u, iw = ir - il;
+        p.setColor((A << 24) | 0x6A2F29); c.drawRect(il, it, ir, ib, p);
+        float wl = Math.round(iw * Math.max(0, hpLag) / MAX_HP / u) * u, wf = Math.round(iw * Math.max(0, plHp) / MAX_HP / u) * u;
+        if (wl > wf) { p.setColor((A << 24) | 0xFFE8C8); c.drawRect(il + wf, it, il + wl, ib, p); }
+        boolean low = plHp <= 2 && (s / 220) % 2 == 0;
+        if (wf > 0) {
+            p.setColor((A << 24) | (low ? 0xFFD060 : 0xEF9E28)); c.drawRect(il, it, il + wf, ib, p);
+            p.setColor((A << 24) | 0xFFC868); c.drawRect(il, it, il + wf, it + u, p);                  // brillo
+            p.setColor((A << 24) | 0xF8B048); c.drawRect(il, it + u, il + wf, it + 2 * u, p);
+            p.setColor((A << 24) | 0xEA5616); c.drawRect(il, ib - u, il + wf, ib, p);                  // sombra
+            p.setColor((A << 24) | 0xC8501A);                                                          // separadores de segmentos
+            for (int i = 1; i < 11; i++) { float sx2 = Math.round((il + iw * i / 11f) / u) * u; if (sx2 < il + wf) c.drawRect(sx2, it, sx2 + u, ib, p); }
+        }
+        // barra fina: carga del espadazo
+        float ft = bt + bh + u, fb = ft + 2 * u;
+        p.setColor((A << 24) | 0x65302C); c.drawRect(il, ft, ir, fb, p);
+        float ws = Math.round(iw * slashK / u) * u;
+        boolean full = slashK >= 1;
+        p.setColor((A << 24) | (full && (s / 160) % 2 == 0 ? 0xFFB040 : 0xC63B1E)); c.drawRect(il, ft, il + ws, fb, p);
+        p.setColor((A << 24) | (full ? 0xFFE0A0 : 0xF07028)); c.drawRect(il, ft, il + ws, ft + u, p);
+    }
+
+    private Paint alphaPaint;
+    private Paint alphaPx(int a) { if (alphaPaint == null) { alphaPaint = new Paint(); alphaPaint.setFilterBitmap(false); } alphaPaint.setAlpha(a); return alphaPaint; }
 
     private void drawShooter(Canvas c, int W, int H, long s, float dt) {
         if (simT < 0) simT = 0;
