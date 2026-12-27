@@ -648,15 +648,20 @@ public class TalesView extends View {
             c.drawPath(tri, p);
         }
         // barras de vida de cada equipo (compartida por los 3), gruesas y brillantes
-        if (land) {                                                  // pequeñas y pixeladas
-            float bw = W * 0.26f, bh = 10 * d;
-            pixelHp(c, 14 * d, 40 * d, bw, bh, 0, 0xFF3AF08A, "TU EQUIPO", false, now);
-            pixelHp(c, W - 14 * d - bw, 40 * d, bw, bh, 1, 0xFFFF4A5A, "RIVALES", true, now);
-            return;
-        }
-        float by = 44 * d, bh = 16 * d, gap = 14 * d, bw = (W - 28 * d - gap) / 2;
-        teamBar(c, 14 * d, by, bw, bh, 0, 0xFF3AF08A, "TU EQUIPO", false, now);
-        teamBar(c, 14 * d + bw + gap, by, bw, bh, 1, 0xFFFF4A5A, "RIVALES", true, now);
+        // barras de vida con retrato (el Digimon que va delante de cada equipo)
+        float u = Math.max(1, Math.round(1.5f * d)), by = land ? 34 * d : 38 * d;
+        float bw = land ? W * 0.34f : (W - 28 * d - 10 * d) / 2;
+        teamHp(c, 14 * d, by, bw, u, 0, false, now);
+        teamHp(c, W - 14 * d - bw, by, bw, u, 1, true, now);
+    }
+
+    private void teamHp(Canvas c, float x, float y, float w, float u, int side, boolean right, long now) {
+        U[] us = side == 0 ? al : en;
+        U lead = us.length > 0 ? us[0] : null;
+        String name = lead == null ? "" : lead.name + (us.length > 1 ? " +" + (us.length - 1) : "");
+        float mx = Math.max(1, maxHp[side]);
+        HpBar.draw(c, getContext(), t, x, y, w, u, lead == null ? -1 : lead.id, name, Math.max(0, hp[side]), (int) mx,
+                Math.max(0, hp[side]) / mx, hpShown[side] / mx, side == 0 ? sp / (float) SP_MAX : -1, right, now);
     }
 
     /** Barra de vida pixel art: borde negro con esquinas en escalon, relleno en saltos de un pixel y la parte blanca del golpe. */

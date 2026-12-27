@@ -37,6 +37,7 @@ public class BattleView extends View {
     private Listener listener;
     private boolean finished;
 
+    private float lagMe = 100, lagEn = 100;   // la parte blanca que baja tras el golpe
     private boolean guest;      // online: el plan se hace desde el punto de vista del anfitrion
 
     public BattleView(Context c, int me, int enemy, boolean win, Bitmap bg, String title) {
@@ -230,15 +231,18 @@ public class BattleView extends View {
 
         // barra superior
         p.setColor(0xCC101828);
-        c.drawRect(0, 0, w, 86 * d, p);
+        c.drawRect(0, 0, w, 42 * d + HpBar.height(Math.max(1, Math.round(1.4f * d))) + 8 * d, p);
         t.setTextSize(20 * d); t.setColor(phase == 2 ? (win ? 0xFFFFE066 : 0xFFFF6B6B) : 0xFFFFFFFF);
         String head = phase == 0 ? title : phase == 1 ? "Ronda " + Math.min(4, step / 2 + 1) + "/4" : (win ? "¡Has ganado!" : "Has perdido…");
         c.drawText(head, w / 2f, 32 * d, t);
-        hpBar(c, 16 * d, 50 * d, w / 2f - 24 * d, hp[0], false);
-        hpBar(c, w / 2f + 8 * d, 50 * d, w / 2f - 24 * d, hp[1], true);
-        t.setTextSize(12 * d); t.setColor(0xFFFFFFFF);
-        t.setTextAlign(Paint.Align.LEFT); c.drawText(Data.name(me) + "  ⚡" + Game.power(me, lvMe), 16 * d, 80 * d, t);
-        t.setTextAlign(Paint.Align.RIGHT); c.drawText("⚡" + Game.power(enemy, lvEn) + "  " + Data.name(enemy), w - 16 * d, 80 * d, t);
+        // barras de vida con retrato (al estilo de Aitor); la vida va en proporcion al poder de cada uno
+        float u = Math.max(1, Math.round(1.4f * d)), bw = w / 2f - 22 * d;
+        lagMe += (hp[0] - lagMe) * 0.05f; lagEn += (hp[1] - lagEn) * 0.05f;
+        int pm = Math.max(1, Game.power(me, lvMe)), pe = Math.max(1, Game.power(enemy, lvEn));
+        HpBar.draw(c, getContext(), t, 14 * d, 42 * d, bw, u, me, Data.name(me), Math.round(pm * Math.max(0, hp[0]) / 100f), pm,
+                hp[0] / 100f, lagMe / 100f, -1, false, real);
+        HpBar.draw(c, getContext(), t, w - 14 * d - bw, 42 * d, bw, u, enemy, Data.name(enemy), Math.round(pe * Math.max(0, hp[1]) / 100f), pe,
+                hp[1] / 100f, lagEn / 100f, -1, true, real);
         t.setTextAlign(Paint.Align.CENTER);
 
         if (phase == 2) {
