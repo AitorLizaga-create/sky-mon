@@ -208,6 +208,7 @@ final class ClashCinematic extends View {
         long now = SystemClock.uptimeMillis();
         if (start < 0) { start = now; last = -1; }
         long T = now - start;
+        trailNow = T;
         long TF = 0;                                           // tiempo del modo final (con el QTE en medio)
         if (fin) {
             TF = onlyFall ? T + F_FALL : T - fShift;
@@ -3127,11 +3128,112 @@ final class ClashCinematic extends View {
         }
     }
 
+    private long trailNow;
+    private final Path trailPath = new Path();
+
+    private static float th(int k) { int h = k * 374761393 + 668265263; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) & 0xFFFF) / 65535f; }
+    private static int lighten(int col, float k) {
+        int r = (col >> 16) & 255, g = (col >> 8) & 255, b = col & 255;
+        return (Math.round(r + (255 - r) * k) << 16) | (Math.round(g + (255 - g) * k) << 8) | Math.round(b + (255 - b) * k);
+    }
+
+    /** Cuña de (x0,y0) ancho w0 a (x1,y1) ancho w1. */
+    private void wedge(Canvas c, float x0, float y0, float x1, float y1, float w0, float w1, float nx, float ny) {
+        trailPath.reset();
+        trailPath.moveTo(x0 + nx * w0 / 2, y0 + ny * w0 / 2);
+        trailPath.lineTo(x1 + nx * w1 / 2, y1 + ny * w1 / 2);
+        trailPath.lineTo(x1 - nx * w1 / 2, y1 - ny * w1 / 2);
+        trailPath.lineTo(x0 - nx * w0 / 2, y0 - ny * w0 / 2);
+        trailPath.close();
+        c.drawPath(trailPath, p);
+        c.drawCircle(x1, y1, w1 / 2, p);
+    }
+
+    /**
+     * Estela de (x0,y0) (cola) a (x1,y1) (cabeza): brillo exterior, cuerpo que se afila hacia la cola, nucleo blanco,
+     * lineas de velocidad a los lados que parpadean y destellos que se quedan atras y se abren.
+     */
     private void trail(Canvas c, float x0, float y0, float x1, float y1, float w, int col) {
+        float dx = x1 - x0, dy = y1 - y0, L = (float) Math.hypot(dx, dy);
+        if (L < 1 || w <= 0) return;
+        float ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+        int rgb = col & 0xFFFFFF, light = lighten(rgb, 0.55f), white = lighten(rgb, 0.85f);
+        long tn = trailNow;
+        p.setStyle(Paint.Style.FILL);
+        // brillo exterior
+        p.setShader(new LinearGradient(x0, y0, x1, y1, rgb, (0x55 << 24) | rgb, Shader.TileMode.CLAMP));
+        wedge(c, x0, y0, x1, y1, w * 0.15f, w * 1.45f, nx, ny);
+        // cuerpo
+        p.setShader(new LinearGradient(x0, y0, x1, y1, rgb, (0xE0 << 24) | rgb, Shader.TileMode.CLAMP));
+        wedge(c, x0, y0, x1, y1, w * 0.06f, w * 0.85f, nx, ny);
+        // nucleo claro
+        float mx = x0 + dx * 0.35f, my = y0 + dy * 0.35f;
+        p.setShader(new LinearGradient(mx, my, x1, y1, light, (0xF0 << 24) | white, Shader.TileMode.CLAMP));
+        wedge(c, mx, my, x1, y1, w * 0.04f, w * 0.36f, nx, ny);
+        p.setShader(null);
+        // lineas de velocidad a los lados (trozos que corren hacia atras)
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
-        p.setShader(new LinearGradient(x0, y0, x1, y1, col & 0xFFFFFF, (0xDD << 24) | (col & 0xFFFFFF), Shader.TileMode.CLAMP));
-        p.setStrokeWidth(w); c.drawLine(x0, y0, x1, y1, p);
-        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        int seed = rgb * 31;
+        for (int j = 0; j < 4; j++) {
+            float side = (j % 2 == 0 ? 1 : -1) * w * (0.52f + 0.22f * (j / 2));
+            float ph = ((tn / 9f) / L + th(seed + j)) % 1f;                   // se desplaza hacia la cola
+            float a0 = ph * 0.7f, a1 = Math.min(1, a0 + 0.18f + 0.15f * th(seed + j + 7));
+            float sx0 = x1 - dx * a0 + nx * side, sy0 = y1 - dy * a0 + ny * side;
+            float sx1 = x1 - dx * a1 + nx * side * (1 - a1 * 0.4f), sy1 = y1 - dy * a1 + ny * side * (1 - a1 * 0.4f);
+            p.setStrokeWidth(Math.max(1.2f * d, w * 0.05f));
+            p.setColor(((int) (200 * (1 - a0)) << 24) | light);
+            c.drawLine(sx0, sy0, sx1, sy1, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        // vetas brillantes por dentro que corren hacia la cola
+        p.setStyle(Paint.Style.STROKE);
+        for (int j = 0; j < 3; j++) {
+            float lat = (th(seed + 40 + j) - 0.5f) * w * 0.5f;
+            float ph = ((tn / 6f) / L + th(seed + 50 + j)) % 1f;
+            float a0 = ph * 0.8f, a1 = Math.min(1, a0 + 0.12f + 0.1f * th(seed + 60 + j));
+            float wl0 = 1 - a0, wl1 = 1 - a1;                                // se estrechan con el cuerpo
+            p.setStrokeWidth(Math.max(1f * d, w * 0.045f));
+            p.setColor(((int) (230 * (1 - a0)) << 24) | white);
+            c.drawLine(x1 - dx * a0 + nx * lat * wl0, y1 - dy * a0 + ny * lat * wl0, x1 - dx * a1 + nx * lat * wl1, y1 - dy * a1 + ny * lat * wl1, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        // bordes que chisporrotean: bloquecitos que salen del borde y parpadean
+        int ne = (int) Math.min(44, Math.max(6, L / (w * 0.28f)));
+        for (int k = 0; k < ne; k++) {
+            float sPos = (k + 0.5f) / ne;
+            float half = w * (0.06f + 0.79f * (1 - sPos)) / 2;                  // medio ancho del cuerpo ahi
+            float side = (k % 2 == 0) ? 1 : -1;
+            float flick = th(seed + 90 + k + (int) (tn / 60) * 7);
+            if (flick < 0.35f) continue;
+            float out = half + w * (0.03f + 0.12f * flick) * (1 - sPos * 0.5f);
+            float bx = x1 - dx * sPos + nx * side * out, by = y1 - dy * sPos + ny * side * out;
+            float bs = Math.max(1.2f * d, w * 0.07f * (1 - sPos * 0.6f));
+            p.setColor(((int) (220 * (1 - sPos) * flick) << 24) | (flick > 0.8f ? white : light));
+            c.drawRect(bx - bs / 2, by - bs / 2, bx + bs / 2, by + bs / 2, p);
+        }
+        // destellos: puntos y cruces que se quedan atras y se abren hacia la cola
+        int n = (int) Math.min(40, Math.max(6, L / (w * 0.32f)));
+        for (int k = 0; k < n; k++) {
+            float sp = 0.6f + th(seed + k * 3) * 0.8f;
+            float sPos = (th(seed + k * 3 + 1) + tn / 650f * sp) % 1f;          // 0 = cabeza, 1 = cola
+            float off = (th(seed + k * 3 + 2) - 0.5f) * 2 * w * (0.35f + 0.9f * sPos);
+            float px0 = x1 - dx * sPos + nx * off, py0 = y1 - dy * sPos + ny * off;
+            float fade = 1 - sPos;
+            float sz = Math.max(1.2f * d, w * (0.05f + 0.07f * th(seed + k * 5)) * (1 - sPos * 0.5f));
+            boolean blink = ((tn / 70 + k) % 5) == 0;                             // de vez en cuando brilla mas
+            int a = (int) (255 * fade * (blink ? 1f : 0.75f));
+            if (a <= 6) continue;
+            p.setColor((a << 24) | (k % 3 == 0 ? 0xFFFFFF : white));
+            if (k % 4 == 0 || blink) {                                           // cruz de destello
+                float r = sz * (blink ? 2.6f : 1.8f);
+                c.drawRect(px0 - r, py0 - sz * 0.3f, px0 + r, py0 + sz * 0.3f, p);
+                c.drawRect(px0 - sz * 0.3f, py0 - r, px0 + sz * 0.3f, py0 + r, p);
+            } else c.drawRect(px0 - sz / 2, py0 - sz / 2, px0 + sz / 2, py0 + sz / 2, p);
+        }
+        // fogonazo en la cabeza
+        float fr = w * 0.9f;
+        p.setShader(new RadialGradient(x1, y1, fr, (0xAA << 24) | white, white, Shader.TileMode.CLAMP));
+        c.drawCircle(x1, y1, fr, p); p.setShader(null);
     }
 
     private void twinkle(Canvas c, float x, float y, float r, int col) {
