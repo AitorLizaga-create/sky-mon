@@ -928,7 +928,7 @@ final class ClashCinematic extends View {
     private static final long D_PP0 = 2500, D_PP_LEN = 1100, D_EXT0 = 6900, D_EXT_HIT = 7300, D_EXT_BREAK = 8600, D_EXT_BACK = 8900,
             D_GRAB = 9500, D_THROW = 10300, D_TELE = 10650, D_SLAM = 11050, D_SPIN = 11550, D_CLASH2 = 12150;
     private static final int D_PP_N = 4;
-    private static final float[] D_PP_TURN = {0.55f, -0.75f, 0.6f, -0.5f};
+    private static final float[] D_PP_TURN = {1.15f, -1.35f, 1.25f, -1.1f};   // giros fuertes: salen hacia arriba o hacia abajo
     /** Espada contra garras: ms (desde D_SW0), quien ataca (0 Omegamon, 1 la Sombra). */
     /** Teletransportes: ms, x, y (pantalla) de cada choque; quien pega (0 Omegamon, 1 la Sombra). */
     private static final float[][] D_TP = {{13400, 0.30f, 0.40f, 0}, {13750, 0.72f, 0.33f, 1}, {14050, 0.44f, 0.72f, 0}, {14320, 0.78f, 0.64f, 1},
@@ -1253,13 +1253,13 @@ final class ClashCinematic extends View {
         if (ppW == W && pp != null) return;
         ppW = W; pp = new float[D_PP_N][6];
         float ax = W * 0.30f, ay = H * 0.60f, vx = W * 0.72f, vy = H * 0.46f;     // O empieza atacando
-        float dist = W * 0.62f;
+        float dist = W * 1.9f;                                        // salen despedidos muy lejos
         for (int k = 0; k < D_PP_N; k++) {
             float dx = vx - ax, dy = vy - ay, dl = (float) Math.max(1, Math.hypot(dx, dy)); dx /= dl; dy /= dl;
             float hx = vx - dx * h * 0.75f, hy = vy - dy * h * 0.75f;              // donde se para el atacante para pegar
             double tn = D_PP_TURN[k];
             float fx = (float) (dx * Math.cos(tn) - dy * Math.sin(tn)), fy = (float) (dx * Math.sin(tn) + dy * Math.cos(tn));
-            float ex = vx + fx * dist, ey = vy + fy * dist * 0.75f;
+            float ex = vx + fx * dist, ey = vy + fy * dist;
             pp[k] = new float[]{hx, hy, vx, vy, ex, ey};
             // el golpeado vuelve atacando al que le pego (que se ha quedado donde pego)
             ax = ex; ay = ey; vx = hx; vy = hy;
@@ -1270,6 +1270,13 @@ final class ClashCinematic extends View {
     private final float[] ws = new float[6];
     private String wsOA = "idle"; private long wsOT; private boolean wsOLoop, wsSHit, wsORight, wsSRight; private int wsSPose;
     private float wsSLean, wsSSx = 1, wsSSy = 1, wsCamX, wsCamY, wsCamZ = 1;
+
+    /** Zoom para que quepan los dos en pantalla (con margen); nunca mas cerca que z. */
+    private float fitZoom(float x1, float y1, float x2, float y2, float z, float h) {
+        int W = getWidth(), H = getHeight();
+        float zx = W * 0.8f / (Math.abs(x2 - x1) + h * 1.6f), zy = H * 0.8f / (Math.abs(y2 - y1) + h * 1.8f);
+        return Math.max(0.3f, Math.min(z, Math.min(zx, zy)));
+    }
 
     private static float easeOut4(float k) { k = Math.max(0, Math.min(1, k)); float u = 1 - k; return 1 - u * u * u * u; }
 
@@ -1290,13 +1297,13 @@ final class ClashCinematic extends View {
             if (u < 300) {                                            // el atacante se lanza
                 float kk = (float) Math.pow(u / 300f, 1.6);
                 ax = lerp(sx0, e[0], kk); ay = lerp(sy0, e[1], kk); vx = e[2]; vy = e[3];
-                wsCamX = lerp(sx0, e[2], 0.5f + 0.3f * kk); wsCamY = lerp(sy0, e[3], 0.5f + 0.3f * kk); wsCamZ = 1.12f;
+                wsCamX = lerp(ax, e[2], 0.25f + 0.75f * kk * kk); wsCamY = lerp(ay, e[3], 0.25f + 0.75f * kk * kk); wsCamZ = 1.1f;
             } else {                                                  // golpe: la victima sale volando lejisimos
-                float kk = easeOut4((u - 300) / 450f);
+                float kk = easeOut4((u - 300) / 480f);
                 ax = e[0]; ay = e[1];
                 vx = lerp(e[2], e[4], kk); vy = lerp(e[3], e[5], kk);
                 vRot = (1 - kk) * 540 * (k % 2 == 0 ? 1 : -1);
-                wsCamX = vx; wsCamY = vy; wsCamZ = 1.0f + 0.1f * (float) Math.max(0, 1 - (u - 300) / 200.0);
+                wsCamX = vx; wsCamY = vy - h * 0.5f; wsCamZ = 1.0f + 0.1f * (float) Math.max(0, 1 - (u - 300) / 200.0);
             }
             boolean hitting = u > 180 && u < 520;
             if (oAtk) {
@@ -1332,7 +1339,7 @@ final class ClashCinematic extends View {
                 sx = lerp(sX0, hitX, kk); sy = lerp(sY0, hitY, kk);
                 wsSPose = ShadowFx.P_WIND; wsSLean = 30; wsSSx = 1.25f; wsSSy = 0.85f;
                 wsOA = "sword"; wsOT = (long) (lerp(0, 440, (t - D_EXT0) / (float) (D_EXT_HIT - D_EXT0))); wsOLoop = false;
-                wsCamX = (ox + sx) / 2; wsCamY = (oy + sy) / 2; wsCamZ = 1.0f;
+                wsCamX = (ox + sx) / 2; wsCamY = (oy + sy) / 2 - h * 0.5f; wsCamZ = fitZoom(ox, oy, sx, sy, 1.0f, h);
             } else if (t < D_EXT_BREAK) {                             // ensartada: la hoja crece y la empuja
                 float kk = easeOut4((t - D_EXT_HIT) / (float) (D_EXT_BREAK - D_EXT_HIT));
                 sx = hitX + dirX * push * kk; sy = hitY + dirY * push * kk;
@@ -1349,7 +1356,7 @@ final class ClashCinematic extends View {
                 sx = lerp(hitX + dirX * push, ox + h * 0.7f, kk); sy = lerp(hitY + dirY * push, oy, kk);
                 wsSPose = ShadowFx.P_GRAB; wsSLean = 35; wsSSx = 1.35f; wsSSy = 0.8f;
                 wsOA = "stop"; wsOT = 1000; wsOLoop = false;
-                wsCamX = sx - dirX * W * 0.15f; wsCamY = sy; wsCamZ = 1.0f;
+                wsCamX = (sx + ox) / 2; wsCamY = (sy + oy) / 2 - h * 0.5f; wsCamZ = fitZoom(ox, oy, sx, sy, 1.0f, h);
             }
             ws[0] = ox; ws[1] = oy; ws[3] = sx; ws[4] = sy; wsORight = true; wsSRight = false;
             return;
@@ -1369,14 +1376,14 @@ final class ClashCinematic extends View {
             return;
         }
         float relX = gx - (float) Math.cos(Math.PI * 5) * h * 0.42f;   // donde queda la Sombra al soltarlo
-        float th1X = gx - W * 1.0f, th1Y = gy + H * 0.25f;             // a donde sale volando Omegamon
+        float th1X = gx - W * 1.7f, th1Y = gy - H * 1.4f;              // a donde sale volando Omegamon (lejos y hacia arriba)
         float slamX = th1X - W * 0.05f, slamY = th1Y;
-        float th2X = slamX - W * 0.35f, th2Y = slamY + H * 0.75f;      // el zarpazo lo manda abajo
+        float th2X = slamX - W * 0.5f, th2Y = slamY + H * 2.2f;        // el zarpazo lo manda muy abajo
         if (t < D_SLAM) {
-            float kk = easeOut4((t - D_THROW) / 500f);
+            float kk = easeOut4((t - D_THROW) / 560f);
             ws[0] = lerp(gx - h * 0.42f, th1X, kk); ws[1] = lerp(gy, th1Y, kk); ws[2] = (1 - kk) * 720;
             wsOA = "hurt"; wsOT = 200; wsOLoop = false; wsORight = true;
-            wsCamX = ws[0]; wsCamY = ws[1]; wsCamZ = 1.0f;
+            wsCamX = ws[0]; wsCamY = ws[1] - h * 0.5f; wsCamZ = 1.0f;
             if (t < D_TELE) { ws[3] = relX; ws[4] = gy; wsSPose = ShadowFx.P_SLASH_A; wsSLean = 10; wsSRight = false; }
             else {                                                    // aparece encima de el, brazos arriba
                 ws[3] = slamX + h * 0.5f; ws[4] = slamY - h * 0.9f; wsSRight = false;
@@ -1385,35 +1392,39 @@ final class ClashCinematic extends View {
             return;
         }
         if (t < D_SPIN) {                                             // estampado hacia abajo
-            float kk = easeOut4((t - D_SLAM) / 420f);
+            float kk = easeOut4((t - D_SLAM) / 480f);
             ws[0] = lerp(slamX, th2X, kk); ws[1] = lerp(slamY, th2Y, kk); ws[2] = -(1 - kk) * 540;
             wsOA = "hurt"; wsOT = 300; wsOLoop = false; wsORight = true;
             ws[3] = slamX + h * 0.5f - W * 0.1f * kk; ws[4] = slamY - h * 0.9f + H * 0.2f * kk; wsSRight = false;
             wsSPose = t - D_SLAM < 160 ? ShadowFx.P_SLASH_B : ShadowFx.P_IDLE; wsSLean = 40 * (1 - kk);
-            wsCamX = lerp(slamX, ws[0], 0.8f); wsCamY = lerp(slamY, ws[1], 0.8f); wsCamZ = 1.0f;
+            wsCamX = ws[0]; wsCamY = ws[1] - h * 0.5f; wsCamZ = 1.0f;
             return;
         }
         // giro de espada y los dos se lanzan al choque doble
-        float cX = (th2X + ws3x(th2X, slamX, W)) / 2, cY = th2Y - H * 0.35f;
+        float sStartX0 = slamX + h * 0.5f - W * 0.1f, sStartY0 = slamY - h * 0.9f + H * 0.2f;
+        float cX = (th2X + sStartX0) / 2, cY = (th2Y + sStartY0) / 2;     // se encuentran a medio camino
         if (t < D_CLASH2) {
             float kk = Math.max(0, (t - (D_SPIN + 300)) / (float) (D_CLASH2 - D_SPIN - 300)); kk = kk * kk;
             ws[0] = lerp(th2X, cX - h * 0.45f, kk); ws[1] = lerp(th2Y, cY, kk);
-            float sStartX = slamX + h * 0.5f - W * 0.1f, sStartY = slamY - h * 0.9f + H * 0.2f;
-            ws[3] = lerp(sStartX, cX + h * 0.45f, kk); ws[4] = lerp(sStartY, cY, kk);
+            ws[3] = lerp(sStartX0, cX + h * 0.45f, kk); ws[4] = lerp(sStartY0, cY, kk);
             wsORight = true; wsSRight = false;
             wsOA = t < D_SPIN + 300 ? "sword_air" : "run"; wsOT = t - D_SPIN; wsOLoop = t >= D_SPIN + 300;
             wsSPose = ShadowFx.P_WIND; wsSLean = 30 * kk; wsSSx = 1 + 0.3f * kk; wsSSy = 1 - 0.18f * kk;
-            wsCamX = (ws[0] + ws[3]) / 2; wsCamY = (ws[1] + ws[4]) / 2; wsCamZ = 0.95f;
+            // la camara va con Omegamon y abre el plano solo cuando ya estan cerca
+            float near = Math.max(0, Math.min(1, (kk - 0.15f) / 0.45f));
+            wsCamX = lerp(ws[0], (ws[0] + ws[3]) / 2, near); wsCamY = lerp(ws[1], (ws[1] + ws[4]) / 2, near) - h * 0.5f;
+            wsCamZ = Math.max(0.6f, lerp(1.0f, fitZoom(ws[0], ws[1], ws[3], ws[4], 1.0f, h), near));
             return;
         }
         float kk = easeOut4((t - D_CLASH2) / 600f);                     // choque doble: salen despedidos
-        ws[0] = cX - h * 0.45f - W * 0.45f * kk; ws[1] = cY + H * 0.12f * kk; ws[2] = -(1 - kk) * 360 * Math.min(1, (t - D_CLASH2) / 150f);
-        ws[3] = cX + h * 0.45f + W * 0.45f * kk; ws[4] = cY - H * 0.12f * kk; ws[5] = (1 - kk) * 360 * Math.min(1, (t - D_CLASH2) / 150f);
+        ws[0] = cX - h * 0.45f - W * 1.3f * kk; ws[1] = cY + H * 1.1f * kk; ws[2] = -(1 - kk) * 360 * Math.min(1, (t - D_CLASH2) / 150f);
+        ws[3] = cX + h * 0.45f + W * 1.3f * kk; ws[4] = cY - H * 1.1f * kk; ws[5] = (1 - kk) * 360 * Math.min(1, (t - D_CLASH2) / 150f);
         wsORight = true; wsSRight = false;
         boolean held = t - D_CLASH2 < 140;
         wsOA = held ? "sword_air" : "hurt"; wsOT = held ? 300 : t - D_CLASH2; wsOLoop = false;
         wsSPose = held ? ShadowFx.P_SLASH_A : ShadowFx.P_RECOIL; wsSHit = t - D_CLASH2 > 60 && t - D_CLASH2 < 180;
-        wsCamX = cX; wsCamY = cY; wsCamZ = 1.15f - 0.3f * kk;
+        float fol = Math.min(1, (t - D_CLASH2) / 250f);                // la camara se queda con Omegamon; la Sombra sale de plano
+        wsCamX = lerp(cX, ws[0], fol); wsCamY = lerp(cY, ws[1], fol) - h * 0.5f; wsCamZ = 1.1f - 0.2f * kk;
     }
 
     private float ws3x(float th2X, float slamX, int W) { return slamX - W * 0.05f; }
@@ -1424,8 +1435,8 @@ final class ClashCinematic extends View {
         float dtm = wcLast < 0 ? 0 : Math.max(0, Math.min(80, t - wcLast));
         wcLast = t;
         if (!camInit) { wcX = wsCamX; wcY = wsCamY; wcZ = wsCamZ; camInit = true; return; }
-        float k = 1 - (float) Math.exp(-dtm / 85f);
-        wcX += (wsCamX - wcX) * k; wcY += (wsCamY - wcY) * k; wcZ += (wsCamZ - wcZ) * (1 - (float) Math.exp(-dtm / 160f));
+        float k = 1 - (float) Math.exp(-dtm / 55f);
+        wcX += (wsCamX - wcX) * k; wcY += (wsCamY - wcY) * k; wcZ += (wsCamZ - wcZ) * (1 - (float) Math.exp(-dtm / 120f));
     }
 
     /** Dibuja el combate por el espacio en coordenadas de mundo (la camara ya esta puesta en wcX/wcY/wcZ). */
