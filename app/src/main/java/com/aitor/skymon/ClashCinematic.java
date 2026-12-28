@@ -1871,12 +1871,19 @@ final class ClashCinematic extends View {
             float top = surfY - sh * 0.74f;
             c.drawBitmap(surface, null, new RectF(0, top, W, top + sh), px);
         }
-        // la roca partida desde el suelo hacia abajo
-        Bitmap rt = rockTexture(W, H);
-        float rh = W * rt.getHeight() / (float) rt.getWidth();
-        c.drawBitmap(rt, null, new RectF(0, surfY + H * 0.02f, W, surfY + H * 0.02f + rh), px);
-        p.setShader(new LinearGradient(0, surfY, 0, surfY + H * 0.06f, 0xFF9A9EA8, 0x009A9EA8, Shader.TileMode.CLAMP));   // polvo claro de la superficie
-        c.drawRect(0, surfY - H * 0.01f, W, surfY + H * 0.06f, p); p.setShader(null);
+        // por debajo del suelo: la misma tierra lunar del pixel art, repetida y cada vez mas oscura
+        if (surface != null) {
+            int sw = surface.getWidth(), shh = surface.getHeight(), gy0 = (int) (shh * 0.80f);
+            float sc = W / (float) sw, bandH = (shh - gy0) * sc;
+            float top = surfY + (shh - shh * 0.74f) * sc - (shh - gy0) * sc;      // justo donde acaba la imagen de arriba
+            android.graphics.Rect src = new android.graphics.Rect(0, gy0, sw, shh);
+            for (int i = 0; top + i * bandH < H; i++) {
+                float y0 = top + (i + 1) * bandH - 1;
+                c.drawBitmap(surface, src, new RectF(0, y0, W, y0 + bandH + 1), px);
+                p.setColor(((int) Math.min(210, 40 + i * 38) << 24) | 0x05040A);
+                c.drawRect(0, y0, W, y0 + bandH + 1, p);
+            }
+        }
         boulders(c, surfY, W, h, 21, 18);
         // el agujero: bordes rotos, embudo arriba y placas sueltas alrededor
         float cx = W * 0.5f, holeW = W * (0.20f + 0.025f * hits);
@@ -1899,14 +1906,14 @@ final class ClashCinematic extends View {
         c.drawCircle(cx, H * 0.82f, holeW * 0.9f, p); p.setShader(null);
         // grietas en pixel art que salen del agujero y se abren con cada golpe
         float pu = Math.max(2, Math.round(1.8f * d));
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 4; i++) {
             float side = i % 2 == 0 ? -1 : 1;
-            float y0 = surfY + (H - surfY) * (0.08f + 0.75f * th(i * 13 + 1));
+            float y0 = surfY + (H - surfY) * (0.10f + 0.6f * th(i * 13 + 1));
             float funnel = Math.max(0, 1 - (y0 - surfY) / ((H - surfY) * 0.17f)) * holeW * 0.45f;
-            float grow = Math.max(0, Math.min(1, (hits - i * 0.6f) / 3f));
-            int glow = ((int) (55 + 35 * Math.sin(t / 90.0 + i)) << 24) | (i % 3 == 0 ? 0xFF9040 : 0xA060FF);
+            float grow = Math.max(0, Math.min(1, (hits - i * 1.2f) / 3f));
+            int glow = ((int) (70 + 40 * Math.sin(t / 110.0 + i)) << 24) | (i % 2 == 0 ? 0xC01005 : 0xE03008);     // lava
             pixelCrack(c, cx + side * (holeW / 2 + funnel), y0, side > 0 ? (th(i) - 0.5f) * 0.8f : Math.PI + (th(i) - 0.5f) * 0.8f,
-                    W * (0.18f + 0.14f * th(i * 13 + 2)), pu, 300 + i, grow, glow, 0xFF07060A);
+                    W * (0.18f + 0.14f * th(i * 13 + 2)), pu, 300 + i, grow, glow, 0xFF0A0000);
         }
         // los dos: la Sombra boca arriba en el fondo y Omegamon encima pegando
         float by = H * 0.80f;
@@ -2004,10 +2011,10 @@ final class ClashCinematic extends View {
         float pu = Math.max(2, Math.round(1.6f * d));
         c.save();
         Path clip = new Path(); clip.addCircle(mx, my, ms * 0.48f, Path.Direction.CW); c.clipPath(clip);
-        for (int i = 0; i < 4; i++) {
-            float grow = Math.max(0, Math.min(1, (u - i * 160) / 700f));
-            pixelCrack(c, fx - ms * 0.05f, fy, Math.PI + (i - 1.5f) * 0.6f, ms * (0.4f + 0.25f * th(i + 40)), pu, 500 + i, grow,
-                    ((int) (70 + 50 * Math.sin(t / 70.0 + i)) << 24) | 0xFF8A30, 0xFF1A0E10);
+        for (int i = 0; i < 3; i++) {
+            float grow = Math.max(0, Math.min(1, (u - i * 200) / 700f));
+            pixelCrack(c, fx - ms * 0.05f, fy, Math.PI + (i - 1f) * 0.7f, ms * (0.4f + 0.25f * th(i + 40)), pu, 500 + i, grow,
+                    ((int) (80 + 45 * Math.sin(t / 90.0 + i)) << 24) | 0xC01005, 0xFF0A0000);
         }
         c.restore();
         // trozos que se desprenden por la derecha y salen despedidos girando
