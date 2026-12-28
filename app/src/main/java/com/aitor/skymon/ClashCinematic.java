@@ -138,6 +138,7 @@ final class ClashCinematic extends View {
             shadowTop = Data.bitmap(c, "tales/efectos/sombra_arriba.png");
             moonTop = Data.bitmap(c, "tales/fondos/luna_arriba.png");
             omegaTop = Data.bitmap(c, "tales/efectos/omegamon_arriba.png");
+            moonCrack = Data.bitmap(c, "tales/fondos/luna_grieta.png");
         }
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
@@ -1790,7 +1791,7 @@ final class ClashCinematic extends View {
         }
     }
 
-    private Bitmap rockTex; private int rockTexW = -1;
+    private Bitmap rockTex, moonCrack; private int rockTexW = -1;
 
     /** Roca partida en placas irregulares (se genera una vez): para el suelo y el interior de la luna. */
     private Bitmap rockTexture(int W, int H) {
@@ -1857,67 +1858,40 @@ final class ClashCinematic extends View {
         }
     }
 
-    /** Contra el suelo de la luna: roca partida, crater con chispas y rocas; cada golpe los hunde mas hasta el interior. */
+    /** Contra el suelo de la luna: la grieta enorme (pixel art de Aitor); cada golpe hunde la camara dentro de la grieta. */
     private void qPummel(Canvas c, int W, int H, long t, float h) {
         long u = t - Q_CRASH;
         int hits = 0;
         for (long ph : Q_PUM) if (t >= Q_PUM0 + ph) hits++;
-        float sink = ease((t - Q_PUM0) / (float) (Q_PUM_END - Q_PUM0)) * H * 1.1f;
-        float surfY = H * 0.70f - sink;                                    // la superficie sube y se sale de la pantalla
+        float sinkK = ease((t - Q_PUM0) / (float) (Q_PUM_END - Q_PUM0));
         p.setStyle(Paint.Style.FILL); p.setShader(null);
-        p.setColor(0xFF080A14); c.drawRect(0, 0, W, H, p);
-        if (surface != null) {
-            float sh = W * surface.getHeight() / (float) surface.getWidth();
-            float top = surfY - sh * 0.74f;
-            c.drawBitmap(surface, null, new RectF(0, top, W, top + sh), px);
-        }
-        // por debajo del suelo: la misma tierra lunar del pixel art, repetida y cada vez mas oscura
-        if (surface != null) {
-            int sw = surface.getWidth(), shh = surface.getHeight(), gy0 = (int) (shh * 0.80f);
-            float sc = W / (float) sw, bandH = (shh - gy0) * sc;
-            float top = surfY + (shh - shh * 0.74f) * sc - (shh - gy0) * sc;      // justo donde acaba la imagen de arriba
-            android.graphics.Rect src = new android.graphics.Rect(0, gy0, sw, shh);
-            for (int i = 0; top + i * bandH < H; i++) {
-                float y0 = top + (i + 1) * bandH - 1;
-                c.drawBitmap(surface, src, new RectF(0, y0, W, y0 + bandH + 1), px);
-                p.setColor(((int) Math.min(210, 40 + i * 38) << 24) | 0x05040A);
-                c.drawRect(0, y0, W, y0 + bandH + 1, p);
-            }
-        }
-        boulders(c, surfY, W, h, 21, 18);
-        // el agujero: bordes rotos, embudo arriba y placas sueltas alrededor
-        float cx = W * 0.5f, holeW = W * (0.20f + 0.025f * hits);
-        Path hole = new Path();
-        int segs = 18;
-        hole.moveTo(cx - holeW * 0.95f, surfY);
-        for (int i = 0; i <= segs; i++) {
-            float yy = surfY + (H * 1.2f - surfY) * i / segs, funnel = Math.max(0, 1 - i / 3f) * holeW * 0.45f;
-            hole.lineTo(cx - holeW / 2 - funnel + (th(i * 17 + 3) - 0.5f) * holeW * 0.22f, yy);
-        }
-        for (int i = segs; i >= 0; i--) {
-            float yy = surfY + (H * 1.2f - surfY) * i / segs, funnel = Math.max(0, 1 - i / 3f) * holeW * 0.45f;
-            hole.lineTo(cx + holeW / 2 + funnel + (th(i * 23 + 5) - 0.5f) * holeW * 0.22f, yy);
-        }
-        hole.close();
-        p.setShader(new LinearGradient(0, surfY, 0, H, 0xFF1E1F26, 0xFF040406, Shader.TileMode.CLAMP));
-        c.drawPath(hole, p); p.setShader(null);
-        // resplandor caliente en el fondo del agujero
-        p.setShader(new RadialGradient(cx, H * 0.82f, holeW * 0.9f, 0x66FF7A30, 0x00FF7A30, Shader.TileMode.CLAMP));
-        c.drawCircle(cx, H * 0.82f, holeW * 0.9f, p); p.setShader(null);
-        // grietas en pixel art que salen del agujero y se abren con cada golpe
+        p.setColor(0xFF050508); c.drawRect(0, 0, W, H, p);
+        // la imagen ocupa toda la pantalla (recortando el cielo) y la camara baja hacia el fondo de la grieta
+        float iw = moonCrack != null ? moonCrack.getWidth() : 16, ih = moonCrack != null ? moonCrack.getHeight() : 9;
+        float sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
+        float ox = (W - dw) / 2, oy = H - dh;                              // pegada abajo: se recorta el cielo
+        float pivX = ox + dw * 0.52f, pivY = oy + dh * 0.86f;              // fondo de la grieta
+        float z = 1 + 1.5f * sinkK;
+        float groundY = oy + dh * 0.36f;                                   // linea del suelo en la imagen
+        c.save();
+        c.scale(z, z, pivX, pivY);
+        if (moonCrack != null) c.drawBitmap(moonCrack, null, new RectF(ox, oy, ox + dw, oy + dh), px);
+        c.restore();
+        // cuanto mas dentro, mas oscuro, y un brillo de lava que sube del fondo
+        p.setColor(((int) (170 * sinkK) << 24) | 0x05030A); c.drawRect(0, 0, W, H, p);
+        float lava = 0.25f + 0.75f * sinkK;
+        p.setShader(new RadialGradient(pivX, H * 1.02f, W * 0.35f, ((int) (150 * lava) << 24) | 0xE02008, 0x00E02008, Shader.TileMode.CLAMP));
+        c.drawCircle(pivX, H * 1.02f, W * 0.35f, p); p.setShader(null);
+        // dos grietas de lava pequeñas en el fondo
         float pu = Math.max(2, Math.round(1.8f * d));
-        for (int i = 0; i < 4; i++) {
-            float side = i % 2 == 0 ? -1 : 1;
-            float y0 = surfY + (H - surfY) * (0.10f + 0.6f * th(i * 13 + 1));
-            float funnel = Math.max(0, 1 - (y0 - surfY) / ((H - surfY) * 0.17f)) * holeW * 0.45f;
-            float grow = Math.max(0, Math.min(1, (hits - i * 1.2f) / 3f));
-            int glow = ((int) (70 + 40 * Math.sin(t / 110.0 + i)) << 24) | (i % 2 == 0 ? 0xC01005 : 0xE03008);     // lava
-            pixelCrack(c, cx + side * (holeW / 2 + funnel), y0, side > 0 ? (th(i) - 0.5f) * 0.8f : Math.PI + (th(i) - 0.5f) * 0.8f,
-                    W * (0.18f + 0.14f * th(i * 13 + 2)), pu, 300 + i, grow, glow, 0xFF0A0000);
+        for (int i = 0; i < 2; i++) {
+            float grow = Math.max(0, Math.min(1, (hits - 2 - i * 3) / 3f));
+            pixelCrack(c, pivX + (i == 0 ? -1 : 1) * W * 0.05f, H * 0.94f, i == 0 ? Math.PI + 0.25 : -0.25, W * 0.14f, pu, 300 + i, grow,
+                    ((int) (70 + 40 * Math.sin(t / 110.0 + i)) << 24) | 0xC01005, 0xFF0A0000);
         }
         // los dos: la Sombra boca arriba en el fondo y Omegamon encima pegando
-        float by = H * 0.80f;
-        if (u < 250) by = lerp(surfY + H * 0.02f, by, ease(u / 250f));
+        float cx = pivX, by = H * 0.86f;
+        if (u < 250) by = lerp(groundY, by, ease(u / 250f));
         float hh = h * 1.15f;
         long last = 0; int idx = -1;
         for (int i = 0; i < Q_PUM.length; i++) if (t >= Q_PUM0 + Q_PUM[i]) { last = Q_PUM0 + Q_PUM[i]; idx = i; }
@@ -1933,26 +1907,36 @@ final class ClashCinematic extends View {
         if (de < 420) {
             float ix = cx - hh * 0.05f, iy2 = by - hh * 0.25f;
             impact(c, ix, iy2, de, hh * (big ? 2.4f : 1.2f), idx % 2 == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
-            ejecta(c, ix, iy2, de, hh * (big ? 1.4f : 0.7f), (int) last + 5, big ? 40 : 16);
+            ejecta(c, ix, iy2, de, hh * (big ? 1.4f : 0.7f), (int) last + 5, big ? 34 : 12);
             if (star != null && (big || idx % 3 == 0)) frame(c, star, 5, (int) Math.min(4, de / 80), ix, iy2, Math.min(W, H) * (big ? 1.1f : 0.5f), false, (int) (255 * Math.min(1, (420 - de) / 150f)));
-            debris(c, ix, iy2, de, hh * (big ? 1.6f : 0.9f), (int) last, big ? 30 : 14);
+            debris(c, ix, iy2, de, hh * (big ? 1.6f : 0.9f), (int) last, big ? 26 : 12);
         }
-        // el choque contra el suelo: fogonazo, chispas que salen disparadas, rocas y polvo (como la foto)
+        // piedrecitas que caen por las paredes de la grieta
+        Random fr = new Random(3);
+        for (int i = 0; i < 10; i++) {
+            float x = pivX + (fr.nextFloat() - 0.5f) * W * 0.22f, sp = H * (0.6f + fr.nextFloat());
+            float life = ((t + fr.nextInt(2000)) % 1400) / 1400f;
+            float y = groundY + sp * life * life * (1 + sinkK);
+            if (y > H) continue;
+            float rs = Math.max(2 * d, W * 0.004f);
+            p.setColor(0xFF8A8C94); c.drawRect(x - rs, y - rs, x + rs, y + rs, p);
+        }
+        // el choque contra el suelo: fogonazo, chispas que salen disparadas, rocas y polvo
         if (u < 900) {
             float k = u / 900f;
             if (u < 450) {
-                p.setShader(new RadialGradient(cx, surfY, W * (0.18f + 0.25f * k), ((int) (255 * (1 - u / 450f)) << 24) | 0xFFF2D0, 0x00FF9040, Shader.TileMode.CLAMP));
-                c.drawCircle(cx, surfY, W * (0.18f + 0.25f * k), p); p.setShader(null);
+                p.setShader(new RadialGradient(cx, groundY, W * (0.18f + 0.25f * k), ((int) (255 * (1 - u / 450f)) << 24) | 0xFFF2D0, 0x00FF9040, Shader.TileMode.CLAMP));
+                c.drawCircle(cx, groundY, W * (0.18f + 0.25f * k), p); p.setShader(null);
             }
-            ejecta(c, cx, surfY, u, H * 0.4f, 9, 60);
-            debris(c, cx, surfY + H * 0.02f, u, H * 0.35f, 7, 46);
-            p.setShader(new RadialGradient(cx, surfY, W * 0.45f * (0.4f + k), ((int) (160 * (1 - k)) << 24) | 0x9A9AA6, 0x009A9AA6, Shader.TileMode.CLAMP));
-            c.drawCircle(cx, surfY, W * 0.45f * (0.4f + k), p); p.setShader(null);
+            ejecta(c, cx, groundY, u, H * 0.4f, 9, 50);
+            debris(c, cx, groundY + H * 0.02f, u, H * 0.35f, 7, 40);
+            p.setShader(new RadialGradient(cx, groundY, W * 0.45f * (0.4f + k), ((int) (160 * (1 - k)) << 24) | 0x9A9AA6, 0x009A9AA6, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, groundY, W * 0.45f * (0.4f + k), p); p.setShader(null);
         }
-        if (big && de < 800) {                                             // el ultimo golpe: luz que sale del agujero
+        if (big && de < 800) {                                             // el ultimo golpe: luz que sale de la grieta
             float k = de / 800f;
             p.setShader(new LinearGradient(cx, by, cx, 0, ((int) (240 * (1 - k)) << 24) | 0xFFE8B0, 0x00FFE8B0, Shader.TileMode.CLAMP));
-            c.drawRect(cx - holeW * (0.5f + k), 0, cx + holeW * (0.5f + k), by, p); p.setShader(null);
+            c.drawRect(cx - W * (0.12f + 0.3f * k), 0, cx + W * (0.12f + 0.3f * k), by, p); p.setShader(null);
         }
     }
 
@@ -1994,10 +1978,10 @@ final class ClashCinematic extends View {
             p.setColor(((int) (80 + 150 * Math.abs(Math.sin(t / 600.0 + i))) << 24) | 0xE6EEFF);
             c.drawRect(x, y, x + 2 * d, y + 2 * d, p);
         }
-        float ms = Math.min(W, H) * 0.62f;
+        float ms = Math.min(W, H) * 0.34f;
         float shakeK = 0.4f + 0.6f * Math.min(1, u / 900f);
         float jx = (rnd.nextFloat() - 0.5f) * 2 * ms * 0.03f * shakeK, jy = (rnd.nextFloat() - 0.5f) * 2 * ms * 0.03f * shakeK;
-        float mx = W * 0.40f + jx, my = H * 0.33f + jy;
+        float mx = W * 0.42f + jx, my = H * 0.28f + jy;
         float pulse = 0;
         for (long b : Q_BOOM) pulse = Math.max(pulse, decay(t, Q_EARTH0 + b, 350, 1));
         p.setShader(new RadialGradient(mx, my, ms * (0.85f + 0.35f * pulse), ((int) (80 + 120 * pulse) << 24) | 0xD8E0FF, 0x00D8E0FF, Shader.TileMode.CLAMP));
@@ -2011,9 +1995,9 @@ final class ClashCinematic extends View {
         float pu = Math.max(2, Math.round(1.6f * d));
         c.save();
         Path clip = new Path(); clip.addCircle(mx, my, ms * 0.48f, Path.Direction.CW); c.clipPath(clip);
-        for (int i = 0; i < 3; i++) {
-            float grow = Math.max(0, Math.min(1, (u - i * 200) / 700f));
-            pixelCrack(c, fx - ms * 0.05f, fy, Math.PI + (i - 1f) * 0.7f, ms * (0.4f + 0.25f * th(i + 40)), pu, 500 + i, grow,
+        for (int i = 0; i < 2; i++) {
+            float grow = Math.max(0, Math.min(1, (u - i * 250) / 700f));
+            pixelCrack(c, fx - ms * 0.05f, fy, Math.PI + (i - 0.5f) * 0.8f, ms * (0.4f + 0.25f * th(i + 40)), pu, 500 + i, grow,
                     ((int) (80 + 45 * Math.sin(t / 90.0 + i)) << 24) | 0xC01005, 0xFF0A0000);
         }
         c.restore();

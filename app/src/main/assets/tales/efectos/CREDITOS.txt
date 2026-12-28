@@ -13,3 +13,4 @@ sprites/137 (Mastemon): sprites dibujados por Aitor Lizaga; los fotogramas extra
 
 tales/fondos/tierra_lejos.png: la Tierra recortada de la imagen "Retro Earth" que pasó Aitor.
 tales/fondos/tierra.png: horizonte de la Tierra generado por programa (ruido procedural) con la paleta de esa misma imagen.
+tales/fondos/luna_grieta.png: superficie lunar con la grieta, pixel art que pasó Aitor (reducida a 1152x648).
