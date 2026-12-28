@@ -456,6 +456,7 @@ final class ClashCinematic extends View {
 
     /** Espacio con estrellas a distintas distancias que se desplazan con la camara (y se estiran si va rapido). */
     private void spaceBg(Canvas c, int W, int H, long T) {
+        StoryFx.panX = camX; StoryFx.panY = camY;
         StoryFx.draw(c, "espacio", W, H, T + 10000, d);
         float TW = 2f * W, TH = 2f * H, ox = camX - W / 2f, oy = camY - H / 2f;
         float streak = Math.min(W * 0.25f, Math.abs(camVX) * 0.05f);
@@ -1795,51 +1796,6 @@ final class ClashCinematic extends View {
         }
     }
 
-    private Bitmap rockTex; private int rockTexW = -1;
-
-    /** Roca partida en placas irregulares (se genera una vez): para el suelo y el interior de la luna. */
-    private Bitmap rockTexture(int W, int H) {
-        if (rockTex != null && rockTexW == W) return rockTex;
-        int tw = Math.max(64, W / 3), thh = Math.max(64, (int) (H * 2.4f / 3));                  // a 1/3 y se escala sin suavizar
-        Bitmap b = Bitmap.createBitmap(tw, thh, Bitmap.Config.ARGB_8888);
-        Canvas cc = new Canvas(b);
-        Paint pp = new Paint();
-        pp.setColor(0xFF15161B); cc.drawRect(0, 0, tw, thh, pp);
-        Random r = new Random(11);
-        int cols = 9, rows = 22;
-        float cw = tw / (float) cols, ch = thh / (float) rows;
-        float[][] jx = new float[rows + 1][cols + 1], jy = new float[rows + 1][cols + 1];
-        for (int y = 0; y <= rows; y++) for (int x = 0; x <= cols; x++) {
-            jx[y][x] = x * cw + (x > 0 && x < cols ? (r.nextFloat() - 0.5f) * cw * 0.7f : 0);
-            jy[y][x] = y * ch + (y > 0 && y < rows ? (r.nextFloat() - 0.5f) * ch * 0.7f : 0);
-        }
-        Path cell = new Path();
-        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) {
-            float depth = y / (float) rows;
-            int g = (int) (0x70 - 0x40 * depth + (r.nextFloat() - 0.5f) * 0x22);
-            cell.reset();
-            float gap = 2.2f;
-            float cxm = (jx[y][x] + jx[y][x + 1] + jx[y + 1][x] + jx[y + 1][x + 1]) / 4, cym = (jy[y][x] + jy[y][x + 1] + jy[y + 1][x] + jy[y + 1][x + 1]) / 4;
-            float[][] pts = {{jx[y][x], jy[y][x]}, {jx[y][x + 1], jy[y][x + 1]}, {jx[y + 1][x + 1], jy[y + 1][x + 1]}, {jx[y + 1][x], jy[y + 1][x]}};
-            for (int k = 0; k < 4; k++) {
-                float px1 = pts[k][0] + Math.signum(cxm - pts[k][0]) * gap, py1 = pts[k][1] + Math.signum(cym - pts[k][1]) * gap;
-                if (k == 0) cell.moveTo(px1, py1); else cell.lineTo(px1, py1);
-            }
-            cell.close();
-            pp.setColor(0xFF000000 | (g << 16) | (g << 8) | Math.min(255, g + 10)); cc.drawPath(cell, pp);
-            pp.setColor(0xFF000000 | (Math.min(255, g + 28) << 16) | (Math.min(255, g + 28) << 8) | Math.min(255, g + 36));   // borde iluminado arriba
-            cc.drawRect(pts[0][0] + 2, pts[0][1] + 1.5f, (pts[0][0] + pts[1][0]) / 2, pts[0][1] + 2.5f, pp);
-            for (int k = 0; k < 3; k++) {                                     // granos y piedrecitas
-                float gx = cxm + (r.nextFloat() - 0.5f) * cw * 0.6f, gy = cym + (r.nextFloat() - 0.5f) * ch * 0.6f;
-                int g2 = g + (r.nextBoolean() ? 18 : -18);
-                pp.setColor(0xFF000000 | (Math.max(0, g2) << 16) | (Math.max(0, g2) << 8) | Math.max(0, g2 + 8));
-                cc.drawRect(gx, gy, gx + 1.5f, gy + 1.5f, pp);
-            }
-        }
-        rockTex = b; rockTexW = W;
-        return b;
-    }
-
     /** Pedruscos sobre la superficie (como en la foto de referencia). */
     private void boulders(Canvas c, float surfY, int W, float h, int seed, int n) {
         Random r = new Random(seed);
@@ -2012,39 +1968,27 @@ final class ClashCinematic extends View {
         long now = trailNow;
         boolean fin2 = m2Done && t >= M_HOLD;
         float speed = 0.6f + 2.4f * m2Meter + (fin2 ? 3 : 0);
-        p.setStyle(Paint.Style.FILL); p.setShader(null);
-        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF1E2228, 0xFF05070A, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, W, H, p); p.setShader(null);
-        // resplandor rojo del fondo, mas fuerte cuanto mas hondo
-        p.setShader(new RadialGradient(W / 2f, H * 1.1f, W * 0.5f, ((int) (90 + 110 * m2Meter) << 24) | 0xC01005, 0x00C01005, Shader.TileMode.CLAMP));
-        c.drawCircle(W / 2f, H * 1.1f, W * 0.5f, p); p.setShader(null);
-        // paredes: roca partida que sube (con el borde de dentro oscurecido)
-        Bitmap rt = rockTexture(W, H);
-        float tw = W * 0.30f, th2 = tw * rt.getHeight() / (float) rt.getWidth();
-        float scroll = (now * speed * 0.9f) % th2;
-        float pxs = Math.max(2, Math.round(2 * d));
-        for (int side = 0; side < 2; side++) {
-            float x0 = side == 0 ? 0 : W - tw;
-            int tile = (int) Math.floor((now * speed * 0.9f) / th2);
-            for (float y = -scroll; y < H; y += th2, tile--) {               // una si y otra no, volteada: sin costuras
-                if ((tile & 1) == 0) c.drawBitmap(rt, null, new RectF(x0, y, x0 + tw, y + th2), px);
-                else { c.save(); c.scale(1, -1, 0, y + th2 / 2); c.drawBitmap(rt, null, new RectF(x0, y, x0 + tw, y + th2), px); c.restore(); }
-            }
-            float ex = side == 0 ? tw : W - tw;
-            p.setShader(new LinearGradient(ex, 0, side == 0 ? ex - tw * 0.4f : ex + tw * 0.4f, 0, 0xCC05070A, 0x0005070A, Shader.TileMode.CLAMP));
-            c.drawRect(side == 0 ? 0 : W - tw, 0, side == 0 ? tw : W, H, p); p.setShader(null);
-            p.setColor(0xFF7A828C);                                        // borde de la pared, irregular
-            for (float y = -scroll % (H * 0.05f); y < H; y += H * 0.05f) {
-                float jag = (th((int) ((y + now * speed * 0.9f) / (H * 0.05f)) + side * 97) - 0.5f) * W * 0.03f;
-                c.drawRect(side == 0 ? ex - pxs + jag : ex + jag, y, side == 0 ? ex + jag : ex + pxs + jag, y + H * 0.05f, p);
-            }
-        }
+        float s = pozoScale(W, H);
+        float spx = H / s;                                                  // filas de la tira por pantalla
+        if (pozoLast < 0 || t < M0 + 40 || now < pozoLast) pozoD = 0;
+        float dts = pozoLast < 0 ? 0 : Math.min(0.05f, Math.max(0, (now - pozoLast) / 1000f));
+        pozoLast = now;
+        pozoD += dts * (spx * (0.8f + 2.0f * m2Meter + (fin2 ? 5 : 0)) + Math.max(0, 2050 * m2Meter - pozoD) * 2.5f);   // cuanto mas lleno, mas hondo (y mas rojo)
+        float rr = pozoRed(pozoD + spx * 0.5f);
+        pozoBack(c, W, H, s, now, rr);
+        // las dos paredes (roca partida; cada vez mas irregular y mas roja hacia abajo)
+        if (pozoL == null) { pozoL = Data.bitmap(getContext(), "tales/fondos/pozo_izq.png"); pozoR = Data.bitmap(getContext(), "tales/fondos/pozo_der.png"); }
+        float sh = (float) Math.sin(now / 47.0) * s * Math.min(1, m2Meter * 1.5f);
+        if (pozoL != null) pozoStrip(c, pozoL, -s * 6 + sh, s, pozoD, H);
+        if (pozoR != null) pozoStrip(c, pozoR, W - pozoR.getWidth() * s + s * 6 - sh, s, pozoD + 37, H);
+        pozoDust(c, W, H, s, now, rr);
+        float pxs = s;
         // lineas de velocidad hacia arriba
         p.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < 24; i++) {
-            float x = W * (0.2f + 0.6f * th(i + 300)), len = H * (0.08f + 0.2f * th(i + 301)) * (0.5f + speed * 0.4f);
-            float y = H - ((now * speed * (1 + th(i + 302)) + th(i + 303) * H * 3) % (H * 1.4f));
-            p.setColor(((int) (60 + 60 * th(i + 304)) << 24) | 0xE2E8F0); c.drawRect(x, y, x + pxs, y + len, p);
+        for (int i = 0; i < 18; i++) {
+            float x = W * (0.25f + 0.5f * th(i + 300)), len = H * (0.06f + 0.14f * th(i + 301)) * (0.5f + m2Meter);
+            float y = H - ((pozoD * s * (1.2f + th(i + 302)) + th(i + 303) * H * 3) % (H * 1.4f));
+            p.setColor(((int) (40 + 50 * th(i + 304)) << 24) | 0xE2E8F0); c.drawRect(x, y, x + pxs, y + len, p);
         }
         // los dos: Omegamon arriba bajando de cabeza, empujando a la Sombra
         float cx = W / 2f, sy = H * 0.70f;
@@ -2061,6 +2005,7 @@ final class ClashCinematic extends View {
         long de = now - m2LastTap;
         if (de < 300) { impact(c, cx, sy - h * 0.75f, de, h * 0.8f, 0xFFFFB703); sparks(c, cx, sy - h * 0.75f, de, h * 0.6f, (int) (m2LastTap % 1000), 10); }
         if (rnd.nextFloat() < 0.3f + 0.5f * m2Meter) lightning(c, cx, sy - h * 0.75f, cx + (rnd.nextFloat() - 0.5f) * h * 1.5f, sy - h * 0.75f + (rnd.nextFloat() - 0.5f) * h, 0xFFFFD670);
+        pozoFront(c, W, H, s, now, rr);
         if (fin2) {                                                       // el golpe final: luz que estalla desde abajo
             long fe = t - M_HOLD;
             float k = Math.min(1, fe / 900f);
@@ -2069,6 +2014,147 @@ final class ClashCinematic extends View {
             sparks(c, cx, sy - h * 0.4f, fe, H * 0.5f, 77, 40);
         }
     }
+
+    // ---- el pozo dentro de la luna (pixel art propio: tools en /tmp/pozo/gen.py) ----
+    private Bitmap pozoL, pozoR, pozoFar, pozoRocks, pozoFondo;
+    private float pozoD; private long pozoLast = -1;
+    private final Paint pozoP = new Paint();
+    private static final int POZO_TR = 2048, POZO_PER = 1024;
+
+    /** Tamaño de pixel: entero para que no se deforme el pixel art. */
+    private float pozoScale(int W, int H) { return Math.max(1, Math.round(Math.max(W * 0.33f, H * 0.42f) / 150f)); }
+
+    /** Lo rojo que esta la roca a esa fila (igual que en la tira). */
+    private static float pozoRed(float R) { if (R >= POZO_TR) return 1; float x = Math.max(0, Math.min(1, (R - 350) / 1650f)); return x * x * (3 - 2 * x); }
+
+    /** Dibuja una tira desde la fila virtual D (las ultimas 1024 filas se repiten sin costura). */
+    private void pozoStrip(Canvas c, Bitmap b, float x0, float s, float D, int H) {
+        int R = (int) Math.floor(D);
+        float y = -(D - R) * s;
+        int bw = b.getWidth();
+        while (y < H) {
+            int pr, end;
+            if (R < POZO_TR) { pr = R; end = POZO_TR; } else { pr = POZO_TR + (R - POZO_TR) % POZO_PER; end = POZO_TR + POZO_PER; }
+            int rows = Math.min(end - pr, (int) Math.ceil((H - y) / s) + 1);
+            if (rows <= 0) break;
+            c.drawBitmap(b, new Rect(0, pr, bw, pr + rows), new RectF(x0, y, x0 + bw * s, y + rows * s), px);
+            y += rows * s; R += rows;
+        }
+    }
+
+    /** Fondo: abismo negro, paredes lejanas oscuras (parallax lento) y el resplandor rojo de abajo. */
+    private void pozoBack(Canvas c, int W, int H, float s, long now, float rr) {
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setColor(0xFF05070A); c.drawRect(0, 0, W, H, p);
+        // pared del fondo de la cueva (roca oscura, la que mas despacio se mueve); se enrojece con la profundidad
+        if (pozoFondo == null) pozoFondo = Data.bitmap(getContext(), "tales/fondos/pozo_fondo.png");
+        if (pozoFondo != null) {
+            int bw = pozoFondo.getWidth(), bh = pozoFondo.getHeight() / 2;
+            float Db = pozoD * 0.22f, off = Db % bh;
+            float x0 = W / 2f - bw * s / 2;
+            while (x0 > 0) x0 -= bw * s;
+            for (float y = -off * s; y < H; y += bh * s)
+                for (float x = x0; x < W; x += bw * s) {
+                    RectF dst = new RectF(x, y, x + bw * s, y + bh * s);
+                    c.drawBitmap(pozoFondo, new Rect(0, 0, bw, bh), dst, px);
+                    if (rr > 0.02f) { pozoP.setColor(((int) (255 * rr) << 24) | 0xFFFFFF); c.drawBitmap(pozoFondo, new Rect(0, bh, bw, 2 * bh), dst, pozoP); }
+                }
+            // el centro, mas hondo: se oscurece hacia el medio
+            p.setShader(new RadialGradient(W / 2f, H * 0.5f, Math.max(W, H) * 0.42f, 0xCC05070A, 0x2005070A, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, W, H, p); p.setShader(null);
+        }
+        if (pozoFar == null) pozoFar = Data.bitmap(getContext(), "tales/fondos/pozo_lejos.png");
+        if (pozoFar != null) {
+            int fh = pozoFar.getHeight(), fw = pozoFar.getWidth();
+            float Df = pozoD * 0.45f;
+            for (int side = 0; side < 2; side++) {
+                c.save();
+                if (side == 1) c.scale(-1, 1, W / 2f, 0);
+                float x0 = W * 0.43f - fw * 0.78f * s;
+                float off = (Df + side * 211) % fh;
+                for (float y = -off * s; y < H; y += fh * s) c.drawBitmap(pozoFar, null, new RectF(x0, y, x0 + fw * s, y + fh * s), px);
+                c.restore();
+            }
+        }
+        // abajo brilla rojo (mas cuanto mas hondo)
+        int a = (int) (40 + 150 * rr);
+        p.setShader(new LinearGradient(0, H * 0.25f, 0, H, 0x00B01A08, (a << 24) | 0xB01A08, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p); p.setShader(null);
+        pozoRocksDraw(c, W, H, s, now, rr, false);
+    }
+
+    /** Pedruscos cayendo por el hueco: unos suben (caen mas despacio que nosotros) y otros bajan. */
+    private void pozoRocksDraw(Canvas c, int W, int H, float s, long now, float rr, boolean front) {
+        if (pozoRocks == null) pozoRocks = Data.bitmap(getContext(), "tales/fondos/pozo_rocas.png");
+        if (pozoRocks == null) return;
+        int n = front ? 5 : 16;
+        float cs = 72 * s;
+        for (int i = 0; i < n; i++) {
+            int q = i * 11 + (front ? 900 : 0);
+            int k = front ? 6 + (int) (th(q + 2) * 4.99f) : (int) (th(q + 2) * th(q + 9) * 9.99f);      // muchas pequeñas, alguna grande
+            float fv = th(q + 3) < 0.28f ? -0.25f - 0.3f * th(q + 5) : (front ? 0.9f + 0.5f * th(q + 5) : 0.3f + 0.6f * th(q + 5));
+            float span = H + cs * 2;
+            float y = ((pozoD * s * fv + th(q + 4) * span * 7) % span + span) % span;
+            y = H + cs - y;
+            float x = W * (front ? 0.15f + 0.7f * th(q + 1) : 0.22f + 0.56f * th(q + 1)) + (float) Math.sin(now / (700.0 + 300 * th(q + 6)) + i) * W * 0.015f;
+            if (front && Math.abs(x - W / 2f) < W * 0.12f) x += (x < W / 2f ? -1 : 1) * W * 0.14f;   // que no tape la pelea
+            int rot = (int) ((now / (140 + 120 * th(q + 7)) + i) % 4);
+            c.save();
+            c.translate(Math.round(x / s) * s, Math.round(y / s) * s);
+            c.rotate(rot * 90);
+            if (th(q + 8) < 0.5f) c.scale(-1, 1);
+            RectF dst = new RectF(-cs / 2, -cs / 2, cs / 2, cs / 2);
+            c.drawBitmap(pozoRocks, new Rect(k * 72, 0, k * 72 + 72, 72), dst, px);
+            if (rr > 0.02f) { pozoP.setColor(((int) (255 * rr) << 24) | 0xFFFFFF); c.drawBitmap(pozoRocks, new Rect(k * 72, 72, k * 72 + 72, 144), dst, pozoP); }
+            c.restore();
+        }
+    }
+
+    /** Polvo mineral junto a las paredes, chispas del roce (cian; naranja cuando ya hay lava) y piedrecitas. */
+    private void pozoDust(Canvas c, int W, int H, float s, long now, float rr) {
+        p.setStyle(Paint.Style.FILL);
+        float edgeL = 0.60f * 150 * s - s * 6, edgeR = W - edgeL;
+        for (int i = 0; i < 16; i++) {                                     // nubes de polvo (cuadraditos)
+            boolean L = i % 2 == 0;
+            float cyc = H * 1.3f;
+            float y = H + H * 0.15f - ((pozoD * s * (0.75f + 0.2f * th(i + 500)) + th(i + 501) * cyc * 5) % cyc);
+            float life = 1 - Math.max(0, Math.min(1, (y - H * 0.1f) / H));   // crece y se apaga al subir
+            float ex = (L ? edgeL : edgeR) + (L ? 1 : -1) * (s * 4 + life * W * 0.05f * th(i + 502));
+            int col = rr > 0.5f ? 0x9A6A60 : 0x7A828C;
+            for (int k = 0; k < 7; k++) {
+                float bx = ex + (th(i * 7 + k + 510) - 0.5f) * s * (6 + 14 * life), by = y + (th(i * 7 + k + 520) - 0.5f) * s * (6 + 12 * life);
+                float bs = s * (2 + Math.round(3 * th(i * 7 + k + 530) * (0.5f + life)));
+                p.setColor(((int) (35 + 70 * (1 - life) * th(i * 7 + k + 540)) << 24) | (k % 3 == 0 ? 0xB4BCC4 : col));
+                c.drawRect(Math.round(bx / s) * s, Math.round(by / s) * s, Math.round(bx / s) * s + bs, Math.round(by / s) * s + bs, p);
+            }
+        }
+        long sinceTap = now - m2LastTap;
+        int sparkCol = rr > 0.45f ? 0xFFB703 : 0x38BDF8;
+        for (int i = 0; i < 14; i++) {                                     // chispas del roce en el borde
+            boolean on = ((now / 55 + i * 3) % (sinceTap < 250 ? 3 : 7)) == 0;
+            if (!on) continue;
+            boolean L = th(i + 600) < 0.5f;
+            float y = H * th(i * 13 + (int) (now / 220) + 601);
+            float x = (L ? edgeL : edgeR) + (L ? 1 : -1) * s * (2 + 10 * th(i + 602));
+            float len = s * (3 + 4 * th(i + 603));
+            p.setColor(0xFF000000 | (th(i + 604) < 0.4f ? 0xE2E8F0 : sparkCol));
+            c.drawRect(Math.round(x / s) * s, Math.round(y / s) * s, Math.round(x / s) * s + s, Math.round(y / s) * s + len, p);
+            p.setColor(0x80000000 | sparkCol);
+            c.drawRect(Math.round(x / s) * s + (L ? s : -s), Math.round(y / s) * s + len * 0.3f, Math.round(x / s) * s + (L ? 2 * s : 0), Math.round(y / s) * s + len * 0.7f, p);
+        }
+        int[] pg = {0x3E444D, 0x7A828C, 0xB4BCC4}, pr = {0x4A1E1E, 0x8A3A30, 0xC8705A};
+        for (int i = 0; i < 30; i++) {                                     // piedrecitas
+            float fv = 0.4f + 1.1f * th(i + 700);
+            float y = H + 4 * s - ((pozoD * s * fv + th(i + 701) * H * 9) % (H + 8 * s));
+            float x = W * (0.18f + 0.64f * th(i + 702));
+            float bs = s * (1 + (int) (th(i + 703) * 2.5f));
+            int ci = (int) (th(i + 704) * 2.99f);
+            p.setColor(0xFF000000 | (rr > 0.5f ? pr[ci] : pg[ci]));
+            c.drawRect(Math.round(x / s) * s, Math.round(y / s) * s, Math.round(x / s) * s + bs, Math.round(y / s) * s + bs, p);
+        }
+    }
+
+    private void pozoFront(Canvas c, int W, int H, float s, long now, float rr) { pozoRocksDraw(c, W, H, s, now, rr, true); }
 
     /** El boton de en medio (pequeño y translucido) y la barra: hay que pulsarlo muchas veces. */
     private void drawMash2(Canvas c, int W, int H, long now) {

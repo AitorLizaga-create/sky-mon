@@ -2,6 +2,7 @@ package com.aitor.skymon;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
@@ -78,13 +79,35 @@ final class StoryFx {
         }
     }
 
+    /** Desplazamiento de la camara (lo pone la cinematica para que el fondo se mueva un poco con ella). */
+    static float panX, panY;
+    private static Bitmap spaceImg;
+    private static final Paint img = new Paint();
+
+    /** El espacio de todo el juego: el fondo de estrellas de Aitor, niebla azul que se mueve y estrellas que se desplazan. */
     private static void space(Canvas c, int W, int H, long now, float d) {
-        c.drawColor(0xFF02020A);
+        c.drawColor(0xFF03040C);
+        if (spaceImg == null && Data.app != null) spaceImg = Data.bitmap(Data.app, "tales/fondos/espacio.png");
+        if (spaceImg != null) {
+            float iw = spaceImg.getWidth(), ih = spaceImg.getHeight();
+            float k = Math.max(W / iw, H / ih) * 1.12f;                    // algo mas grande: margen para moverse
+            float mw = iw * k - W, mh = ih * k - H;
+            float fx = 0.5f + 0.5f * (float) Math.sin(now / 41000.0) + panX * 0.00004f;
+            float fy = 0.5f + 0.5f * (float) Math.sin(now / 57000.0 + 1) + panY * 0.00004f;
+            fx = fx - (float) Math.floor(fx); fy = Math.max(0, Math.min(1, fy));
+            float x0 = -mw * (fx < 0.5f ? fx * 2 : (1 - fx) * 2), y0 = -mh * fy;
+            c.drawBitmap(spaceImg, null, new RectF(Math.round(x0), Math.round(y0), Math.round(x0 + iw * k), Math.round(y0 + ih * k)), img);
+        }
+        // niebla azul: bancos grandes y suaves que van a la deriva
         float br = 0.85f + 0.15f * (float) Math.sin(now / 2400.0);
-        nebula(c, W * 0.28f, H * 0.30f, W * 0.55f, (int) (70 * br), 0x5A1E9E);
-        nebula(c, W * 0.78f, H * 0.62f, W * 0.60f, (int) (55 * br), 0x1E3C9E);
-        nebula(c, W * 0.60f, H * 0.18f, W * 0.35f, (int) (40 * br), 0x9E1E7A);
-        stars(c, W, H, now, d, now / 90000f, 1f);
+        for (int i = 0; i < 4; i++) {
+            float cx = W * (0.15f + 0.7f * (((i * 0.37f) + now / (70000f + 9000 * i)) % 1f) * 1.2f - 0.1f);
+            float cy = H * (0.2f + 0.6f * (0.5f + 0.5f * (float) Math.sin(now / (23000.0 + 5000 * i) + i * 2)));
+            nebula(c, cx, cy, Math.max(W, H) * (0.32f + 0.08f * i), (int) ((34 + 10 * (i % 2)) * br), i % 2 == 0 ? 0x1E5ACF : 0x2A7AE0);
+        }
+        soft.setShader(new LinearGradient(0, H * 0.45f, 0, H, 0x00143A8A, 0x3A143A8A, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, soft); soft.setShader(null);
+        stars(c, W, H, now, d, now / 90000f, 1f);                       // las que se desplazan
     }
 
     private static void nebula(Canvas c, float x, float y, float r, int a, int rgb) {
