@@ -138,7 +138,6 @@ final class ClashCinematic extends View {
             shadowTop = Data.bitmap(c, "tales/efectos/sombra_arriba.png");
             moonTop = Data.bitmap(c, "tales/fondos/luna_arriba.png");
             omegaTop = Data.bitmap(c, "tales/efectos/omegamon_arriba.png");
-            moonCrack = Data.bitmap(c, "tales/fondos/luna_grieta.png");
         }
         surface = Data.bitmap(c, "tales/fondos/superficie_lunar.png");
         espBody = Data.bitmap(c, "tales/combate/omegamon/espada_arriba.png");
@@ -211,7 +210,7 @@ final class ClashCinematic extends View {
         long T = now - start;
         trailNow = T;
         long TF = 0;                                           // tiempo del modo final (con el QTE en medio)
-        if (fin) q2Check(now);
+        if (fin) { q2Check(now); m2Check(now); }
         if (fin) {
             TF = onlyFall ? T + F_FALL : T - fShift;
             if (!onlyFall && !qteOk && TF > F_SLASH + QTE_WIN) { qteMiss(now); TF = T - fShift; }
@@ -261,7 +260,7 @@ final class ClashCinematic extends View {
         float bar = H * 0.06f;
         c.drawRect(0, 0, W, bar, p); c.drawRect(0, H - bar, W, H, p);
         if (fin && !onlyFall) drawQte(c, W, H, TF, now);
-        if (fin && !onlyFall) drawQte2(c, W, H, now);
+        if (fin && !onlyFall) { drawQte2(c, W, H, now); drawMash2(c, W, H, now); }
         if (fin ? TF < F_DONE - 600 : T < T_HOLD) {
             t.setTextSize(13 * d); t.setColor(0xAAFFFFFF); t.setTextAlign(Paint.Align.RIGHT);
             c.drawText("Saltar ▶▶", W - 14 * d, bar + 14 * d, t);
@@ -924,7 +923,7 @@ final class ClashCinematic extends View {
 
     // ---------------------------------------------------------------- duelo coreografiado (tras el tiroteo, antes del cielo de la Tierra)
     /** Duelo de unos 16 s entre el tiroteo y las estrellas fugaces vistas desde la Tierra. Todo flota en el espacio. */
-    private static final long DUEL = 22000 + 1400 + 4700;   // ... + QTE de los dos botones, la luna y la vista desde la Tierra
+    private static final long DUEL = 22000 + 1400 + 450 + 350 + 1500 + 1900 + 700 + 1300;   // ... impacto, luna desde la Tierra, hundirla pulsando y golpe final   // ... + QTE de los dos botones, la luna y la vista desde la Tierra
     private static final long D_DASH = 1100, D_LOCK = 1450, D_BREAK = 2500, D_TP0 = 12900, D_TPBIG = 15600,
             D_BAR0 = 16500, D_CAN = 18300, D_CANFIRE = 18900, D_CANHIT = 19150, D_SPACE = 19400;
     /** Combate por el espacio estilo Asura contra Augus (coordenadas de mundo, la camara los sigue):
@@ -1578,10 +1577,10 @@ final class ClashCinematic extends View {
 
     // ---------- QTE de los dos botones: Omegamon baja, se lleva a la Sombra por delante y la revienta contra la luna
     private static final long Q0 = 22000, Q_BTN = Q0 + 400, Q_HIT = Q0 + 1400, Q_WIN = 300, Q_PAIR = 260,
-            Q_CRASH = Q_HIT + 450, Q_PUM0 = Q_HIT + 900, Q_PUM_END = Q_HIT + 2400, Q_EARTH0 = Q_HIT + 2400;
-    private static final long[] Q_PUM = {0, 240, 450, 630, 790, 940, 1070, 1190, 1300, 1440};
+            Q_CRASH = Q_HIT + 450, Q_IMP = Q_CRASH + 350, Q_EARTH0 = Q_IMP + 1500,
+            M0 = Q_EARTH0 + 1900, M_HOLD = M0 + 700;                            // el QTE de pulsar: el tiempo espera en M_HOLD
     /** Explosiones en la luna vistas desde la Tierra (ms desde Q_EARTH0). */
-    private static final long[] Q_BOOM = {120, 400, 650, 850, 1050, 1230, 1400, 1550, 1680, 1800, 1930, 2050};
+    private static final long[] Q_BOOM = {100, 330, 560, 760, 950, 1120, 1280, 1420, 1550, 1680};
     static boolean autoQte;                         // solo para el simulador de video
     private boolean q2Ok;
     private long q2L = -99999, q2R = -99999, q2MissAt = -99999, q2OkAt = -99999;
@@ -1628,11 +1627,11 @@ final class ClashCinematic extends View {
         if (!q2Ok) return;
         if (cross(a, b, Q_HIT)) { Sfx.talesImpacto(c); Sfx.talesChoque(c); Fx.large(c); }
         if (cross(a, b, Q_HIT + 150)) Sfx.whoosh(c);
-        if (cross(a, b, Q_CRASH)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Fx.large(c); }
-        for (int i = 0; i < Q_PUM.length; i++) {
-            long at = Q_PUM0 + Q_PUM[i];
-            if (cross(a, b, at)) { if (i == Q_PUM.length - 1) { Sfx.talesImpacto(c); Sfx.bigboom(c); Sfx.talesChoque(c); } else if (i % 2 == 0) Sfx.talesImpacto(c); else Sfx.talesGolpeFuerte(c); Fx.large(c); }
-        }
+        if (cross(a, b, Q_CRASH)) Sfx.whoosh(c);
+        if (cross(a, b, Q_IMP)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Fx.large(c); }
+        if (cross(a, b, Q_IMP + 380)) { Sfx.crunch(c); Fx.medium(c); }
+        if (cross(a, b, M0)) Sfx.auraOn(c);
+        if (cross(a, b, M_HOLD)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Sfx.talesChoque(c); Fx.large(c); }
         for (int i = 0; i < Q_BOOM.length; i++) {
             long at = Q_EARTH0 + Q_BOOM[i];
             if (cross(a, b, at)) { if (i % 3 == 0) Sfx.trueno(c); else Sfx.bigboom(c); Fx.medium(c); }
@@ -1645,9 +1644,11 @@ final class ClashCinematic extends View {
         if (!q2Ok) return s;
         s = Math.max(s, decay(t, Q_HIT, 500, 22));
         if (t > Q_HIT && t < Q_CRASH) s = Math.max(s, 6);
-        s = Math.max(s, decay(t, Q_CRASH, 700, 26));
-        for (int i = 0; i < Q_PUM.length; i++) s = Math.max(s, decay(t, Q_PUM0 + Q_PUM[i], 260, i == Q_PUM.length - 1 ? 30 : 16));
-        if (t > Q_EARTH0) s = Math.max(s, 3);
+        s = Math.max(s, decay(t, Q_IMP, 800, 26));
+        s = Math.max(s, decay(t, Q_IMP + 380, 400, 10));
+        if (t > M0 && t < M_HOLD + 1) s = Math.max(s, 3 + 7 * m2Meter);
+        s = Math.max(s, decay(t, M_HOLD, 900, 28));
+        if (t > Q_EARTH0 && t < M0) s = Math.max(s, 3);
         for (long b : Q_BOOM) s = Math.max(s, decay(t, Q_EARTH0 + b, 300, 7));
         return s;
     }
@@ -1656,8 +1657,10 @@ final class ClashCinematic extends View {
         if (!q2Ok) return 0;
         float f = decay(t, Q_HIT, 220, 0.9f);
         f = Math.max(f, t >= Q_CRASH - 120 && t < Q_CRASH ? (t - (Q_CRASH - 120)) / 120f : 0);
-        f = Math.max(f, decay(t, Q_CRASH, 350, 1f));
-        for (int i = 0; i < Q_PUM.length; i++) f = Math.max(f, decay(t, Q_PUM0 + Q_PUM[i], 90, i == Q_PUM.length - 1 ? 1f : 0.35f));
+        f = Math.max(f, decay(t, Q_CRASH, 200, 1f));
+        f = Math.max(f, decay(t, Q_IMP, 260, 1f));
+        f = Math.max(f, decay(t, M0, 250, 0.8f));
+        f = Math.max(f, decay(t, M_HOLD, 400, 1f));
         for (long b : Q_BOOM) f = Math.max(f, decay(t, Q_EARTH0 + b, 120, 0.18f));
         f = Math.max(f, decay(t, Q_EARTH0, 300, 1f));
         return f;
@@ -1673,8 +1676,9 @@ final class ClashCinematic extends View {
     private void duelQte(Canvas c, int W, int H, long t, float h) {
         if (!q2Ok || t < Q_HIT) { qDescent(c, W, H, t, h); return; }
         if (t < Q_CRASH) { qTackle(c, W, H, t, h); return; }
-        if (t < Q_EARTH0) { qPummel(c, W, H, t, h); return; }
-        qFromEarth(c, W, H, t);
+        if (t < Q_EARTH0) { qImpact(c, W, H, t, h); return; }
+        if (t < M0) { qFromEarth(c, W, H, t); return; }
+        qDeeper(c, W, H, t, h);
     }
 
     /** Omegamon aparece arriba a la derecha y baja hacia la Sombra, que flota cerca de la luna. */
@@ -1791,7 +1795,7 @@ final class ClashCinematic extends View {
         }
     }
 
-    private Bitmap rockTex, moonCrack; private int rockTexW = -1;
+    private Bitmap rockTex; private int rockTexW = -1;
 
     /** Roca partida en placas irregulares (se genera una vez): para el suelo y el interior de la luna. */
     private Bitmap rockTexture(int W, int H) {
@@ -1858,86 +1862,241 @@ final class ClashCinematic extends View {
         }
     }
 
-    /** Contra el suelo de la luna: la grieta enorme (pixel art de Aitor); cada golpe hunde la camara dentro de la grieta. */
-    private void qPummel(Canvas c, int W, int H, long t, float h) {
-        long u = t - Q_CRASH;
-        int hits = 0;
-        for (long ph : Q_PUM) if (t >= Q_PUM0 + ph) hits++;
-        float sinkK = ease((t - Q_PUM0) / (float) (Q_PUM_END - Q_PUM0));
-        p.setStyle(Paint.Style.FILL); p.setShader(null);
-        p.setColor(0xFF050508); c.drawRect(0, 0, W, H, p);
-        // la imagen ocupa toda la pantalla (recortando el cielo) y la camara baja hacia el fondo de la grieta
-        float iw = moonCrack != null ? moonCrack.getWidth() : 16, ih = moonCrack != null ? moonCrack.getHeight() : 9;
-        float sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
-        float ox = (W - dw) / 2, oy = H - dh;                              // pegada abajo: se recorta el cielo
-        float pivX = ox + dw * 0.52f, pivY = oy + dh * 0.86f;              // fondo de la grieta
-        float z = 1 + 1.5f * sinkK;
-        float groundY = oy + dh * 0.36f;                                   // linea del suelo en la imagen
-        c.save();
-        c.scale(z, z, pivX, pivY);
-        if (moonCrack != null) c.drawBitmap(moonCrack, null, new RectF(ox, oy, ox + dw, oy + dh), px);
-        c.restore();
-        // cuanto mas dentro, mas oscuro, y un brillo de lava que sube del fondo
-        p.setColor(((int) (170 * sinkK) << 24) | 0x05030A); c.drawRect(0, 0, W, H, p);
-        float lava = 0.25f + 0.75f * sinkK;
-        p.setShader(new RadialGradient(pivX, H * 1.02f, W * 0.35f, ((int) (150 * lava) << 24) | 0xE02008, 0x00E02008, Shader.TileMode.CLAMP));
-        c.drawCircle(pivX, H * 1.02f, W * 0.35f, p); p.setShader(null);
-        // dos grietas de lava pequeñas en el fondo
-        float pu = Math.max(2, Math.round(1.8f * d));
-        for (int i = 0; i < 2; i++) {
-            float grow = Math.max(0, Math.min(1, (hits - 2 - i * 3) / 3f));
-            pixelCrack(c, pivX + (i == 0 ? -1 : 1) * W * 0.05f, H * 0.94f, i == 0 ? Math.PI + 0.25 : -0.25, W * 0.14f, pu, 300 + i, grow,
-                    ((int) (70 + 40 * Math.sin(t / 110.0 + i)) << 24) | 0xC01005, 0xFF0A0000);
-        }
-        // los dos: la Sombra boca arriba en el fondo y Omegamon encima pegando
-        float cx = pivX, by = H * 0.86f;
-        if (u < 250) by = lerp(groundY, by, ease(u / 250f));
-        float hh = h * 1.15f;
-        long last = 0; int idx = -1;
-        for (int i = 0; i < Q_PUM.length; i++) if (t >= Q_PUM0 + Q_PUM[i]) { last = Q_PUM0 + Q_PUM[i]; idx = i; }
-        long de = idx >= 0 ? t - last : 9999;
-        boolean big = idx == Q_PUM.length - 1;
-        c.save(); c.rotate(-75, cx - hh * 0.1f, by - hh * 0.15f);
-        duelS(c, cx - hh * 0.1f, by + hh * 0.2f, hh, t, true, de < 100, 255, 1.0f, 0, 1.1f, 0.9f - (de < 110 ? 0.12f : 0), ShadowFx.P_RECOIL);
-        c.restore();
-        float hop = de < 120 ? 0 : (float) Math.sin(Math.min(1, (de - 120) / 140f) * Math.PI) * hh * 0.22f;
-        String oa = de < 170 ? (idx % 2 == 0 ? "sword_air" : "sword") : "stop";
-        long oat = de < 170 ? (idx % 2 == 0 ? de + 120 : de + 380) : 1000;
-        duelO(c, oa, oat, false, cx + hh * 0.18f, by - hh * 0.55f - hop, hh, idx % 2 == 0, 255, 2.0f, t);
-        if (de < 420) {
-            float ix = cx - hh * 0.05f, iy2 = by - hh * 0.25f;
-            impact(c, ix, iy2, de, hh * (big ? 2.4f : 1.2f), idx % 2 == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
-            ejecta(c, ix, iy2, de, hh * (big ? 1.4f : 0.7f), (int) last + 5, big ? 34 : 12);
-            if (star != null && (big || idx % 3 == 0)) frame(c, star, 5, (int) Math.min(4, de / 80), ix, iy2, Math.min(W, H) * (big ? 1.1f : 0.5f), false, (int) (255 * Math.min(1, (420 - de) / 150f)));
-            debris(c, ix, iy2, de, hh * (big ? 1.6f : 0.9f), (int) last, big ? 26 : 12);
-        }
-        // piedrecitas que caen por las paredes de la grieta
-        Random fr = new Random(3);
-        for (int i = 0; i < 10; i++) {
-            float x = pivX + (fr.nextFloat() - 0.5f) * W * 0.22f, sp = H * (0.6f + fr.nextFloat());
-            float life = ((t + fr.nextInt(2000)) % 1400) / 1400f;
-            float y = groundY + sp * life * life * (1 + sinkK);
-            if (y > H) continue;
-            float rs = Math.max(2 * d, W * 0.004f);
-            p.setColor(0xFF8A8C94); c.drawRect(x - rs, y - rs, x + rs, y + rs, p);
-        }
-        // el choque contra el suelo: fogonazo, chispas que salen disparadas, rocas y polvo
-        if (u < 900) {
-            float k = u / 900f;
-            if (u < 450) {
-                p.setShader(new RadialGradient(cx, groundY, W * (0.18f + 0.25f * k), ((int) (255 * (1 - u / 450f)) << 24) | 0xFFF2D0, 0x00FF9040, Shader.TileMode.CLAMP));
-                c.drawCircle(cx, groundY, W * (0.18f + 0.25f * k), p); p.setShader(null);
+    /** Superficie lunar del impacto (pixel art de Aitor repixelado): 0 en calma y 1..4 el choque y el agujero. */
+    private final Bitmap[] impF = new Bitmap[5];
+
+    private void drawImpactFrame(Canvas c, int W, int H, int i, int alpha) {
+        if (impF[i] == null) impF[i] = Data.bitmap(getContext(), "tales/fondos/impacto_" + i + ".png");
+        Bitmap b = impF[i];
+        if (b == null) return;
+        float sc = Math.max(W / (float) b.getWidth(), H / (float) b.getHeight()), dw = b.getWidth() * sc, dh = b.getHeight() * sc;
+        px.setAlpha(alpha);
+        c.drawBitmap(b, null, new RectF((W - dw) / 2, H - dh, (W + dw) / 2, H), px);
+        px.setAlpha(255);
+    }
+
+    /** Punto del impacto en pantalla (centro del agujero de las imagenes). */
+    private float[] impactPoint(int W, int H) {
+        float iw = 448, ih = 252, sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
+        return new float[]{(W - dw) / 2 + dw * 0.50f, H - dh + dh * 0.735f, sc};
+    }
+
+    /** Chispas de energia: lineas de 1-2 px que salen en abanico (naranjas, amarillas y cian). */
+    private void sparks(Canvas c, float x, float y, long e, float size, int seed, int n) {
+        if (e < 0 || e > 650) return;
+        Random r = new Random(seed);
+        float k = e / 650f;
+        p.setStyle(Paint.Style.FILL);
+        float pxs = Math.max(2, Math.round(2 * d));
+        for (int i = 0; i < n; i++) {
+            double an = -Math.PI * (0.06 + 0.88 * r.nextDouble());
+            float sp = size * (0.8f + 2.4f * r.nextFloat());
+            int col = r.nextFloat() < 0.3f ? 0x38BDF8 : (r.nextBoolean() ? 0xFFB703 : 0xFFD670);
+            int len = 3 + r.nextInt(4);
+            for (int j = 0; j < len; j++) {                                   // cada chispa: varios pixeles en linea
+                float dd = sp * k - j * pxs * 1.2f;
+                if (dd < 0) break;
+                float gx = Math.round((x + (float) Math.cos(an) * dd) / pxs) * pxs, gy = Math.round((y + (float) Math.sin(an) * dd + size * 0.8f * k * k) / pxs) * pxs;
+                p.setColor(((int) (255 * (1 - k) * (1 - j / (float) len)) << 24) | (j == 0 ? 0xFFFFFF : col));
+                c.drawRect(gx, gy, gx + pxs, gy + pxs, p);
             }
-            ejecta(c, cx, groundY, u, H * 0.4f, 9, 50);
-            debris(c, cx, groundY + H * 0.02f, u, H * 0.35f, 7, 40);
-            p.setShader(new RadialGradient(cx, groundY, W * 0.45f * (0.4f + k), ((int) (160 * (1 - k)) << 24) | 0x9A9AA6, 0x009A9AA6, Shader.TileMode.CLAMP));
-            c.drawCircle(cx, groundY, W * 0.45f * (0.4f + k), p); p.setShader(null);
         }
-        if (big && de < 800) {                                             // el ultimo golpe: luz que sale de la grieta
-            float k = de / 800f;
-            p.setShader(new LinearGradient(cx, by, cx, 0, ((int) (240 * (1 - k)) << 24) | 0xFFE8B0, 0x00FFE8B0, Shader.TileMode.CLAMP));
-            c.drawRect(cx - W * (0.12f + 0.3f * k), 0, cx + W * (0.12f + 0.3f * k), by, p); p.setShader(null);
+    }
+
+    /** Cae como un meteoro sobre la superficie en calma, la revienta (fotogramas 1..4) y se queda el agujero humeando. */
+    private void qImpact(Canvas c, int W, int H, long t, float h) {
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setColor(0xFF05070A); c.drawRect(0, 0, W, H, p);
+        Random sr = new Random(8);                                        // estrellas
+        for (int i = 0; i < 90; i++) {
+            float x = sr.nextFloat() * W, y = sr.nextFloat() * H * 0.45f, s = sr.nextFloat() < 0.2f ? 2 * d : d;
+            p.setColor(((int) (120 + 120 * Math.abs(Math.sin(t / 700.0 + i))) << 24) | 0xE2E8F0); c.drawRect(x, y, x + s, y + s, p);
         }
+        float[] ip = impactPoint(W, H);
+        float ix = ip[0], iy = ip[1];
+        long e = t - Q_IMP;
+        if (e < 0) {                                                      // el meteoro baja (los dos juntos, envueltos en luz)
+            drawImpactFrame(c, W, H, 0, 255);
+            float k = (t - Q_CRASH) / (float) (Q_IMP - Q_CRASH), kk = k * k;
+            float mx = lerp(W * 0.86f, ix, kk), my = lerp(-H * 0.05f, iy, kk);
+            p.setShader(new RadialGradient(ix, iy, W * 0.3f * k, ((int) (120 * k) << 24) | 0xFFE7B0, 0x00FFE7B0, Shader.TileMode.CLAMP));
+            c.drawCircle(ix, iy, W * 0.3f * k, p); p.setShader(null);       // el suelo se ilumina al acercarse
+            trail(c, mx + W * 0.22f, my - H * 0.35f, mx, my, h * 0.7f, 0xFFFFB703);
+            trail(c, mx + W * 0.2f, my - H * 0.3f, mx - h * 0.1f, my + h * 0.05f, h * 0.4f, 0xFFB04CFF);
+            p.setShader(new RadialGradient(mx, my, h * 0.8f, 0xFFFFFFFF, 0x00FFD670, Shader.TileMode.CLAMP));
+            c.drawCircle(mx, my, h * 0.8f, p); p.setShader(null);
+            return;
+        }
+        // fotogramas del choque (un poco mas de animacion: cada uno con su temblor y transicion)
+        int f; int a2 = 0; int f2 = -1;
+        if (e < 160) f = 1; else if (e < 380) { f = 2; } else if (e < 720) { f = 3; } else f = 4;
+        if (e >= 140 && e < 160) { f2 = 2; a2 = (int) (255 * (e - 140) / 20f); }
+        if (e >= 360 && e < 380) { f2 = 3; a2 = (int) (255 * (e - 360) / 20f); }
+        if (e >= 680 && e < 720) { f2 = 4; a2 = (int) (255 * (e - 680) / 40f); }
+        drawImpactFrame(c, W, H, f, 255);
+        if (f2 > 0) drawImpactFrame(c, W, H, f2, a2);
+        // destello en el centro y onda en el suelo
+        if (e < 420) {
+            float k = e / 420f;
+            p.setShader(new RadialGradient(ix, iy, W * (0.12f + 0.3f * k), ((int) (255 * (1 - k)) << 24) | 0xFFFFFF, 0x00FFB703, Shader.TileMode.CLAMP));
+            c.drawCircle(ix, iy, W * (0.12f + 0.3f * k), p); p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3 * d); p.setColor(((int) (200 * (1 - k)) << 24) | 0xFFD670);
+            c.drawOval(new RectF(ix - W * 0.5f * k, iy - H * 0.06f * k, ix + W * 0.5f * k, iy + H * 0.06f * k), p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        sparks(c, ix, iy, e, H * 0.35f, 31, 36);
+        sparks(c, ix, iy, e - 200, H * 0.28f, 32, 20);
+        debris(c, ix, iy - H * 0.01f, e, H * 0.3f, 33, 22);
+        debris(c, ix, iy - H * 0.01f, e - 250, H * 0.22f, 34, 12);
+        // polvo que sube por los lados del agujero y se queda
+        for (int i = 0; i < 8; i++) {
+            float side = i % 2 == 0 ? -1 : 1, life = Math.min(1, Math.max(0, (e - 300 - i * 40) / 1100f));
+            if (life <= 0) continue;
+            float x = ix + side * W * (0.06f + 0.05f * th(i + 70)), y = iy - H * 0.02f - H * 0.22f * life * (0.6f + 0.4f * th(i + 71));
+            float r = H * (0.04f + 0.08f * life);
+            p.setShader(new RadialGradient(x, y, r, ((int) (150 * (1 - life)) << 24) | 0xB4AC9C, 0x00B4AC9C, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r, p); p.setShader(null);
+        }
+        // piedrecitas que caen dentro del agujero
+        if (e > 700) {
+            Random fr = new Random(5);
+            for (int i = 0; i < 6; i++) {
+                float life = ((e + fr.nextInt(900)) % 900) / 900f;
+                float x = ix + (fr.nextFloat() - 0.5f) * W * 0.12f, y = iy - H * 0.06f + H * 0.07f * life * life;
+                float s = Math.max(2, Math.round(2 * d));
+                p.setColor(((int) (255 * (1 - life)) << 24) | 0x7A828C); c.drawRect(x, y, x + s, y + s, p);
+            }
+        }
+    }
+
+    // ---------- QTE de pulsar el boton de en medio: Omegamon hunde mas y mas a la Sombra
+    private boolean m2Done;
+    private float m2Meter;
+    private long m2LastTap = -99999, m2DoneAt = -99999, m2StartReal = -1, m2LastReal = -1;
+    private int m2Taps;
+
+    private boolean m2Tap(long now) {
+        if (!fin || onlyFall || m2Done || autoQte) return false;
+        long dt = duelNow(now);
+        if (dt < M0 + 200 || dt > M_HOLD + 50) return false;
+        m2Meter = Math.min(1, m2Meter + 0.075f);
+        m2LastTap = now; m2Taps++;
+        if (m2Taps % 4 == 0) Sfx.talesImpacto(getContext()); else Sfx.talesGolpe(getContext());
+        Fx.small(getContext());
+        if (m2Meter >= 1) m2Finish(now);
+        return true;
+    }
+
+    private void m2Finish(long now) {
+        m2Done = true; m2DoneAt = now;
+        long dt = duelNow(now);
+        fShift += dt - M_HOLD;
+        lastDuel = M_HOLD - 1;
+    }
+
+    /** Cada fotograma: el medidor baja solo; el tiempo espera en M_HOLD hasta llenarlo (o se completa solo tras un rato). */
+    private void m2Check(long now) {
+        if (!fin || onlyFall || m2Done) return;
+        long dt = duelNow(now);
+        if (dt < M0) { m2StartReal = -1; return; }
+        if (m2StartReal < 0) m2StartReal = now;
+        float dts = m2LastReal < 0 ? 0 : Math.min(0.05f, (now - m2LastReal) / 1000f);
+        m2LastReal = now;
+        if (autoQte) m2Meter += dts * 0.5f; else m2Meter = Math.max(0, m2Meter - dts * 0.10f);
+        if (m2Meter >= 1 || now - m2StartReal > 9000) { m2Meter = 1; if (dt >= M_HOLD - 1) m2Finish(now); return; }
+        if (dt > M_HOLD - 1) fShift += dt - (M_HOLD - 1);               // espera justo antes del golpe final
+    }
+
+    /** El tunel: paredes de roca que suben, Omegamon empujando a la Sombra hacia abajo; mas rapido cuanto mas pulsas. */
+    private void qDeeper(Canvas c, int W, int H, long t, float h) {
+        long now = trailNow;
+        boolean fin2 = m2Done && t >= M_HOLD;
+        float speed = 0.6f + 2.4f * m2Meter + (fin2 ? 3 : 0);
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF1E2228, 0xFF05070A, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p); p.setShader(null);
+        // resplandor rojo del fondo, mas fuerte cuanto mas hondo
+        p.setShader(new RadialGradient(W / 2f, H * 1.1f, W * 0.5f, ((int) (90 + 110 * m2Meter) << 24) | 0xC01005, 0x00C01005, Shader.TileMode.CLAMP));
+        c.drawCircle(W / 2f, H * 1.1f, W * 0.5f, p); p.setShader(null);
+        // paredes: roca partida que sube (con el borde de dentro oscurecido)
+        Bitmap rt = rockTexture(W, H);
+        float tw = W * 0.30f, th2 = tw * rt.getHeight() / (float) rt.getWidth();
+        float scroll = (now * speed * 0.9f) % th2;
+        float pxs = Math.max(2, Math.round(2 * d));
+        for (int side = 0; side < 2; side++) {
+            float x0 = side == 0 ? 0 : W - tw;
+            int tile = (int) Math.floor((now * speed * 0.9f) / th2);
+            for (float y = -scroll; y < H; y += th2, tile--) {               // una si y otra no, volteada: sin costuras
+                if ((tile & 1) == 0) c.drawBitmap(rt, null, new RectF(x0, y, x0 + tw, y + th2), px);
+                else { c.save(); c.scale(1, -1, 0, y + th2 / 2); c.drawBitmap(rt, null, new RectF(x0, y, x0 + tw, y + th2), px); c.restore(); }
+            }
+            float ex = side == 0 ? tw : W - tw;
+            p.setShader(new LinearGradient(ex, 0, side == 0 ? ex - tw * 0.4f : ex + tw * 0.4f, 0, 0xCC05070A, 0x0005070A, Shader.TileMode.CLAMP));
+            c.drawRect(side == 0 ? 0 : W - tw, 0, side == 0 ? tw : W, H, p); p.setShader(null);
+            p.setColor(0xFF7A828C);                                        // borde de la pared, irregular
+            for (float y = -scroll % (H * 0.05f); y < H; y += H * 0.05f) {
+                float jag = (th((int) ((y + now * speed * 0.9f) / (H * 0.05f)) + side * 97) - 0.5f) * W * 0.03f;
+                c.drawRect(side == 0 ? ex - pxs + jag : ex + jag, y, side == 0 ? ex + jag : ex + pxs + jag, y + H * 0.05f, p);
+            }
+        }
+        // lineas de velocidad hacia arriba
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 24; i++) {
+            float x = W * (0.2f + 0.6f * th(i + 300)), len = H * (0.08f + 0.2f * th(i + 301)) * (0.5f + speed * 0.4f);
+            float y = H - ((now * speed * (1 + th(i + 302)) + th(i + 303) * H * 3) % (H * 1.4f));
+            p.setColor(((int) (60 + 60 * th(i + 304)) << 24) | 0xE2E8F0); c.drawRect(x, y, x + pxs, y + len, p);
+        }
+        // los dos: Omegamon arriba bajando de cabeza, empujando a la Sombra
+        float cx = W / 2f, sy = H * 0.70f;
+        float jolt = (now - m2LastTap) < 120 ? (1 - (now - m2LastTap) / 120f) * h * 0.12f : 0;
+        float wob = (float) Math.sin(now / 60.0) * 2 * d;
+        c.save(); c.rotate(180, cx, sy - h * 0.1f);
+        duelS(c, cx + wob, sy + jolt - h * 0.1f + h * 0.5f, h * 1.1f, now, true, (now - m2LastTap) < 90, 255, 1.0f, 15, 1.05f, 0.95f, ShadowFx.P_RECOIL);
+        c.restore();
+        c.save(); c.rotate(90, cx, sy - h * 1.35f);
+        duelO(c, (now - m2LastTap) < 150 ? "sword_air" : "run", (now - m2LastTap) < 150 ? now - m2LastTap + 120 : now, (now - m2LastTap) >= 150,
+                cx, sy - h * 1.35f + h * 0.5f, h * 1.0f, true, 255, 0.9f + 0.9f * m2Meter, now);
+        c.restore();
+        // chispas y piedras en el punto de contacto
+        long de = now - m2LastTap;
+        if (de < 300) { impact(c, cx, sy - h * 0.75f, de, h * 0.8f, 0xFFFFB703); sparks(c, cx, sy - h * 0.75f, de, h * 0.6f, (int) (m2LastTap % 1000), 10); }
+        if (rnd.nextFloat() < 0.3f + 0.5f * m2Meter) lightning(c, cx, sy - h * 0.75f, cx + (rnd.nextFloat() - 0.5f) * h * 1.5f, sy - h * 0.75f + (rnd.nextFloat() - 0.5f) * h, 0xFFFFD670);
+        if (fin2) {                                                       // el golpe final: luz que estalla desde abajo
+            long fe = t - M_HOLD;
+            float k = Math.min(1, fe / 900f);
+            p.setShader(new RadialGradient(cx, sy, W * (0.2f + 0.9f * k), ((int) (255 * Math.min(1, fe / 200f) * (1 - k * 0.3f)) << 24) | 0xFFF2D0, 0x00FFB703, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, sy, W * (0.2f + 0.9f * k), p); p.setShader(null);
+            sparks(c, cx, sy - h * 0.4f, fe, H * 0.5f, 77, 40);
+        }
+    }
+
+    /** El boton de en medio (pequeño y translucido) y la barra: hay que pulsarlo muchas veces. */
+    private void drawMash2(Canvas c, int W, int H, long now) {
+        if (!fin || onlyFall) return;
+        long dt = duelNow(now);
+        if (m2Done || dt < M0 + 100 || dt > M_HOLD + 100) return;
+        float u = Math.max(2, Math.round(3 * d));
+        float in = 0.65f * ease((dt - (M0 + 100)) / 250f);
+        float bs = Math.round(Math.min(W, H) * 0.11f / u) * u;
+        float bx = W / 2f, by = H * 0.86f;
+        boolean hot = now - m2LastTap < 110;
+        float pop = hot ? 1.12f : 1f;
+        RectF r = new RectF(bx - bs * pop / 2, by - bs * pop / 2, bx + bs * pop / 2, by + bs * pop / 2);
+        pixelFrame(c, new RectF(r.left + u, r.top + u, r.right + u, r.bottom + u), u, ((int) (170 * in) << 24), 0);
+        pixelFrame(c, r, u, ((int) (255 * in * (hot ? 1.4f : 1f)) << 24) | (hot ? 0xFFF0A0 : 0xE0701A), ((int) Math.min(255, 330 * in) << 24) | 0xFFE0A0);
+        t.setTextSize(bs * 0.26f); t.setTextAlign(Paint.Align.CENTER); t.setColor(((int) Math.min(255, 380 * in) << 24) | (hot ? 0x5A2A00 : 0xFFFFFF));
+        c.drawText("¡PULSA!", bx, by + bs * 0.09f, t);
+        // barra encima
+        float barW = Math.round(W * 0.28f / u) * u, barH = 4 * u;
+        RectF br = new RectF(bx - barW / 2, by - bs * 0.75f - barH, bx + barW / 2, by - bs * 0.75f);
+        pixelFrame(c, br, u, ((int) (200 * in) << 24) | 0x1E2228, ((int) Math.min(255, 330 * in) << 24) | 0xE2E8F0);
+        float fw = (barW - 2 * u) * Math.min(1, m2Meter);
+        p.setColor(((int) Math.min(255, 360 * in) << 24) | (m2Meter > 0.8f ? 0xFFFFFF : 0xFFB703));
+        c.drawRect(br.left + u, br.top + u, br.left + u + fw, br.bottom - u, p);
+        t.setTextSize(11 * d); t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(((int) (200 * in) << 24));
+        c.drawText("¡Pulsa muchas veces para hundirla!", bx, br.top - 6 * d, t);
+        t.setStyle(Paint.Style.FILL); t.setColor(((int) Math.min(255, 360 * in) << 24) | 0xFFFFFF);
+        c.drawText("¡Pulsa muchas veces para hundirla!", bx, br.top - 6 * d, t);
     }
 
     /** Ciudad de noche: rascacielos con ventanas encendidas, alguna antena y una torre. */
@@ -1968,7 +2127,7 @@ final class ClashCinematic extends View {
     /** Desde la Tierra: sobre la ciudad, la luna revienta: grietas pixel art, fuego y trozos que se desprenden. */
     private void qFromEarth(Canvas c, int W, int H, long t) {
         long u = t - Q_EARTH0;
-        long dur = DUEL - Q_EARTH0;
+        long dur = M0 - Q_EARTH0;
         p.setStyle(Paint.Style.FILL);
         p.setShader(new LinearGradient(0, 0, 0, H, 0xFF04030C, 0xFF3A1E7A, Shader.TileMode.CLAMP));     // noche morada
         c.drawRect(0, 0, W, H, p); p.setShader(null);
@@ -1978,7 +2137,7 @@ final class ClashCinematic extends View {
             p.setColor(((int) (80 + 150 * Math.abs(Math.sin(t / 600.0 + i))) << 24) | 0xE6EEFF);
             c.drawRect(x, y, x + 2 * d, y + 2 * d, p);
         }
-        float ms = Math.min(W, H) * 0.34f;
+        float ms = Math.min(W, H) * 0.30f;
         float shakeK = 0.4f + 0.6f * Math.min(1, u / 900f);
         float jx = (rnd.nextFloat() - 0.5f) * 2 * ms * 0.03f * shakeK, jy = (rnd.nextFloat() - 0.5f) * 2 * ms * 0.03f * shakeK;
         float mx = W * 0.42f + jx, my = H * 0.28f + jy;
@@ -2047,7 +2206,7 @@ final class ClashCinematic extends View {
             frame(c, i % 2 == 0 ? chispaA : chispaM, 6, (int) Math.min(5, e / 80), bx, by2, ms * 0.28f, false, (int) (255 * (1 - k)));
         }
         citySkyline(c, W, H, t);
-        long fe = t - (DUEL - 650);                                         // al final, un destello enorme
+        long fe = t - (M0 - 450);                                           // al final, un destello enorme
         if (fe > 0) {
             float k = Math.min(1, fe / 260f);
             p.setShader(new RadialGradient(mx, my, ms * (0.6f + 3f * k), ((int) (230 * k) << 24) | 0xFFF4E0, 0x00FFF4E0, Shader.TileMode.CLAMP));
@@ -3235,7 +3394,7 @@ final class ClashCinematic extends View {
         float x = e.getX(e.getActionIndex()), y = e.getY(e.getActionIndex());
         if (fin) {                                              // en el final, "Saltar" lo termina
             if (rSkip.contains(x, y) && !finished) { finished = true; Sfx.stopLoop(naveId); naveId = 0; done.finished(); }
-            else if (!onlyFall && !q2Tap(x, now)) qteTap(now);  // los dos botones a la vez, o el "¡GOLPE!" (vale tocar en cualquier sitio)
+            else if (!onlyFall && !q2Tap(x, now) && !m2Tap(now)) qteTap(now);  // los dos botones a la vez, pulsar muchas veces, o el "¡GOLPE!"
             return true;
         }
         if (rSkip.contains(x, y) && T < T_HOLD) {
