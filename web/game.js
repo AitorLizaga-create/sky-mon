@@ -69,6 +69,7 @@ const G = {
   EVO_TIME: [600, 6 * 3600, 24 * 3600, 36 * 3600, 48 * 3600, 72 * 3600, 96 * 3600],
   HUNGER_TIME: [180, 2880, 3840, 4320, 4800, 5760, 5760],
   STR_TIME: [180, 3840, 4800, 5760, 5760, 6720, 6720],
+  EFFORT_TIME: [360, 5760, 7680, 8640, 9600, 11520, 11520],
   POOP_TIME: [180, 2880, 5760, 7200, 8640, 8640, 8640],
   MIN_WEIGHT: [5, 10, 20, 30, 40, 50, 60],
   LEVEL_CAP: [5, 10, 20, 35, 50, 70, 99],
@@ -111,14 +112,14 @@ const rnd = n => Math.floor(Math.random() * n);
 
 const FIELDS = ['id', 'hunger', 'strength', 'poops', 'sick', 'lightsOn', 'careMistakes', 'overfeed', 'training', 'battlesStage', 'winsStage',
   'battlesTotal', 'winsTotal', 'age', 'weight', 'evoTimer', 'hungerTimer', 'strengthTimer', 'poopTimer', 'ageTimer', 'callTimer', 'calling',
-  'dead', 'homeBg', 'areaUnlocked', 'areaCur', 'areaWins', 'digimentals', 'level', 'xp', 'pendingEvolution', 'frozen', 'lastRealMs'];
+  'dead', 'homeBg', 'areaUnlocked', 'areaCur', 'areaWins', 'digimentals', 'level', 'xp', 'pendingEvolution', 'frozen', 'lastRealMs', 'effort', 'effortTimer'];
 
 class Pet {
   constructor() {
     Object.assign(this, { id: -1, hunger: 0, strength: 0, poops: 0, sick: 0, lightsOn: 1, careMistakes: 0, overfeed: 0, training: 0,
       battlesStage: 0, winsStage: 0, battlesTotal: 0, winsTotal: 0, age: 0, weight: 0, evoTimer: 0, hungerTimer: 0, strengthTimer: 0,
       poopTimer: 0, ageTimer: 0, callTimer: 0, calling: 0, dead: 0, homeBg: 9, areaUnlocked: 0, areaCur: 0, areaWins: 0, digimentals: 0,
-      level: 1, xp: 0, pendingEvolution: -1, frozen: 0, lastRealMs: 0, lastXp: 0, lastLevelUp: false, trainBoost: 0, lastWasArmor: false });
+      level: 1, xp: 0, pendingEvolution: -1, frozen: 0, lastRealMs: 0, effort: 0, effortTimer: 0, lastXp: 0, lastLevelUp: false, trainBoost: 0, lastWasArmor: false });
   }
   hasPet() { return this.id >= 0; }
   stage() { const d = digi(this.id); return d ? d.stage : 0; }
@@ -140,7 +141,7 @@ class Pet {
     Object.assign(this, { id: eggId, hunger: 4, strength: 4, poops: 0, sick: 0, lightsOn: 1, careMistakes: 0, overfeed: 0, training: 0,
       battlesStage: 0, winsStage: 0, battlesTotal: 0, winsTotal: 0, age: 0, weight: G.MIN_WEIGHT[0], evoTimer: 0, hungerTimer: 0,
       strengthTimer: 0, poopTimer: 0, ageTimer: 0, callTimer: 0, calling: 0, dead: 0, homeBg: bg, areaUnlocked: areaU, areaCur: 0,
-      areaWins: 0, digimentals: ments, level: 1, xp: 0, pendingEvolution: -1, frozen: 0, lastRealMs: Date.now() });
+      areaWins: 0, digimentals: ments, level: 1, xp: 0, pendingEvolution: -1, frozen: 0, lastRealMs: Date.now(), effort: 0, effortTimer: 0 });
   }
   evolutionSeconds() { return G.EVO_TIME[this.st()]; }
   evolutionRemaining() {
@@ -162,13 +163,14 @@ class Pet {
     if (!d) return -1;
     const win = this.battlesStage > 0 ? (this.winsStage * 100 / this.battlesStage | 0) : 0;
     for (const e of d.evo) {
-      const [minCM, maxCM, minTr, maxTr, minB, minW] = e.c;
+      const [minCM, maxCM, minTr, maxTr, minB, minW] = e.c, minE = e.c[6] || 0;
       if (this.careMistakes < minCM) continue;
       if (maxCM >= 0 && this.careMistakes > maxCM) continue;
       if (this.training < minTr * 10) continue;
       if (maxTr >= 0 && this.training >= (maxTr + 1) * 10) continue;
       if (this.battlesStage < minB) continue;
       if (minB > 0 && win < minW) continue;
+      if (this.effort < minE) continue;
       return e.to;
     }
     return -1;
@@ -176,7 +178,7 @@ class Pet {
   applyEvolution() {
     if (this.pendingEvolution < 0) return;
     this.id = this.pendingEvolution; this.pendingEvolution = -1;
-    Object.assign(this, { careMistakes: 0, training: 0, overfeed: 0, battlesStage: 0, winsStage: 0, evoTimer: 0, hunger: 4, strength: 4, calling: 0, sick: 0 });
+    Object.assign(this, { careMistakes: 0, training: 0, overfeed: 0, battlesStage: 0, winsStage: 0, evoTimer: 0, hunger: 4, strength: 4, calling: 0, sick: 0, level: 1, xp: 0, effort: 0, effortTimer: 0 });
     this.weight = Math.max(this.weight, G.MIN_WEIGHT[this.st()]);
     if (this.isSleepTime()) { this.lightsOn = 0; this.callTimer = 0; }
   }
@@ -199,6 +201,7 @@ class Pet {
         if (this.strength > 0) this.strength--;
         if (this.strength === 0) { this.startCall(2); ev = Math.max(ev, G.EV_CALL); }
       }
+      if (++this.effortTimer >= G.EFFORT_TIME[st]) { this.effortTimer = 0; if (this.effort > 0) this.effort--; }
       if (++this.poopTimer >= G.POOP_TIME[st]) {
         this.poopTimer = 0;
         if (this.poops < G.MAX_POOPS) this.poops++;
@@ -265,6 +268,7 @@ class Pet {
     this.trainBoost = 0;
     this.battlesStage++; this.battlesTotal++;
     if (win) { this.winsStage++; this.winsTotal++; }
+    if (this.effort < 4) { this.effort++; this.effortTimer = 0; }
     if (this.weight > G.MIN_WEIGHT[this.st()] + 3) this.weight -= 4;
     if (this.strength > 0) this.strength--;
     if (!win && (this.battlesStage - this.winsStage) % 3 === 0) this.sick = 1;

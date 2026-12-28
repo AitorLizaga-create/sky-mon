@@ -21,6 +21,8 @@ final class Game {
     // un 20 % mas rapido que el vpet: pide comida/fuerza y hace caca algo mas a menudo
     static final int[] HUNGER_TIME = {180, 2880, 3840, 4320, 4800, 5760, 5760};
     static final int[] STR_TIME = {180, 3840, 4800, 5760, 5760, 6720, 6720};
+    /** El esfuerzo (4 corazones) baja uno cada tanto mientras esta despierto: el doble de lento que el hambre. */
+    static final int[] EFFORT_TIME = {360, 5760, 7680, 8640, 9600, 11520, 11520};
     static final int[] POOP_TIME = {180, 2880, 5760, 7200, 8640, 8640, 8640};
     static final int[] MIN_WEIGHT = {5, 10, 20, 30, 40, 50, 60};
 
@@ -32,6 +34,7 @@ final class Game {
     int battlesStage, winsStage, battlesTotal, winsTotal, age, weight;
     int evoTimer, hungerTimer, strengthTimer, poopTimer, ageTimer, callTimer, calling, dead;
     int homeBg = 9, areaUnlocked, areaCur, areaWins, digimentals, level = 1, xp;
+    int effort, effortTimer;          // esfuerzo 0..4: sube combatiendo, baja con el tiempo (despierto)
     int frozen;                      // congelado: el tiempo no corre
     long lastRealMs;                 // ultima vez que se actualizo (hora del movil)
 
@@ -63,6 +66,7 @@ final class Game {
         id = eggId; hunger = 4; strength = 4; poops = 0; sick = 0; lightsOn = 1; careMistakes = 0; overfeed = 0; training = 0;
         battlesStage = 0; winsStage = 0; battlesTotal = 0; winsTotal = 0; age = 0; weight = MIN_WEIGHT[0];
         evoTimer = 0; hungerTimer = 0; strengthTimer = 0; poopTimer = 0; ageTimer = 0; callTimer = 0; calling = 0; dead = 0;
+        effort = 0; effortTimer = 0;
         homeBg = bg; areaUnlocked = areaU; areaCur = 0; areaWins = 0; digimentals = ments; level = 1; xp = 0;
         pendingEvolution = -1;
         lastRealMs = System.currentTimeMillis();
@@ -143,6 +147,7 @@ final class Game {
             if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) continue;
             if (battlesStage < c.minBattles) continue;
             if (c.minBattles > 0 && win < c.minWin) continue;
+            if (effort < c.minEff) continue;
             return c.to;
         }
         return -1;
@@ -155,6 +160,7 @@ final class Game {
         pendingEvolution = -1;
         careMistakes = 0; training = 0; overfeed = 0; battlesStage = 0; winsStage = 0; evoTimer = 0;
         level = 1; xp = 0;                           // cada etapa empieza desde nivel 1
+        effort = 0; effortTimer = 0;
         hunger = 4; strength = 4; calling = 0; sick = 0;
         weight = Math.max(weight, MIN_WEIGHT[Math.min(stage(), 6)]);
         // si digievoluciona de noche sigue durmiendo
@@ -181,6 +187,10 @@ final class Game {
                 strengthTimer = 0;
                 if (strength > 0) strength--;
                 if (strength == 0) { startCall(2); ev = Math.max(ev, EV_CALL); }
+            }
+            if (++effortTimer >= EFFORT_TIME[Math.min(stage(), 6)]) {
+                effortTimer = 0;
+                if (effort > 0) effort--;
             }
             if (++poopTimer >= poopInterval()) {
                 poopTimer = 0;
@@ -318,6 +328,7 @@ final class Game {
         trainBoost = 0;
         battlesStage++; battlesTotal++;
         if (win) { winsStage++; winsTotal++; }
+        if (effort < 4) { effort++; effortTimer = 0; }   // combatir sube el esfuerzo (gane o pierda)
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 3) weight -= 4;
         if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;      // pelear ya no gasta un corazon
         if (area) training += 5;                     // pelear en zonas: +0,5 entrenos
@@ -365,7 +376,7 @@ final class Game {
     private static final String[] FIELDS = {"id", "hunger", "strength", "poops", "sick", "lightsOn", "careMistakes", "overfeed",
             "training", "battlesStage", "winsStage", "battlesTotal", "winsTotal", "age", "weight", "evoTimer", "hungerTimer",
             "strengthTimer", "poopTimer", "ageTimer", "callTimer", "calling", "dead", "homeBg", "areaUnlocked", "areaCur",
-            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen"};
+            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen", "effort", "effortTimer"};
 
     JSONObject toJson() {
         JSONObject o = new JSONObject();

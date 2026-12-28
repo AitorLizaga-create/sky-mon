@@ -241,14 +241,14 @@ function drawStats() {
   c.clearRect(0, 0, w, h);
   c.fillStyle = '#1E2A44'; c.beginPath(); c.roundRect(2 * d, 6 * d, w - 4 * d, h - 12 * d, 22 * d); c.fill();
   if (!game.hasPet()) return;
-  const rows = [[game.hunger, 4, '#FF9F1C', '#2C3650'], [game.strength, 4, '#FF3B5C', '#2C3650'],
+  const rows = [[game.hunger, 4, '#FF9F1C', '#2C3650'], [game.strength, 4, '#FF3B5C', '#2C3650'], [game.effort || 0, 4, '#3D9BFF', '#2C3650'],
     [Math.min(game.careMistakes, 10), 10, '#AB47BC', '#3B2A4A'], [Math.min(game.training / 10 | 0, 20), 20, '#42A5F5', '#243A55']];
-  const names = ['Hambre', 'Fuerza', 'Errores ' + game.careMistakes, 'Entr. ' + G.trainingText(game.training)];
+  const names = ['Hambre', 'Fuerza', 'Esfuerzo', 'Errores ' + game.careMistakes, 'Entr. ' + G.trainingText(game.training)];
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-  for (let r = 0; r < 4; r++) {
+  for (let r = 0; r < 5; r++) {
     const y = (34 + r * 38) * d;
     c.fillStyle = '#fff'; c.font = 15 * d + 'px SkyMonPixel, system-ui'; c.fillText(names[r], 18 * d, y + 6 * d);
-    if (r < 2) { for (let i = 0; i < 4; i++) pixHeart(c, HEART, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : rows[r][3], i < rows[r][0]); continue; }
+    if (r < 3) { for (let i = 0; i < 4; i++) pixHeart(c, HEART, 120 * d + i * 40 * d, y - 12 * d, 3 * d, i < rows[r][0] ? rows[r][2] : rows[r][3], i < rows[r][0]); continue; }
     const max = rows[r][1], x0 = 120 * d, x1 = w - 20 * d, gap = (max > 10 ? 2 : 5) * d, seg = (x1 - x0 - gap * (max - 1)) / max;
     for (let i = 0; i < max; i++) { c.fillStyle = i < rows[r][0] ? rows[r][2] : rows[r][3]; c.beginPath(); c.roundRect(x0 + i * (seg + gap), y - 10 * d, seg, 20 * d, 6 * d); c.fill(); }
   }

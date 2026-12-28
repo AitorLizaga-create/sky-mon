@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
         statsText = new TextView(this) {
             @Override protected void onDraw(Canvas c) { drawStats(c, this); if ("Señal".equals(Theme.frame)) postInvalidateDelayed(Theme.barShineDelay()); }
         };
-        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (276 * d)));
+        l.addView(statsText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (312 * d)));
         sv.addView(l);
         return sv;
     }
@@ -487,21 +487,21 @@ public class MainActivity extends Activity {
         boolean ez = easy(this);
         int pct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
         int pw = game.power(), pwMax = Math.max(1, Game.power(game.id, game.levelCap()));
-        int[][] rows = {{game.hunger, 4, 0}, {game.strength, 4, 0},
+        int[][] rows = {{game.hunger, 4, 0}, {game.strength, 4, 0}, {game.effort, 4, 0},
                 ez ? new int[]{Math.min(game.careMistakes, 10), 10, 0xFFAB47BC} : new int[]{(pct + 5) / 10, 10, 0xFF66BB6A},
                 {Math.min(game.training / 10, 20), 20, 0xFF42A5F5},
                 {Math.min(pw, pwMax), pwMax, 0xFFFFC42E}};
-        String[] names = {"Hambre", "Fuerza", ez ? "Errores" : "Victorias", "Entreno", "Poder"};
-        String[] vals = {"", "", ez ? "" + game.careMistakes : pct + "%", Game.trainingText(game.training), "⚡" + pw};
+        String[] names = {"Hambre", "Fuerza", "Esfuerzo", ez ? "Errores" : "Victorias", "Entreno", "Poder"};
+        String[] vals = {"", "", "", ez ? "" + game.careMistakes : pct + "%", Game.trainingText(game.training), "⚡" + pw};
         float bx = 128 * d, vx = w - 28 * d;
-        android.graphics.Bitmap hFull0 = Data.item(this, "heart_yellow"), hFull1 = Data.item(this, "heart_red"), hEmpty = Data.item(this, "heart_empty");
+        android.graphics.Bitmap hFull0 = Data.item(this, "heart_yellow"), hFull1 = Data.item(this, "heart_red"), hFull2 = Data.item(this, "heart_blue"), hEmpty = Data.item(this, "heart_empty");
         Paint px = new Paint();                                    // corazones pixel art sin suavizar
-        for (int r = 0; r < 5; r++) {
+        for (int r = 0; r < 6; r++) {
             float y = (34 + r * 36) * d;
             t.setColor(Theme.TEXT); t.setTextSize(14 * d); t.setTextAlign(Paint.Align.LEFT);
             fitText(c, names[r], 28 * d, y + 6 * d, bx - 34 * d, t);
-            if (r < 2) {                    // hambre (amarillos) y fuerza (rojos) en corazones, como en el vpet
-                android.graphics.Bitmap full = r == 0 ? hFull0 : hFull1;
+            if (r < 3) {                    // hambre (amarillos), fuerza (rojos) y esfuerzo (azules) en corazones, como en el vpet
+                android.graphics.Bitmap full = r == 0 ? hFull0 : r == 1 ? hFull1 : hFull2;
                 float hs = 24 * d;
                 for (int k = 0; k < 4; k++) {
                     android.graphics.Bitmap hb = k < rows[r][0] ? full : hEmpty;
@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
             }
             // barra pixel art por bloques (con luz arriba) y el valor a la derecha
             Theme.pixelBar(c, new RectF(bx, y - 10 * d, vx - 52 * d, y + 10 * d), rows[r][0] / (float) rows[r][1], rows[r][2], d);
-            t.setTextSize(13 * d); t.setTextAlign(Paint.Align.RIGHT); t.setColor(r == 4 ? 0xFFFFE066 : Theme.TEXT);
+            t.setTextSize(13 * d); t.setTextAlign(Paint.Align.RIGHT); t.setColor(r == 5 ? 0xFFFFE066 : Theme.TEXT);
             c.drawText(vals[r], vx, y + 5 * d, t);
         }
         t.setTextAlign(Paint.Align.LEFT);

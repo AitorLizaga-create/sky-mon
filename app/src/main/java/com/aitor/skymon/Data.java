@@ -21,7 +21,7 @@ import java.util.Map;
 final class Data {
     static final String[] STAGES = {"Bebé I", "Bebé II", "Infantil", "Adulto", "Perfecto", "Definitivo", "Super Def."};
 
-    static final class Evo { int to, minCM, maxCM, minTr, maxTr, minBattles, minWin; String text; }
+    static final class Evo { int to, minCM, maxCM, minTr, maxTr, minBattles, minWin, minEff; String text; }
     static final class Digi { int id, stage; float size = 1; String name, attr; final List<Evo> evo = new ArrayList<>(); final List<Integer> from = new ArrayList<>(); }
     static final class Area { String name, field; int boss, stage; int[] pool; }
 
@@ -66,7 +66,7 @@ final class Data {
                     JSONArray cc = e.getJSONArray("c");
                     Evo x = new Evo();
                     x.to = e.getInt("to"); x.minCM = cc.getInt(0); x.maxCM = cc.getInt(1); x.minTr = cc.getInt(2);
-                    x.maxTr = cc.getInt(3); x.minBattles = cc.getInt(4); x.minWin = cc.getInt(5); x.text = e.optString("t");
+                    x.maxTr = cc.getInt(3); x.minBattles = cc.getInt(4); x.minWin = cc.getInt(5); x.minEff = cc.optInt(6, 0); x.text = e.optString("t");
                     d.evo.add(x);
                 }
                 digis.add(d); byId.put(d.id, d);
