@@ -645,7 +645,8 @@ public class MainActivity extends Activity {
             java.util.List<Integer> same = new java.util.ArrayList<>();
             for (Data.Digi g : Data.digis) if (g.stage == st && g.id != game.id) same.add(g.id);
             enemy = same.isEmpty() ? game.id : same.get(rnd.nextInt(same.size()));
-            level = Math.max(1, Math.min(Game.levelCap(enemy), game.level + rnd.nextInt(5) - 2));
+            // nivel al azar entre 1 y el tuyo +1 (sin pasar del maximo de su etapa): si vas a tope, ganas casi siempre
+            level = 1 + rnd.nextInt(Math.max(1, Math.min(Game.levelCap(enemy), game.level + 1)));
             dropChance = 5;
         }
         markSeen(enemy);
