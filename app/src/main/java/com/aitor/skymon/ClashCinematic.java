@@ -30,7 +30,8 @@ import java.util.Random;
  *      superficie de lejos y por fin los dos chocando) y, en cuanto se llena la barra, un destello y al combate.
  * "Saltar" lleva directamente al paso 6.
  *
- * Modo "final" (despues del combate): desde la Tierra se ven chocar en el cielo una estrella blanca y otra morada y
+ * Modo "final" (despues del combate): saltan desde la luna, tiroteo jugable visto desde arriba y un duelo coreografiado
+ * (embestida, espada contra garras, teletransportes, rafaga de bolas y cañonazo, y caida hacia la Tierra); desde la Tierra se ven chocar en el cielo una estrella blanca y otra morada y
  * negra (un trueno en cada choque); Omegamon alza el brazo naranja y su espada crece tres veces mientras la camara se
  * aleja; la Sombra se lanza, recibe el espadazo y cae a la Tierra desde la estratosfera envuelta en fuego, como un
  * meteoro cada vez mas grande. Modo "caida": solo la caida (si pierdes el combate).
@@ -127,7 +128,7 @@ final class ClashCinematic extends View {
         this.done = done;
         fin = "final".equals(mode) || "caida".equals(mode);
         onlyFall = "caida".equals(mode);
-        if (fin && !onlyFall) fShift = JUMP + SHOOT;             // antes: saltan desde la luna y se disparan vistos desde arriba
+        if (fin && !onlyFall) fShift = JUMP + SHOOT + DUEL;             // antes: saltan desde la luna y se disparan vistos desde arriba
         d = c.getResources().getDisplayMetrics().density;
         omega = CombatSheet.of(c, "Omegamon");
         moon = Data.bitmap(c, "tales/fondos/luna.png");
@@ -218,6 +219,8 @@ final class ClashCinematic extends View {
                 if (cross(lastJ, T, J_S)) { Sfx.whoosh(getContext()); Sfx.hit(getContext()); Fx.large(getContext()); }
                 if (cross(lastJ, T, J_O)) { Sfx.whoosh(getContext()); Sfx.auraOn(getContext()); Fx.large(getContext()); }
                 lastJ = T;
+                long dd = TF + DUEL;                                // sonidos del duelo
+                if (dd >= 0) { eventsDuel(lastDuel, dd); lastDuel = dd; }
             }
         } else events(last, T);
         float dt = last < 0 ? 0 : Math.min(0.05f, (T - last) / 1000f);
@@ -230,8 +233,9 @@ final class ClashCinematic extends View {
         float shake = fin ? shakeFinal(TD) : shakeAt(T, now);
         c.save();
         if (shake > 0 && !Fx.reduceShake(getContext())) c.translate((rnd.nextFloat() - 0.5f) * 2 * shake * d, (rnd.nextFloat() - 0.5f) * 2 * shake * d);
-        if (fin && TD < 0 && TD + JUMP + SHOOT < JUMP) drawJump(c, W, H, TD + JUMP + SHOOT, dt);
-        else if (fin && TD < 0) drawShooter(c, W, H, TD + SHOOT, dt);
+        if (fin && TD < 0 && TD + JUMP + SHOOT + DUEL < JUMP) drawJump(c, W, H, TD + JUMP + SHOOT + DUEL, dt);
+        else if (fin && TD < -DUEL) drawShooter(c, W, H, TD + SHOOT + DUEL, dt);
+        else if (fin && TD < 0) drawDuel(c, W, H, TD + DUEL, dt);
         else if (fin) drawFinal(c, W, H, TD, dt, now);
         else if (T < T_CHARGE) drawChase(c, W, H, T, dt);
         else if (T < T_SMASH - 350) drawBeams(c, W, H, T);
@@ -914,6 +918,459 @@ final class ClashCinematic extends View {
     }
     private long lastBurst = -1;
 
+    // ---------------------------------------------------------------- duelo coreografiado (tras el tiroteo, antes del cielo de la Tierra)
+    /** Duelo de unos 16 s entre el tiroteo y las estrellas fugaces vistas desde la Tierra. */
+    private static final long DUEL = 16000;
+    private static final long D_DASH = 1100, D_LOCK = 1450, D_BREAK = 2500, D_SW0 = 3300, D_SWBIG = 6550, D_TP0 = 6900, D_TPBIG = 9600,
+            D_BAR0 = 10500, D_CAN = 12300, D_CANFIRE = 12900, D_CANHIT = 13150, D_EARTH = 13400;
+    /** Espada contra garras: ms (desde D_SW0), quien ataca (0 Omegamon, 1 la Sombra). */
+    private static final int[][] D_SW = {{0, 0}, {400, 1}, {800, 0}, {1150, 1}, {1500, 0}, {1800, 1}, {2080, 0}, {2330, 1}, {2580, 0}, {2830, 1}};
+    /** Teletransportes: ms, x, y (pantalla) de cada choque; Omegamon aparece a la izquierda o a la derecha. */
+    private static final float[][] D_TP = {{7400, 0.30f, 0.40f, 0}, {7750, 0.72f, 0.33f, 1}, {8050, 0.44f, 0.72f, 0}, {8320, 0.78f, 0.64f, 1},
+            {8560, 0.22f, 0.60f, 1}, {8780, 0.60f, 0.45f, 0}, {9000, 0.36f, 0.28f, 1}, {9200, 0.66f, 0.76f, 0}};
+    /** Ráfaga: bolas de la Sombra que Omegamon desvia de un espadazo (salen a D_BAR0 + i * 230 y llegan 380 ms despues). */
+    private static final int D_NBALL = 7;
+    private static final long D_BALL_GAP = 230, D_BALL_FLY = 380;
+    /** Choques camino de la Tierra (ya como dos estrellas). */
+    private static final long[] D_EC = {13950, 14450, 14850, 15250};
+    private long lastDuel = -1;
+
+    private void eventsDuel(long a, long b) {
+        Context c = getContext();
+        if (cross(a, b, 60)) { Sfx.bigboom(c); Fx.large(c); }
+        if (cross(a, b, 750)) { Sfx.auraOn(c); Music.aura(c, true); }
+        if (cross(a, b, D_DASH)) Sfx.whoosh(c);
+        if (cross(a, b, D_LOCK)) { Sfx.clash(c); Sfx.bigboom(c); Fx.large(c); }
+        if (cross(a, b, D_LOCK + 450)) { Sfx.crunch(c); Fx.medium(c); }
+        if (cross(a, b, D_BREAK)) { Sfx.talesGolpeFuerte(c); Sfx.whoosh(c); Fx.large(c); }
+        if (cross(a, b, D_SW0 - 400)) Sfx.whoosh(c);
+        for (int[] e : D_SW) {
+            long at = D_SW0 + e[0];
+            if (cross(a, b, at)) { if (e[1] == 0) Sfx.shing(c, 1.5f - (e[0] % 3) * 0.1f); else Sfx.talesTajo(c); Fx.small(c); }
+        }
+        if (cross(a, b, D_SWBIG - 250)) Sfx.auraOn(c);
+        if (cross(a, b, D_SWBIG)) { Sfx.shing(c, 0.6f); Sfx.talesGolpeFuerte(c); Fx.large(c); }
+        for (float[] e : D_TP) {
+            long at = (long) e[0];
+            if (cross(a, b, at - 120)) Sfx.whoosh(c);
+            if (cross(a, b, at)) { if (((int) e[3]) == 0) Sfx.talesGolpe(c); else Sfx.hit(c); Fx.medium(c); }
+        }
+        if (cross(a, b, D_TPBIG - 120)) Sfx.whoosh(c);
+        if (cross(a, b, D_TPBIG)) { Sfx.clash(c); Sfx.bigboom(c); Fx.large(c); }
+        for (int i = 0; i < D_NBALL; i++) {
+            long at = D_BAR0 + i * D_BALL_GAP;
+            if (cross(a, b, at)) Sfx.rayoSombra(c);
+            if (cross(a, b, at + D_BALL_FLY)) { Sfx.shing(c, 1.3f + (i % 3) * 0.1f); Fx.small(c); }
+        }
+        if (cross(a, b, D_CAN)) Sfx.auraOn(c);
+        if (cross(a, b, D_CANFIRE)) { Sfx.ondaOmega(c); Sfx.rayoOmega(c); }
+        if (cross(a, b, D_CANHIT)) { Sfx.bigboom(c); Sfx.talesGolpeFuerte(c); Fx.large(c); }
+        if (cross(a, b, D_EARTH + 100)) Sfx.whoosh(c);
+        for (long at : D_EC) if (cross(a, b, at)) { Sfx.trueno(c); Fx.medium(c); }
+    }
+
+    private float duelShake(long t) {
+        float s = decay(t, 0, 600, 12);
+        s = Math.max(s, decay(t, D_LOCK, 450, 16));
+        if (t > D_LOCK && t < D_BREAK) s = Math.max(s, 3 + 3 * ease((t - D_LOCK) / 1000f));
+        s = Math.max(s, decay(t, D_BREAK, 400, 12));
+        for (int[] e : D_SW) s = Math.max(s, decay(t, D_SW0 + e[0], 180, 5));
+        s = Math.max(s, decay(t, D_SWBIG, 500, 15));
+        for (float[] e : D_TP) s = Math.max(s, decay(t, (long) e[0], 200, 7));
+        s = Math.max(s, decay(t, D_TPBIG, 600, 16));
+        for (int i = 0; i < D_NBALL; i++) s = Math.max(s, decay(t, D_BAR0 + i * D_BALL_GAP + D_BALL_FLY, 150, 4));
+        if (t > D_CAN && t < D_CANFIRE) s = Math.max(s, 2 + 3 * ease((t - D_CAN) / 600f));
+        s = Math.max(s, decay(t, D_CANHIT, 600, 16));
+        for (long at : D_EC) s = Math.max(s, decay(t, at, 350, 6));
+        return s;
+    }
+
+    private float duelFlash(long t) {
+        float f = 1 - ease(t / 650f);                                 // viene del blanco del choque del tiroteo
+        f = Math.max(f, decay(t, D_LOCK, 200, 0.8f));
+        f = Math.max(f, decay(t, D_BREAK, 150, 0.45f));
+        for (int[] e : D_SW) f = Math.max(f, decay(t, D_SW0 + e[0], 70, 0.22f));
+        f = Math.max(f, decay(t, D_SWBIG, 220, 0.7f));
+        for (float[] e : D_TP) f = Math.max(f, decay(t, (long) e[0], 80, 0.3f));
+        f = Math.max(f, decay(t, D_TPBIG, 260, 0.85f));
+        f = Math.max(f, decay(t, D_CANHIT, 300, 0.9f));
+        for (long at : D_EC) f = Math.max(f, decay(t, at, 160, 0.5f));
+        return f;
+    }
+
+    /** Omegamon con su aura (y opcionalmente transparente, para las imagenes residuales). */
+    private void duelO(Canvas c, String anim, long animT, boolean loop, float x, float foot, float h, boolean right, int alpha, float pow, long T) {
+        if (alpha <= 0) return;
+        if (pow > 0) aura(c, x, foot, h, 0xFFFFF2B0, 0xFFFFFFFF, T, pow * alpha / 255f);
+        int f = omega != null ? omega.frameAt(anim, animT, loop) : 0;
+        px.setAlpha(alpha);
+        omegaAt(c, anim, f, x, foot, h, right);
+        px.setAlpha(255);
+    }
+
+    private void duelS(Canvas c, float x, float foot, float h, long T, boolean faceRight, boolean hit, int alpha, float pow) {
+        if (alpha <= 0) return;
+        if (pow > 0) aura(c, x, foot, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, pow * alpha / 255f);
+        ShadowFx.draw(c, x, foot, h, T, alpha, 0, hit, faceRight);
+    }
+
+    /** Fondo del duelo: espacio, la luna enorme abajo y la Tierra pequeña arriba a la derecha (crece al final). */
+    private void duelBg(Canvas c, int W, int H, long t, float pan) {
+        camX = W / 2f + pan; camY = H / 2f; camZ = 1;
+        spaceBg(c, W, H, t);
+        float mz = Math.max(W, H), ek = ease((t - D_EARTH) / (float) (DUEL - D_EARTH));
+        // la luna abajo a la izquierda; al irse hacia la Tierra se queda atras (mas pequeña y hacia abajo)
+        float ms = mz * lerp(0.40f, 0.16f, ek);
+        drawMoon(c, W * lerp(0.17f, 0.08f, ek) - pan * 0.25f, H * lerp(1.0f, 1.02f, ek), ms);
+        if (earthFar != null) {
+            float es = Math.min(W, H) * (0.10f + 1.5f * ek * ek), ex = lerp(W * 0.82f - pan * 0.08f, W * 0.62f, ek), ey = lerp(H * 0.20f, H * 0.42f, ek);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(ex, ey, es * 0.85f, 0x664FA8FF, 0x004FA8FF, Shader.TileMode.CLAMP));
+            c.drawCircle(ex, ey, es * 0.85f, p); p.setShader(null);
+            c.drawBitmap(earthFar, null, new RectF(ex - es / 2, ey - es / 2, ex + es / 2, ey + es / 2), px);
+        }
+    }
+
+    private void drawDuel(Canvas c, int W, int H, long t, float dt) {
+        if (lastBurst >= 0) { dbN = 0; lastBurst = -2; }
+        float h = H * 0.17f * kl;
+        float pan = 0;
+        if (t >= D_BREAK && t < D_TP0) pan = W * 0.55f * ease((t - (D_SW0 - 200)) / (float) (D_SWBIG + 350 - D_SW0));
+        else if (t >= D_TP0) pan = W * 0.55f;
+        float sk = duelShake(t);
+        c.save();
+        if (sk > 0 && !Fx.reduceShake(getContext())) c.translate((rnd.nextFloat() - 0.5f) * 2 * sk * d, (rnd.nextFloat() - 0.5f) * 2 * sk * d);
+        duelBg(c, W, H, t, t >= D_TP0 ? 0 : pan);
+        float gy = H * 0.66f;                                         // "suelo" de la escena (los pies)
+        float zin = 0.35f * ease((t - 900) / 500f) * (1 - ease((t - (D_TP0 - 250)) / 300f));   // la camara se acerca en los cuerpo a cuerpo
+        if (t >= D_LOCK && t < D_BREAK) zin += 0.12f * ease((t - D_LOCK) / 900f);
+        c.save();
+        c.scale(1 + zin, 1 + zin, W * 0.5f, gy - h * 0.5f);
+        if (t < D_BREAK) duelRush(c, W, H, t, h, gy);
+        else if (t < D_TP0) duelSwords(c, W, H, t, h, gy, pan);
+        else if (t < D_BAR0 - 100) duelTeleport(c, W, H, t, h);
+        else if (t < D_EARTH) duelBarrage(c, W, H, t, h);
+        else duelToEarth(c, W, H, t, h);
+        c.restore();
+        c.restore();
+        float fl = duelFlash(t);
+        if (fl > 0) {
+            if (Fx.reduceFlash(getContext()) && t > 650) fl *= 0.35f;
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            p.setColor(((int) (255 * Math.min(1, fl)) << 24) | 0xFFFFFF);
+            c.drawRect(0, 0, W, H, p);
+        }
+        if (t > DUEL - 500) {                                          // al azul oscuro del cielo de la Tierra
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            p.setColor(((int) (255 * ease((t - (DUEL - 500)) / 450f))) << 24 | 0x050A1E);
+            c.drawRect(0, 0, W, H, p);
+        }
+    }
+
+    /** 1-2: salen despedidos de la explosion, encienden el aura, se embisten y se quedan empujando hasta saltar. */
+    private void duelRush(Canvas c, int W, int H, long t, float h, float gy) {
+        float cx = W * 0.5f;
+        if (t < 900) {                                                // restos de la explosion
+            float k = ease(t / 900f);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(cx, gy - h * 0.5f, H * (0.25f + 0.3f * k), ((int) (200 * (1 - k)) << 24) | 0xFFB060, 0x00FF8030, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, gy - h * 0.5f, H * (0.25f + 0.3f * k), p); p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((8 - 6 * k) * d);
+            p.setColor(((int) (200 * (1 - k)) << 24) | 0xD08CFF); c.drawCircle(cx, gy - h * 0.5f, H * (0.1f + 0.6f * k), p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        float ox, sx, oy = gy, sy = gy, oPow, sPow;
+        String oa; long oat; boolean oLoop = true, sHit = false;
+        float jx = 0, jy = 0;
+        if (t < 700) {                                                // despedidos, dando vueltas
+            float k = 1 - (1 - t / 700f) * (1 - t / 700f);
+            ox = lerp(cx - W * 0.05f, W * 0.27f, k); sx = lerp(cx + W * 0.05f, W * 0.73f, k);
+            oy = gy - H * 0.06f * (1 - k); sy = oy;
+            oa = "hurt"; oat = t; oLoop = false; sHit = true; oPow = 0.6f; sPow = 0.6f;
+            float rot = 260 * (1 - k);
+            c.save(); c.rotate(-rot, ox, oy - h * 0.5f); duelO(c, oa, oat, false, ox, oy, h, true, 255, 0, t); c.restore();
+            c.save(); c.rotate(rot, sx, sy - h * 0.5f); duelS(c, sx, sy, h, t, false, true, 255, 0); c.restore();
+            return;
+        } else if (t < D_DASH) {                                      // se recuperan y encienden el aura
+            float k = ease((t - 700) / 400f);
+            ox = W * 0.27f; sx = W * 0.73f;
+            oa = "idle"; oat = t; oPow = 0.8f + 1.0f * k; sPow = oPow;
+            c.save(); c.scale(1 + 0.08f * k, 1 - 0.1f * k, ox, gy); duelO(c, oa, oat, true, ox, gy, h, true, 255, oPow, t); c.restore();
+            c.save(); c.scale(1 + 0.08f * k, 1 - 0.1f * k, sx, gy); duelS(c, sx, gy, h, t, false, false, 255, sPow); c.restore();
+            return;
+        } else if (t < D_LOCK) {                                      // embestida (acelerando)
+            float k = (t - D_DASH) / (float) (D_LOCK - D_DASH); k = k * k;
+            ox = lerp(W * 0.27f, cx - h * 0.42f, k); sx = lerp(W * 0.73f, cx + h * 0.42f, k);
+            oa = "run"; oat = t; oPow = 1.8f; sPow = 1.8f;
+            trail(c, W * 0.27f - h * 0.4f, gy - h * 0.5f, ox, gy - h * 0.5f, h * 0.35f, 0xFFFFD040);
+            trail(c, W * 0.73f + h * 0.4f, gy - h * 0.5f, sx, gy - h * 0.5f, h * 0.35f, 0xFFB04CFF);
+        } else {                                                      // empujandose: tiembla, rayos entre los dos
+            float k = ease((t - D_LOCK) / (float) (D_BREAK - D_LOCK));
+            jx = (rnd.nextFloat() - 0.5f) * 3 * d; jy = (rnd.nextFloat() - 0.5f) * 3 * d;
+            float push = (float) Math.sin((t - D_LOCK) / 160.0) * h * 0.06f;
+            ox = cx - h * 0.42f + push; sx = cx + h * 0.42f + push;
+            oa = "stop"; oat = 1000; oLoop = false; oPow = 1.9f + 0.4f * k; sPow = oPow;
+            speedLines(c, W, H, cx, gy - h * 0.5f, t, 0.5f);
+        }
+        float mx = (ox + sx) / 2, my = gy - h * 0.55f;
+        if (t >= D_LOCK) {                                            // el choque: onda, estrella y chispas
+            long e = t - D_LOCK;
+            if (star != null && e < 420) frame(c, star, 5, (int) Math.min(4, e / 80), mx, my, Math.min(W, H) * 0.75f, false, (int) (255 * Math.min(1, (420 - e) / 150f)));
+            for (int r = 0; r < 3; r++) {
+                float rk = ((e + r * 260) % 780) / 780f;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((5 - 4 * rk) * d);
+                p.setColor(((int) (170 * (1 - rk)) << 24) | (r % 2 == 0 ? 0xFFE7A0 : 0xD9A6FF));
+                c.drawCircle(mx, my, h * (0.3f + 1.6f * rk), p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        }
+        duelO(c, oa, oat, oLoop, ox + jx, oy + jy, h, true, 255, oPow, t);
+        duelS(c, sx - jx, sy - jy, h, t, false, sHit, 255, sPow);
+        if (t >= D_LOCK) {
+            if (rnd.nextFloat() < 0.6f) lightning(c, mx, my - h * 0.3f, mx + (rnd.nextFloat() - 0.5f) * h * 1.6f, my + (rnd.nextFloat() - 0.5f) * h * 1.2f, rnd.nextBoolean() ? 0xFFFFF2B0 : 0xFFE0B0FF);
+            impact(c, mx, my, (t - D_LOCK) % 380, h * 0.9f, ((t - D_LOCK) / 380) % 2 == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
+        }
+    }
+
+    /** 3: espada contra garras, avanzando hacia la derecha (la camara los sigue). Acaba con un espadazo que lo lanza. */
+    private void duelSwords(Canvas c, int W, int H, long t, float h, float gy, float pan) {
+        c.save(); c.translate(-pan, 0);
+        float cx = W * 0.5f + pan;
+        if (t < D_SW0) {                                              // saltan hacia atras... y vuelven a lanzarse
+            float k = ease((t - D_BREAK) / 350f), back = ease((t - (D_SW0 - 450)) / 450f);
+            float ox = lerp(lerp(cx - h * 0.42f, W * 0.18f, k), cx - h * 0.62f, back), sx = lerp(lerp(cx + h * 0.42f, W * 0.82f, k), cx + h * 0.62f, back);
+            if (back > 0 && back < 1) {
+                trail(c, ox - h * 1.2f, gy - h * 0.5f, ox, gy - h * 0.5f, h * 0.3f, 0xFFFFD040);
+                trail(c, sx + h * 1.2f, gy - h * 0.5f, sx, gy - h * 0.5f, h * 0.3f, 0xFFB04CFF);
+            }
+            duelO(c, back > 0 ? "run" : "hurt", t, back > 0, ox, gy, h, true, 255, 1.3f, t);
+            duelS(c, sx, gy, h, t, false, back <= 0, 255, 1.3f);
+            c.restore(); return;
+        }
+        long u = t - D_SW0;
+        float adv = W * 0.55f * ease(u / (float) (D_SWBIG + 350 - D_SW0));      // avanzan juntos
+        float base = W * 0.5f + adv;
+        float ox = base - h * 0.62f, sx = base + h * 0.62f;
+        String oa = "idle"; long oat = t; boolean oLoop = true, sHit = false;
+        float sLunge = 0, oLunge = 0;
+        for (int[] e : D_SW) {
+            long at = D_SW0 + e[0], de = t - at;
+            if (e[1] == 0 && de > -180 && de < 220) { oa = "sword_air"; oat = de + 180; oLoop = false; oLunge = h * 0.12f * (1 - Math.abs(de) / 220f); }
+            if (e[1] == 1 && de > -150 && de < 200) { sLunge = -h * 0.22f * (1 - Math.abs(de) / 200f); if (de > -40 && de < 120) { oa = "stop"; oat = 1000; oLoop = false; } }
+        }
+        if (t >= D_SWBIG - 440) {                                     // el espadazo fuerte
+            long de = t - (D_SWBIG - 440);
+            oa = "sword"; oat = de; oLoop = false;
+            if (t >= D_SWBIG) { sHit = true; float k = 1 - (float) Math.pow(1 - Math.min(1, (t - D_SWBIG) / 350f), 2); sx += W * 0.32f * k; }
+        }
+        duelO(c, oa, oat, oLoop, ox + oLunge, gy, h, true, 255, t >= D_SWBIG - 700 ? 2.0f : 1.2f, t);
+        if (t >= D_SWBIG) {
+            float k = Math.min(1, (t - D_SWBIG) / 350f);
+            c.save(); c.rotate(120 * k, sx, gy - h * 0.5f);
+            duelS(c, sx, gy, h, t, false, true, 255, 1.0f);
+            c.restore();
+            trail(c, base + h * 0.3f, gy - h * 0.5f, sx, gy - h * 0.5f, h * 0.3f, 0xFFB04CFF);
+        } else duelS(c, sx + sLunge, gy, h, t, false, sHit, 255, 1.3f);
+        float mx = base, my = gy - h * 0.6f;
+        for (int[] e : D_SW) {                                        // chispas en el punto de contacto
+            long de = t - (D_SW0 + e[0]);
+            if (de >= 0 && de < 380) impact(c, mx + (e[1] == 0 ? h * 0.05f : -h * 0.05f), my + ((e[0] / 100) % 3 - 1) * h * 0.12f, de, h * 0.55f, e[1] == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
+        }
+        long de = t - D_SWBIG;
+        if (de >= 0 && de < 450) {
+            impact(c, mx + h * 0.4f, my, de, h * 1.4f, 0xFFFFF0A0);
+            if (star != null) frame(c, star, 5, (int) Math.min(4, de / 80), mx + h * 0.4f, my, Math.min(W, H) * 0.6f, false, (int) (255 * Math.min(1, (450 - de) / 150f)));
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);          // arco naranja del tajo
+            float k = Math.min(1, de / 160f);
+            p.setStrokeWidth(h * 0.12f * (1 - de / 450f)); p.setColor(((int) (230 * (1 - de / 450f)) << 24) | 0xFF8A1E);
+            c.drawArc(new RectF(ox - h * 0.2f, my - h * 0.9f, ox + h * 1.4f, my + h * 0.7f), -80, 170 * k, false, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        c.restore();
+        if (t > D_SWBIG - 350 && t < D_SWBIG) speedLines(c, W, H, W / 2f, gy - h * 0.5f, t, 0.5f);
+    }
+
+    /** 4: desaparecen y chocan por toda la pantalla, cada vez mas rapido; acaban en un choque enorme en el centro. */
+    private void duelTeleport(Canvas c, int W, int H, long t, float h) {
+        float hs = h * 0.85f;
+        if (t < D_TP0 + 350) {                                        // se desvanecen dejando su silueta
+            float k = (t - D_TP0) / 350f;
+            int a = (int) (255 * (1 - k));
+            duelO(c, "idle", t, true, W * 0.40f, H * 0.66f, h, true, a, 1.2f, t);
+            duelS(c, W * 0.86f, H * 0.66f, h, t, false, false, a, 1.2f);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d);
+            for (int i = 0; i < 4; i++) {                             // lineas de "zas"
+                p.setColor(((int) (180 * (1 - k)) << 24) | (i % 2 == 0 ? 0xFFE7A0 : 0xD9A6FF));
+                float y = H * (0.5f + 0.06f * i);
+                c.drawLine(W * (0.36f + 0.1f * k), y, W * (0.50f + 0.2f * k), y - H * 0.05f, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            return;
+        }
+        // estelas entre un choque y el siguiente (se mueven tan rapido que solo se ve el rastro)
+        for (int i = 0; i + 1 < D_TP.length; i++) {
+            float[] a = D_TP[i], b = D_TP[i + 1];
+            if (t > a[0] && t < b[0] + 100) {
+                float k = ease((t - a[0]) / (b[0] - a[0]));
+                float al = 1 - Math.abs(k - 0.5f) * 2;
+                trail(c, a[1] * W, a[2] * H, lerp(a[1], b[1], k) * W - hs * 0.4f, lerp(a[2], b[2], k) * H, hs * 0.12f * al + 1, 0xFFFFD040);
+                trail(c, a[1] * W, a[2] * H, lerp(a[1], b[1], k) * W + hs * 0.4f, lerp(a[2], b[2], k) * H + hs * 0.1f, hs * 0.12f * al + 1, 0xFFB04CFF);
+            }
+        }
+        for (float[] e : D_TP) {
+            long de = t - (long) e[0];
+            if (de < -110 || de > 260) continue;
+            int a = de < 0 ? (int) (255 * (1 + de / 110f)) : (int) (255 * Math.min(1, (260 - de) / 160f));
+            boolean oLeft = e[3] == 0;
+            float x = e[1] * W, y = e[2] * H, off = hs * 0.48f;
+            float ox = oLeft ? x - off : x + off, sx = oLeft ? x + off : x - off;
+            duelO(c, de < 0 ? "sword_air" : "sword_air", de + 180, false, ox, y + hs * 0.5f, hs, oLeft, a, 1.0f, t);
+            duelS(c, sx, y + hs * 0.5f, hs, t, oLeft ? false : true, de >= 0 && de < 120, a, 1.0f);
+            if (de >= 0) impact(c, x, y, de, hs * 0.8f, ((int) e[3]) == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
+        }
+        // choque final: los dos en el centro, la estrella y ondas
+        long de = t - D_TPBIG;
+        if (de > -140) {
+            float x = W * 0.5f, y = H * 0.5f;
+            int a = de < 0 ? (int) (255 * (1 + de / 140f)) : 255;
+            float jx = de > 0 ? (rnd.nextFloat() - 0.5f) * 3 * d : 0;
+            duelO(c, de < 0 ? "run" : "stop", de < 0 ? t : 1000, de < 0, x - h * 0.44f + jx, y + h * 0.5f, h, true, a, 2.0f, t);
+            duelS(c, x + h * 0.44f - jx, y + h * 0.5f, h, t, false, false, a, 2.0f);
+            if (de >= 0) {
+                if (star != null && de < 450) frame(c, star, 5, (int) Math.min(4, de / 85), x, y, Math.min(W, H) * 0.85f, false, (int) (255 * Math.min(1, (450 - de) / 150f)));
+                for (int r = 0; r < 3; r++) {
+                    float rk = ((de + r * 230) % 690) / 690f;
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((6 - 5 * rk) * d);
+                    p.setColor(((int) (170 * (1 - rk)) << 24) | (r % 2 == 0 ? 0xFFE7A0 : 0xD9A6FF));
+                    c.drawCircle(x, y, h * (0.3f + 1.8f * rk), p);
+                }
+                p.setStyle(Paint.Style.FILL);
+                if (rnd.nextFloat() < 0.6f) lightning(c, x, y - h * 0.3f, x + (rnd.nextFloat() - 0.5f) * h * 1.8f, y + (rnd.nextFloat() - 0.5f) * h * 1.4f, rnd.nextBoolean() ? 0xFFFFF2B0 : 0xFFE0B0FF);
+                speedLines(c, W, H, x, y, t, 0.45f);
+            }
+        }
+    }
+
+    private float duelOX(int W, long t) { return lerp(W * 0.22f, W * 0.40f, ease((t - D_BAR0) / (float) (D_CAN - D_BAR0))); }
+    private float duelSX(int W, long t) { return lerp(W * 0.62f, W * 0.80f, ease((t - (D_BAR0 - 300)) / 700f)); }
+
+    /** 5: la Sombra se aleja lanzando bolas; Omegamon las desvia a espadazos avanzando y le responde con el cañon. */
+    private void duelBarrage(Canvas c, int W, int H, long t, float h) {
+        float gy = H * 0.62f, ox = duelOX(W, t), sx = duelSX(W, t), sy = gy - H * 0.04f;
+        float my = gy - h * 0.55f;
+        if (t < D_BAR0) {                                             // se separan del choque
+            float k = ease((t - (D_BAR0 - 100)) / 100f);
+            ox = lerp(W * 0.5f - h * 0.44f, ox, k);
+        }
+        // Omegamon: desvia cada bola justo cuando llega; luego cañon
+        String oa = "idle"; long oat = t; boolean oLoop = true;
+        for (int i = 0; i < D_NBALL; i++) {
+            long arr = D_BAR0 + i * D_BALL_GAP + D_BALL_FLY, de = t - arr;
+            if (de > -180 && de < 200) { oa = "sword_air"; oat = de + 180; oLoop = false; }
+        }
+        if (t >= D_CAN) { oa = "cannon_air"; oat = t - D_CAN; oLoop = false; }
+        boolean sHit = t >= D_CANHIT && t < D_CANHIT + 400;
+        float sKnock = t >= D_CANHIT ? W * 0.25f * (1 - (float) Math.pow(1 - Math.min(1, (t - D_CANHIT) / 250f), 2)) : 0;
+        duelO(c, oa, oat, oLoop, ox, gy, h, true, 255, t >= D_CAN ? 2.0f : 1.3f, t);
+        if (t >= D_CANHIT) { c.save(); c.rotate(-50 * Math.min(1, (t - D_CANHIT) / 250f), sx + sKnock, sy - h * 0.5f); }
+        duelS(c, sx + sKnock, sy - (t >= D_CANHIT ? H * 0.2f * Math.min(1, (t - D_CANHIT) / 250f) : 0), h, t, false, sHit, 255, 1.3f);
+        if (t >= D_CANHIT) c.restore();
+        // bolas moradas: van hacia Omegamon y, al desviarlas, salen disparadas y explotan lejos
+        for (int i = 0; i < D_NBALL; i++) {
+            long st = D_BAR0 + i * D_BALL_GAP, de = t - st;
+            if (de < 0 || de > D_BALL_FLY + 600) continue;
+            float bx0 = sx - h * 0.35f, by0 = sy - h * 0.6f;
+            float hx = ox + h * 0.45f, hy = my + ((i % 3) - 1) * h * 0.18f;
+            float r = h * 0.13f;
+            if (de <= D_BALL_FLY) {
+                float k = de / (float) D_BALL_FLY;
+                float bx = lerp(bx0, hx, k), by = lerp(by0, hy, k);
+                trail(c, lerp(bx0, hx, Math.max(0, k - 0.25f)), lerp(by0, hy, Math.max(0, k - 0.25f)), bx, by, r * 0.9f, 0xFFB04CFF);
+                frame(c, bolaS, 2, (int) ((t / 90) % 2), bx, by, r * 4.4f, false, 255);
+            } else {
+                long e = de - D_BALL_FLY;
+                float dir = i % 2 == 0 ? -1 : 1;
+                float k = e / 600f;
+                float bx = hx + W * 0.25f * k, by = hy + dir * H * 0.45f * k;
+                if (e < 360) frame(c, bolaS, 2, (int) ((t / 90) % 2), bx, by, r * 4.4f * (1 - 0.5f * k), false, 255);
+                else boomSmall(c, bx, by, e - 360, h * 0.6f);
+                impact(c, hx, hy, e, h * 0.55f, 0xFFFFF0A0);
+            }
+        }
+        // cañon: carga en la boca, sale la bola naranja y revienta contra la Sombra
+        float mxO = ox + h * 0.62f, myO = gy - h * 0.62f;
+        if (t >= D_CAN && t < D_CANFIRE) {
+            float ch = ease((t - D_CAN) / (float) (D_CANFIRE - D_CAN));
+            p.setShader(new RadialGradient(mxO, myO, h * 0.5f * ch + 1, 0xAAFF8A1E, 0x00FF8A1E, Shader.TileMode.CLAMP));
+            p.setStyle(Paint.Style.FILL); c.drawCircle(mxO, myO, h * 0.5f * ch + 1, p); p.setShader(null);
+            frame(c, cargaBolaO, 4, (int) ((t / 60) % 4), mxO, myO, h * (0.15f + 0.45f * ch), false, 255);
+            for (int i = 0; i < 6; i++) {
+                double an = i * Math.PI / 3 + t / 300.0; float r1 = h * (0.9f - ((t / 6 + i * 20) % 100) / 140f);
+                frame(c, cargaChispaO, 4, (i + (int) (t / 80)) % 4, mxO + (float) Math.cos(an) * r1, myO + (float) Math.sin(an) * r1, h * 0.18f, false, 220);
+            }
+        }
+        if (t >= D_CANFIRE && t < D_CANHIT) {
+            float k = (t - D_CANFIRE) / (float) (D_CANHIT - D_CANFIRE);
+            float bx = lerp(mxO, sx, k), by = lerp(myO, sy - h * 0.55f, k);
+            trail(c, mxO, myO, bx, by, h * 0.35f, 0xFFFF8A1E);
+            frame(c, cargaBolaO, 4, (int) ((t / 50) % 4), bx, by, h * 0.75f, false, 255);
+        }
+        if (t >= D_CANHIT) {
+            long e = t - D_CANHIT;
+            float x = sx + sKnock * 0.3f, y = sy - h * 0.55f;
+            boomSmall(c, x, y, e, h * 2.6f);
+            if (star != null && e < 420) frame(c, star, 5, (int) Math.min(4, e / 80), x, y, Math.min(W, H) * 0.7f, false, (int) (255 * Math.min(1, (420 - e) / 150f)));
+        }
+    }
+
+    /** Explosion pequeña dibujada (bola de fuego que se expande y se apaga). */
+    private void boomSmall(Canvas c, float x, float y, long e, float size) {
+        if (e < 0 || e > 500) return;
+        float k = e / 500f;
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(x, y, size * (0.3f + 0.5f * k), ((int) (240 * (1 - k)) << 24) | 0xFFE7A0, 0x00FF5020, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, size * (0.3f + 0.5f * k), p); p.setShader(null);
+        frame(c, chOnda, 4, (int) Math.min(3, e / 120), x, y, size * 0.9f, false, (int) (255 * (1 - k)));
+        frame(c, chispaA, 6, (int) Math.min(5, e / 80), x, y, size * 0.55f, false, (int) (255 * (1 - k * 0.5f)));
+    }
+
+    /** 6: se lanzan hacia la Tierra; de lejos ya son dos estrellas (dorada y morada) que chocan una y otra vez. */
+    private void duelToEarth(Canvas c, int W, int H, long t, float h) {
+        float k = ease((t - D_EARTH) / (float) (DUEL - D_EARTH));
+        float ex = lerp(W * 0.82f, W * 0.62f, k), ey = lerp(H * 0.20f, H * 0.42f, k);
+        // trayectorias en espiral hacia la Tierra: se cruzan en cada choque
+        float sz = lerp(1f, 0.12f, k);
+        for (int who = 0; who < 2; who++) {
+            float ph = who == 0 ? 0 : (float) Math.PI;
+            float ang = (t - D_EARTH) / 520f * (float) Math.PI + ph;
+            float rad = lerp(W * 0.22f, W * 0.02f, k);
+            float x = lerp(W * 0.35f, ex, k) + (float) Math.cos(ang) * rad, y = lerp(H * 0.62f, ey, k) + (float) Math.sin(ang) * rad * 0.5f;
+            float hh = h * sz;
+            int col = who == 0 ? 0xFFFFD040 : 0xFFB04CFF;
+            float ang2 = ang - 0.35f;
+            float x2 = lerp(W * 0.35f, ex, k) + (float) Math.cos(ang2) * rad * 1.05f, y2 = lerp(H * 0.62f, ey, k) + (float) Math.sin(ang2) * rad * 0.55f;
+            trail(c, x2, y2, x, y, Math.max(3 * d, hh * 0.35f), col);
+            if (k < 0.45f) {                                         // aun se les ve el cuerpo
+                int a = (int) (255 * (1 - k / 0.45f));
+                if (who == 0) duelO(c, "run", t, true, x, y + hh * 0.5f, hh, Math.cos(ang) < 0, a, 1.4f, t);
+                else duelS(c, x, y + hh * 0.5f, hh, t, Math.cos(ang) < 0, false, a, 1.4f);
+            }
+            float gr = Math.max(4 * d, hh * 0.45f);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(x, y, gr * 1.8f, (0xDD << 24) | (col & 0xFFFFFF), col & 0xFFFFFF, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, gr * 1.8f, p); p.setShader(null);
+            if (who == 1) { p.setColor(0xFF050008); c.drawCircle(x, y, gr * 0.45f, p); }
+            else { p.setColor(0xFFFFFFFF); c.drawCircle(x, y, gr * 0.45f, p); }
+        }
+        for (long at : D_EC) {
+            long e = t - at;
+            if (e < 0 || e > 380) continue;
+            float kk = ease((at - D_EARTH) / (float) (DUEL - D_EARTH));
+            float x = lerp(W * 0.35f, ex, kk), y = lerp(H * 0.62f, ey, kk);
+            impact(c, x, y, e, h * lerp(1.2f, 0.4f, kk), (at / 400) % 2 == 0 ? 0xFFFFF0A0 : 0xFFD9A6FF);
+        }
+    }
+
     // ---------------------------------------------------------------- tiroteo visto desde arriba
     private Bitmap shadowTop, moonTop, omegaTop, omegaBack, earthFar, portrait;
     // explosiones pequeñas de los choques (sprites de chispas)
@@ -948,8 +1405,8 @@ final class ClashCinematic extends View {
     private long shooterNow() {
         if (!fin || onlyFall || start < 0) return -1;
         long TD = SystemClock.uptimeMillis() - start - fShift;
-        long g = TD + JUMP + SHOOT;
-        return TD < 0 && g >= JUMP ? g - JUMP : -1;
+        long g = TD + JUMP + SHOOT + DUEL;
+        return TD < -DUEL && g >= JUMP ? g - JUMP : -1;
     }
     private static final boolean SHMUP_AUTO = Boolean.getBoolean("shmupauto");   // solo para el simulador (videos)
 
