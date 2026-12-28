@@ -520,6 +520,26 @@ class H(BaseHTTPRequestHandler):
                               WHERE m.Kind = 1 AND m.Target = ? AND m.Id > ? AND m.Created > DATEADD(minute, -3, SYSUTCDATETIME())
                               ORDER BY m.Id""", me, since, fetch="all")
             return self.send(200, {"challenges": [{"id": r[0], "from": r[1], "code": r[2], "group": r[3]} for r in rows]})
+        # ---- avisos para el movil con la app cerrada: menciones (@nombre) en mis guilds y retos para mi
+        if path == "/api/social/alerts":
+            since = int(q.get("since", ["0"])[0])
+            top = db_exec("SELECT ISNULL(MAX(Id), 0) FROM dbo.SkyMonMessages", fetch="one")[0]
+            if since <= 0:                                        # la primera vez solo dice por donde va (sin avisar de lo viejo)
+                return self.send(200, {"alerts": [], "last": top})
+            rows = db_exec("""SELECT TOP 10 m.Id, m.Kind, m.Sender, m.Body, m.GroupId, g.Name FROM dbo.SkyMonMessages m
+                              JOIN dbo.SkyMonGroupMembers gm ON gm.GroupId = m.GroupId AND gm.Name = ?
+                              JOIN dbo.SkyMonGroups g ON g.Id = m.GroupId
+                              WHERE m.Id > ? AND m.Sender <> ? AND m.Created > DATEADD(hour, -12, SYSUTCDATETIME())
+                                AND ((m.Kind = 1 AND m.Target = ? AND m.Created > DATEADD(minute, -10, SYSUTCDATETIME()))
+                                     OR (m.Kind = 0 AND m.Body LIKE ?))
+                              ORDER BY m.Id""", me, since, me, me, "%@" + me.replace("[", "[[]").replace("%", "[%]").replace("_", "[_]") + "%", fetch="all")
+            out = []
+            for r in rows:
+                body = r[3] or ""
+                if r[1] == 0 and not re.search(r"@" + re.escape(me) + r"(?![A-Za-z0-9_\-])", body, re.I):
+                    continue                                      # "@Ana" no avisa a "Anabel"
+                out.append({"id": r[0], "kind": r[1], "from": r[2], "body": body, "group": r[4], "groupName": r[5]})
+            return self.send(200, {"alerts": out, "last": max([since] + [r[0] for r in rows])})
         # ---- amigos
         if path == "/api/social/friends":
             rows = db_exec("""SELECT f.A, f.B, f.Accepted, p.AccountLevel, p.Title, p.ArcadePoints, CASE WHEN ISJSON(u.Data) = 1 AND JSON_VALUE(u.Data, '$.pet.id') IS NOT NULL

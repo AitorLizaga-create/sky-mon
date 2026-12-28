@@ -164,11 +164,29 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); Social.profileSoon(this); refreshAvatar(); }
+    @Override protected void onResume() {
+        super.onResume(); Updater.check(this, false); game.catchUp(); handler.removeCallbacks(tick); handler.post(tick); cloudCheck(); Social.profileSoon(this); refreshAvatar();
+        AlertJob.appVisible = true; AlertJob.schedule(this, false);
+        Notifier.clearError(this);                       // al entrar en el juego se quita el aviso fijo de error
+        handler.postDelayed(() -> handleNotiIntent(getIntent()), 600);
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
+
+    /** Viene de tocar un aviso de mencion (abre ese guild) o de reto (entra en la sala). */
+    private void handleNotiIntent(Intent i) {
+        if (i == null) return;
+        String code = i.getStringExtra("joinCode");
+        int gid = i.getIntExtra("openGroup", -1);
+        i.removeExtra("joinCode"); i.removeExtra("openGroup"); i.removeExtra("joinFrom");
+        if (code != null && code.length() == 6) { select(0); onlineJoinCode(code); }
+        else if (gid >= 0) Social.openGroup(this, gid);
+    }
 
     @Override
     protected void onPause() {
         super.onPause();
+        AlertJob.appVisible = false;
         handler.removeCallbacks(tick);
         game.saveQuiet(this);
         if (Cloud.on(this) && prefs.getLong("localAt", 0) > prefs.getLong("syncAt", 0)) Cloud.upload(this, null);

@@ -1148,6 +1148,7 @@ final class Social {
 
     // ---- pantalla del grupo: mundillo, chat y miembros
     static int openGroupId = -1;
+    static JSONArray curMembers;
     static long lastMsg = 0;
     static Runnable poll;
 
@@ -1205,6 +1206,22 @@ final class Social {
         msg.setTextColor(Theme.TEXT); msg.setHintTextColor(TEXT2); msg.setSingleLine();
         msg.setBackground(a.round(Theme.DARK, 14));
         msg.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+        // @: elige a alguien del guild y lo menciona (le llega un aviso al movil)
+        TextView at = a.button("@", Theme.BTN, v -> {
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (int i = 0; curMembers != null && i < curMembers.length(); i++) {
+                String nm = curMembers.optJSONObject(i).optString("name");
+                if (!nm.isEmpty() && !nm.equalsIgnoreCase(Cloud.name(a))) names.add(nm);
+            }
+            if (names.isEmpty()) { toast(a, "No hay nadie más en el guild", false); return; }
+            String[] arr = names.toArray(new String[0]);
+            new AlertDialog.Builder(a).setTitle("Mencionar a…").setItems(arr, (dl, w) -> {
+                String cur = msg.getText().toString();
+                String add = (cur.isEmpty() || cur.endsWith(" ") ? "" : " ") + "@" + arr[w] + " ";
+                msg.append(add); msg.requestFocus(); msg.setSelection(msg.getText().length());
+            }).show();
+        });
+        send.addView(at, new LinearLayout.LayoutParams((int) (48 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
         send.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView sb = a.button("➤", 0xFF2E8A5B, v -> {
             String txt = msg.getText().toString().trim();
@@ -1224,6 +1241,7 @@ final class Social {
                     if (err != null || openGroupId != gid) return;
                     name.setText("🛡 " + ok.optString("name"));
                     JSONArray mem = ok.optJSONArray("members");
+                    curMembers = mem;
                     world.setMembers(mem);
                     fillMembers(a, gid, members, mem, ok.optString("owner"));
                     JSONArray ms = ok.optJSONArray("messages");
@@ -1266,7 +1284,23 @@ final class Social {
         t.setTextColor(Color.WHITE);
         t.setTextSize(14);
         t.setPadding((int) (12 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
-        if (kind == 0) { t.setText((mine ? "" : from + ": ") + body); t.setBackground(a.round(mine ? 0xFF1F5A44 : CARD, 14)); if (!mine) t.setTextColor(Theme.TEXT); }
+        if (kind == 0) {
+            // las @menciones en amarillo; si te mencionan a ti, el mensaje lleva borde
+            android.text.SpannableStringBuilder sp = new android.text.SpannableStringBuilder((mine ? "" : from + ": ") + body);
+            java.util.regex.Matcher mt = java.util.regex.Pattern.compile("@[A-Za-z0-9_\\-]{3,16}").matcher(sp);
+            boolean meMentioned = false;
+            String myName = Cloud.name(a);
+            while (mt.find()) {
+                sp.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFD54F), mt.start(), mt.end(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), mt.start(), mt.end(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (myName != null && mt.group().substring(1).equalsIgnoreCase(myName)) meMentioned = true;
+            }
+            t.setText(sp);
+            GradientDrawable mb = a.round(mine ? 0xFF1F5A44 : CARD, 14);
+            if (meMentioned && !mine) mb.setStroke((int) (2 * d), 0xFFFFD54F);
+            t.setBackground(mb);
+            if (!mine) t.setTextColor(Theme.TEXT);
+        }
         else if (kind == 2) { t.setText(from + " " + body + " " + to); t.setTextColor(TEXT2); t.setTextSize(12); }
         else if (kind == 3) {
             t.setText("🙋 " + from + " quiere unirse al guild\nToca para aceptarlo");

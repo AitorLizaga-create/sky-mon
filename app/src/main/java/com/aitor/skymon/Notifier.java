@@ -64,6 +64,12 @@ public class Notifier extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        if (intent != null && ACTION_REPOST.equals(intent.getAction())) {           // han quitado el aviso de error deslizando: vuelve
+            String t = Game.prefs(c).getString("errNotiTitle", null);
+            if (t != null) errorNotify(c, t, Game.prefs(c).getString("errNotiText", ""));
+            return;
+        }
+        AlertJob.schedule(c, true);
         Data.load(c);
         Game g = Game.load(c);
         if (!g.hasPet()) return;
@@ -84,8 +90,38 @@ public class Notifier extends BroadcastReceiver {
         else if (g.sick != 0) { title = name + " está enfermo"; text = "Dale la medicina"; }
         else if (g.poops >= 3) { title = name + " ha hecho caca"; text = "Hay " + g.poops + " cacas: límpialas"; }
         g.saveQuiet(c);
-        if (title != null && !repeated(c, title)) notify(c, title, text);
+        if (g.dead == 0 && g.pendingEvolution < 0 && g.careMistakes > cm0) errorNotify(c, title, text);   // el de error se queda fijo hasta abrir el juego
+        else if (title != null && !repeated(c, title)) notify(c, title, text);
         schedule(c, g);
+    }
+
+    static final String ACTION_REPOST = "com.aitor.skymon.REPOST_ERROR";
+    static final int ERR_ID = 9;
+
+    /** Aviso de error de cuidado: fijo (no se quita deslizando) y, si aun asi lo quitan, vuelve a salir. Lo borra abrir el juego. */
+    static void errorNotify(Context c, String title, String text) {
+        channels(c);
+        Game.prefs(c).edit().putString("errNotiTitle", title).putString("errNotiText", text).apply();
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, ERR_ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent del = PendingIntent.getBroadcast(c, ERR_ID, new Intent(c, Notifier.class).setAction(ACTION_REPOST), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(c, CH)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(title)
+                .setContentText(text + " · abre Sky-Mon para quitar este aviso")
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pi)
+                .setDeleteIntent(del)
+                .build();
+        try { c.getSystemService(NotificationManager.class).notify(ERR_ID, n); } catch (SecurityException ignored) { }
+    }
+
+    /** Al abrir el juego: fuera el aviso de error. */
+    static void clearError(Context c) {
+        Game.prefs(c).edit().remove("errNotiTitle").remove("errNotiText").apply();
+        c.getSystemService(NotificationManager.class).cancel(ERR_ID);
     }
 
     /** El mismo aviso otra vez en menos de 20 min no se manda (evita rafagas si la alarma salta de mas). */
