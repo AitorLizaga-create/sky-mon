@@ -4020,6 +4020,22 @@ final class ClashCinematic extends View {
             groundCrack(c, x, gy + (th(seed + i) - 0.5f) * W * 0.01f, i % 2 == 0 ? -1 : 1, W * (0.05f + 0.06f * th(seed + i + 5)), u, seed * 10 + i, g);
     }
 
+    /** Pixeles de la superficie (para que las grietas solo se pinten sobre el suelo, nunca en el cielo). */
+    private int[] surfPix;
+    private boolean onGround(float x, float y) {
+        if (surface == null) return true;
+        int bw = surface.getWidth(), bh = surface.getHeight();
+        if (surfPix == null) { surfPix = new int[bw * bh]; surface.getPixels(surfPix, 0, bw, 0, 0, bw, bh); }
+        int W = getWidth(), H = getHeight();
+        float sc = Math.max(W / (float) bw, H / (float) bh), sw = bw * sc, sh = bh * sc;
+        float left = (W - sw) / 2 - (sw - W) * 0.15f;                       // igual que drawSurface
+        int ix = (int) ((x - left) / sc), iy = (int) ((y - (H - sh)) / sc);
+        if (ix < 0 || iy < 0 || ix >= bw || iy >= bh) return false;
+        int c0 = surfPix[iy * bw + ix];
+        int lum = (((c0 >> 16) & 255) * 3 + ((c0 >> 8) & 255) * 6 + (c0 & 255)) / 10;
+        return lum > 55;                                                     // el cielo es casi negro
+    }
+
     /** Grietas del suelo lunar donde chocan (RESISTE): pixel art que se abre mas cuanto mas lleno esta el aguante. */
     private void surfaceCracks(Canvas c, float cx, float gy, int W, long T) {
         float u = Math.max(2, Math.round(1.6f * d));
@@ -4044,11 +4060,12 @@ final class ClashCinematic extends View {
         while (sp > 0 && guard++ < 24) {
             float w = st[--sp], L = st[--sp], y = st[--sp], x = st[--sp];
             int steps = (int) (L / u * grow);
-            float drift = (r.nextFloat() - 0.5f) * 0.5f;
+            float drift = 0.05f + r.nextFloat() * 0.3f;                      // hacia abajo: el suelo, no el cielo
             for (int i = 0; i < steps; i++) {
                 x += dir * u;
                 if (r.nextFloat() < 0.35f + Math.abs(drift)) y += (drift + (r.nextFloat() - 0.5f) * 0.6f > 0 ? 1 : -1) * u;
                 float gx = Math.round(x / u) * u, gy2 = Math.round(y / u) * u;
+                if (!onGround(gx, gy2 - u) || !onGround(gx, gy2 + u)) break;       // se acaba al salirse del suelo
                 int ww = Math.max(1, Math.round(w * (1 - i / (float) Math.max(1, steps)) + 0.4f));
                 p.setColor(0x55000000); c.drawRect(gx, gy2 + ww * u, gx + u, gy2 + (ww + 1) * u, p);   // sombra
                 p.setColor(0xFFB4BCC4); c.drawRect(gx, gy2 - u, gx + u, gy2, p);                    // borde con luz
@@ -4066,11 +4083,14 @@ final class ClashCinematic extends View {
         for (float x = Math.round(xa / u) * u; x < xb; x += u) {
             float k = (x - xa) / Math.max(1, xb - xa);
             float w = Math.round(lerp(wa, wb, k) / u) * u;
-            float jit = (th((int) (x / u)) - 0.5f) * u * 2;
+            float cx0 = x / (u * 7); int ci = (int) Math.floor(cx0); float cf = cx0 - ci;
+            float jit = (lerp(th(ci), th(ci + 1), cf * cf * (3 - 2 * cf)) - 0.5f) * u * 3;   // borde que ondula suave, sin peine
             float top = Math.round((gy - w * 0.5f + jit) / u) * u;
+            if (!onGround(x, top - 2 * u) || !onGround(x, top + w)) continue;
             p.setColor(0xFF2A2E36); c.drawRect(x, top - u, x + u, top, p);                // borde levantado (sombra)
             p.setColor(0xFFB4BCC4); c.drawRect(x, top - 2 * u, x + u, top - u, p);        // cresta con luz
-            p.setColor(0xFF0E1014); c.drawRect(x, top, x + u, top + w, p);                 // el fondo del surco
+            p.setColor(0xFF3E444D); c.drawRect(x, top, x + u, top + w, p);                 // el fondo del surco
+            p.setColor(0xFF1E2228); c.drawRect(x, top, x + u, top + Math.max(u, Math.round(w * 0.45f / u) * u), p);   // sombra dentro
             p.setColor(0xFF3E444D); c.drawRect(x, top + w, x + u, top + w + u, p);
             if (th((int) (x / u) + 31) < 0.12f) {                                         // piedrecitas sueltas en el borde
                 p.setColor(0xFF7A828C); c.drawRect(x, top - 3 * u, x + 2 * u, top - 2 * u, p);
