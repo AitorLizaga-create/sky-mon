@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == PICK_AVATAR && res == RESULT_OK && data != null && data.getData() != null) Social.setAvatar(this, data.getData());
     }
-    private final TextView[] tabs = new TextView[8];
+    private final TextView[] tabs = new TextView[9];
     private int currentTab = -1;
     FrameLayout overlay;
     private SceneView scene;
@@ -729,10 +729,10 @@ public class MainActivity extends Activity {
         else dv.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
-    private void openTales() {
+    private void openTales(String chapter) {
         talesOrientation(true);
         FrameLayout.LayoutParams full = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        StoryView sv = new StoryView(this, new StoryView.Host() {
+        StoryView sv = new StoryView(this, chapter, new StoryView.Host() {
             @Override public void battle(int[] allies, int[] enemies, android.graphics.Bitmap bg, TalesView.ResultListener onResult) {
                 if (bg == null) bg = Data.areaBg(MainActivity.this, game.areaCur);
                 TalesView tv = new TalesView(MainActivity.this, allies, enemies, bg);
@@ -1331,7 +1331,7 @@ public class MainActivity extends Activity {
     }
 
     /** El modo Facil solo existe para la cuenta Sky; el resto juega siempre en Normal. */
-    static boolean easyAllowed(Context c) { return "Sky".equalsIgnoreCase(Cloud.name(c)); }
+    static boolean easyAllowed(Context c) { return true; }                // la dificultad la puede elegir cualquiera
     static boolean easy(Context c) { return easyAllowed(c) && "facil".equals(Game.prefs(c).getString("difficulty", "normal")); }
 
     interface OnPick { void picked(int which); }
@@ -1541,8 +1541,6 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         l.addView(title("Más"));
         l.addView(button("🛒 Tienda · 🪙 " + Social.coins(this), 0xFFD03A78, v -> { Sfx.tab(this); select(6); }));
-        if (prefs.getBoolean("tales", false))                // prototipo: se activa en Ajustes (viene apagado)
-            l.addView(button("⚔ Tales", 0xFF8A2E3A, v -> { Sfx.tab(this); openTales(); }));
         // Digimentales y armor
         l = fold(root, "💎 Digimentales", "dm", true);
         GridLayout dg = new GridLayout(this);
@@ -1637,7 +1635,8 @@ public class MainActivity extends Activity {
         l.addView(toggle("📳 Vibración", "vibration", true, on -> { if (on) Fx.medium(this); }), wrap());
         l.addView(toggle("Reducir temblor de pantalla", "reduceShake", false, null), wrap());
         l.addView(toggle("Reducir destellos (cambia el flash blanco por un tinte)", "reduceFlash", false, null), wrap());
-        l.addView(toggle("⚔ Modo Tales (prototipo de combate 3 contra 3)", "tales", false, on -> moreList.post(this::buildMoreList)), wrap());
+        if (isOwner())                                       // solo para la cuenta de Aitor: el boton sale a la derecha de Jugar
+            l.addView(toggle("⚔ Modo Tales", "tales", false, on -> moreList.post(() -> { rebuildNav(); buildMoreList(); })), wrap());
         l.addView(button("Servidor online: " + server().replace("https://", ""), Theme.BTN, v -> {
             android.widget.EditText in = new android.widget.EditText(this);
             in.setText(server());
@@ -1768,9 +1767,9 @@ public class MainActivity extends Activity {
     private View buildNav() {
         LinearLayout nav = new LinearLayout(this);
         nav.setBackgroundColor(CARD);
-        String[] icons = {"home", "map", "book", "gear", "guild", "social", "shop", "play"};
-        String[] names = {"Inicio", "Mapa", "Guía", "Más", "Guild", "Social", "Tienda", "Jugar"};
-        for (int i = 0; i < 8; i++) {
+        String[] icons = {"home", "map", "book", "gear", "guild", "social", "shop", "play", "tales"};
+        String[] names = {"Inicio", "Mapa", "Guía", "Más", "Guild", "Social", "Tienda", "Jugar", "Tales"};
+        for (int i = 0; i < 9; i++) {
             final int idx = i;
             final String ic = icons[i];
             TextView tv = new TextView(this) {
@@ -1812,6 +1811,18 @@ public class MainActivity extends Activity {
             tv.setPadding(0, 0, 0, (int) (8 * d));
             tv.setTextSize(10);
             tv.setTypeface(Theme.font());
+            if (idx == 8) {                       // Tales: a la derecha de Jugar, abre la lista de capitulos
+                tv.setTextColor(TEXT2);
+                tv.setOnClickListener(v -> {
+                    Sfx.tab(this);
+                    v.setScaleX(0.85f); v.setScaleY(0.85f);
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(3f)).start();
+                    showChapters();
+                });
+                tabs[i] = tv;
+                if (talesOn()) nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                continue;
+            }
             tv.setOnClickListener(v -> {
                 // Inicio cierra todo lo que haya abierto (estado, perfil, tienda, esperas online...) y vuelve a la pantalla principal
                 if (idx == 0 && Cloud.on(this)) {
@@ -1830,6 +1841,51 @@ public class MainActivity extends Activity {
             nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         }
         return nav;
+    }
+
+    /** Tales solo lo ve la cuenta de Aitor ("Sky"), y solo si lo activa en Ajustes. */
+    private boolean isOwner() { String n = Cloud.name(this); return n != null && n.trim().equalsIgnoreCase("Sky"); }
+    private boolean talesOn() { return isOwner() && prefs.getBoolean("tales", false); }
+
+    /** Vuelve a montar la barra de abajo (al activar o quitar Tales). */
+    private void rebuildNav() {
+        if (navBar == null || !(navBar.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) navBar.getParent();
+        int i = parent.indexOfChild(navBar);
+        ViewGroup.LayoutParams lp = navBar.getLayoutParams();
+        int vis = navBar.getVisibility();
+        parent.removeView(navBar);
+        navBar = buildNav();
+        navBar.setVisibility(vis);
+        parent.addView(navBar, i, lp);
+        parent.requestApplyInsets();
+    }
+
+    /** Lista de capitulos de Tales (orden.txt); cada uno empieza siempre desde el principio. */
+    private void showChapters() {
+        java.util.List<String> ids = new java.util.ArrayList<>(), titles = new java.util.ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("tales/historia/orden.txt"), "UTF-8"))) {
+            String l;
+            while ((l = r.readLine()) != null) if (!l.trim().isEmpty() && !l.trim().startsWith("#")) ids.add(l.trim());
+        } catch (Exception e) { /* sin orden */ }
+        if (ids.isEmpty()) ids.add("prologo");
+        for (String id : ids) {
+            String tt = id.substring(0, 1).toUpperCase() + id.substring(1);
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("tales/historia/" + id + ".txt"), "UTF-8"))) {
+                String l;
+                while ((l = r.readLine()) != null) if (l.trim().startsWith("@capitulo ")) { tt = l.trim().substring(10).trim(); break; }
+            } catch (Exception e) { /* nombre por defecto */ }
+            titles.add(tt);
+        }
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding((int) (16 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
+        AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < ids.size(); i++) {
+            final String id = ids.get(i);
+            list.addView(button(titles.get(i), 0xFF8A2E3A, v -> { Sfx.tab(this); if (dlg[0] != null) dlg[0].dismiss(); openTales(id); }), wrap());
+        }
+        dlg[0] = new AlertDialog.Builder(this).setTitle("Tales · Capítulos").setView(list).setNegativeButton("Cerrar", null).show();
     }
 
     /** Boton de abajo que se ilumina: la Tienda cuelga de "Más". */

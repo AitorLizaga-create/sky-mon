@@ -96,7 +96,11 @@ public class StoryView extends View {
     private final RectF rClose = new RectF(), rAuto = new RectF(), rLog = new RectF();
     private final List<RectF> rChoice = new ArrayList<>();
 
-    public StoryView(Context c, Host host) {
+    public StoryView(Context c, Host host) { this(c, host, null); }
+    public StoryView(Context c, String startChapter, Host host) { this(c, host, startChapter); }
+
+    /** Con un capitulo elegido empieza siempre desde el principio (no continua donde lo dejaste). */
+    public StoryView(Context c, Host host, String startChapter) {
         super(c);
         this.host = host;
         d = c.getResources().getDisplayMetrics().density;
@@ -108,11 +112,13 @@ public class StoryView extends View {
             while ((l = r.readLine()) != null) if (!l.trim().isEmpty() && !l.trim().startsWith("#")) order.add(l.trim());
         } catch (Exception e) { /* sin orden: un solo capitulo */ }
         if (order.isEmpty()) order.add("prologo");
+        if (startChapter != null && order.contains(startChapter))
+            prefs.edit().putString("story_file", startChapter).remove("story_pos").remove("story_bg").remove("story_slots").commit();
         String saved = prefs.getString("story_file", "");
         chapter = order.contains(saved) ? saved : order.get(0);
         load(chapter);
         // continuar donde lo dejaste
-        if (chapter.equals(saved)) {
+        if (chapter.equals(saved) && startChapter == null) {
             pos = Math.max(0, Math.min(lines.size(), prefs.getInt("story_pos", 0)));
             setBg(prefs.getString("story_bg", "negro"));
             String[] sl = prefs.getString("story_slots", "||").split("\\|", -1);

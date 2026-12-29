@@ -205,6 +205,21 @@ final class Icons {
                     }
                 break;
             }
+            case "tales": {
+                // espada en pixel art (Tales: el modo historia)
+                String[] art = {"..........KKW", ".........KBWK", "........KBWK.", ".......KBWK..", "......KBWK...", "..K..KBWK....", ".KGKKBWK.....", "..KGBWK......", "...KGK.......", "..KHKGK......", ".KHK.KGK.....", "KYK...K......", ".K..........."};
+                float cell = s / 13f, x0 = x - s / 2, y0 = y - s / 2;
+                Paint q = new Paint();
+                for (int yy = 0; yy < art.length; yy++)
+                    for (int xx = 0; xx < 13; xx++) {
+                        char ch = art[yy].charAt(xx);
+                        int col = ch == 'K' ? 0xFF0C0F16 : ch == 'W' ? 0xFFFFFFFF : ch == 'B' ? 0xFF8FB8E8 : ch == 'G' ? 0xFFF0B83A : ch == 'H' ? 0xFF8A4A2A : ch == 'Y' ? 0xFFFFE066 : 0;
+                        if (col == 0) continue;
+                        q.setColor(col);
+                        c.drawRect(x0 + xx * cell, y0 + yy * cell, x0 + (xx + 1) * cell + 0.5f, y0 + (yy + 1) * cell + 0.5f, q);
+                    }
+                break;
+            }
             case "guild": {
                 // aparato redondo en pixel art: el aro (R) se ilumina si hay algo nuevo y el centro es negro
                 String[] art = {
