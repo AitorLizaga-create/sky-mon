@@ -130,29 +130,35 @@ function entrada(id) {
   document.title = p.titulo + ' · Sky-Mon';
 }
 
-// ---- Digimon andando por la portada (sprites de la app)
-let walkTimer = 0;
+// ---- Digimon andando por la portada (sprites de la app; cada uno anda hacia donde mira)
+let walkTimer = 0, spriteIdx = null;
 function walkers() {
   clearInterval(walkTimer);
   const g = document.getElementById('ground');
   if (!g || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const crew = [[17, 9], [28, 13], [36, 13], [54, 13], [46, 17]];      // [id, fotogramas de andar]
+  if (!spriteIdx) { fetch('assets/sprites/index.json').then(r => r.json()).then(j => { spriteIdx = j; walkers(); }).catch(() => { spriteIdx = {}; walkers(); }); return; }
+  const crew = [17, 28, 36, 54, 46];
   const W = () => g.clientWidth;
-  const ws = crew.map(([id, n], i) => {
+  const ws = crew.map((id, i) => {
+    const e = spriteIdx[id] || {};
+    const right = e.src === 'up' || e.face === 'r';                        // hacia donde mira el sprite
+    const n = Array.isArray(e.walk) ? e.walk.length : (e.walk || 4);
     const im = new Image(); im.className = 'walker'; im.alt = ''; im.src = 'assets/sprites/' + id + '/walk_0.png';
     g.appendChild(im);
-    return { im, id, n, f: 0, x: W() * (0.15 + i * 0.2), v: 26 + i * 4 };
+    return { im, id, n, f: i % n, x: W() * (0.08 + i * 0.2), v: (right ? 1 : -1) * (70 + i * 9), t: 0, dur: Array.isArray(e.walk) ? e.walk : null };
   });
-  let last = performance.now(), acc = 0;
+  let last = performance.now();
   walkTimer = setInterval(() => {
-    const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now; acc += dt;
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     for (const w of ws) {
-      w.x -= w.v * dt;                                                     // los sprites del vpet miran a la izquierda
-      if (w.x < -120) w.x = W() + 40 + Math.random() * 120;
+      w.x += w.v * dt;
+      if (w.v > 0 && w.x > W() + 40) w.x = -140 - Math.random() * 160;
+      if (w.v < 0 && w.x < -140) w.x = W() + 40 + Math.random() * 160;
       w.im.style.transform = 'translateX(' + Math.round(w.x) + 'px)';
-      if (acc > 0.14) { w.f = (w.f + 1) % w.n; w.im.src = 'assets/sprites/' + w.id + '/walk_' + w.f + '.png'; }
+      w.t += dt * 1000;
+      const fd = w.dur ? Math.max(40, w.dur[w.f] || 80) : 110;           // la duracion de cada fotograma, como en la app
+      if (w.t >= fd) { w.t = 0; w.f = (w.f + 1) % w.n; w.im.src = 'assets/sprites/' + w.id + '/walk_' + w.f + '.png'; }
     }
-    if (acc > 0.14) acc = 0;
   }, 33);
 }
 
