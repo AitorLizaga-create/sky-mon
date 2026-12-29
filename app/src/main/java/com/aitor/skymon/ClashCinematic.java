@@ -43,7 +43,8 @@ final class ClashCinematic extends View {
     private static final long T_EX = 900, CHASE = 7400;
     private static final long T_CHARGE = T_EX + CHASE, T_BEAM = T_CHARGE + 600, T_BOOM = T_BEAM + 1600;
     private static final long T_SMASH = T_BOOM + 750, T_CRASH = T_SMASH + 2050, T_LAND = T_SMASH + 1150;
-    private static final long T_KCH = T_CRASH + 700, T_KFIRE = T_KCH + 1200, T_KWIDE = T_KFIRE + 900;
+    /** Al estrellarse sale arrastrado por el suelo (SLIDE), se levanta y luego carga el cañon. */
+    private static final long SLIDE = 950, T_KCH = T_CRASH + SLIDE + 750, T_KFIRE = T_KCH + 1200, T_KWIDE = T_KFIRE + 900;
     private static final long T_PUSH = T_KWIDE + 1200, T_BREAK = T_PUSH + 2800;
     private static final long T_HOLD = T_BREAK + 500, PUSH_CLOSE = 1100;
     // modo final
@@ -169,6 +170,7 @@ final class ClashCinematic extends View {
         sp.setFilterBitmap(false); sp.setAntiAlias(false); sp.setDither(false);
         stageT[0] = T_HOLD;
         px.setFilterBitmap(false); px.setAntiAlias(false); px.setDither(false);
+        pozoP.setFilterBitmap(false); pozoP.setAntiAlias(false);
         t.setTypeface(Theme.font()); t.setTextAlign(Paint.Align.CENTER);
         Random r = new Random(11);
         for (int i = 0; i < stX.length; i++) { stX[i] = r.nextFloat(); stY[i] = r.nextFloat(); stD[i] = 0.15f + r.nextFloat() * 0.85f; }
@@ -193,7 +195,8 @@ final class ClashCinematic extends View {
         if (cross(a, b, T_SMASH)) { Sfx.hit(c); Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_SMASH + 80)) Sfx.whoosh(c);
         if (cross(a, b, T_LAND)) Sfx.whoosh(c);                    // cae hacia la superficie
-        if (cross(a, b, T_CRASH)) { Sfx.bigboom(c); Fx.large(c); }
+        if (cross(a, b, T_CRASH)) { Sfx.bigboom(c); Sfx.talesImpacto(c); Fx.large(c); }
+        for (int k = 1; k <= 3; k++) if (cross(a, b, T_CRASH + k * 230)) { Sfx.crunch(c); Fx.medium(c); }   // arrastrandose por el suelo
         if (cross(a, b, T_KCH)) Sfx.auraOn(c);
         if (cross(a, b, T_KFIRE)) { Sfx.ondaOmega(c); Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, T_KWIDE + 300)) Sfx.whoosh(c);
@@ -402,6 +405,7 @@ final class ClashCinematic extends View {
         s = Math.max(s, decay(T, T_BOOM, 600, 16));
         s = Math.max(s, decay(T, T_SMASH, 350, 14));
         s = Math.max(s, decay(T, T_CRASH, 600, 16));
+        if (T >= T_CRASH && T < T_CRASH + SLIDE) s = Math.max(s, 7 * (1 - (T - T_CRASH) / (float) SLIDE));
         if (T >= T_KFIRE && T < T_KWIDE) s = Math.max(s, 6);
         if (T >= T_PUSH && T < T_BREAK) s = Math.max(s, 4);
         s = Math.max(s, decay(T, T_BREAK, 700, 18));
@@ -666,6 +670,7 @@ final class ClashCinematic extends View {
     private void drawLanding(Canvas c, int W, int H, long T, float dt) {
         camX = W / 2f; camY = H / 2f; camZ = 1; camVX = 0;
         float gx = W * 0.68f, gy = H * 0.80f, hEnd = H * 0.24f * kl;
+        float xi = gx - W * 0.34f;                                          // donde cae; luego se arrastra hasta gx
         // la camara gira: el borde de la luna (que venia a la derecha, en vertical) acaba siendo el suelo de abajo
         float rk = ease(Math.min(1, (T - T_LAND) / 650f)), rot = -90 * (1 - rk);
         spaceBg(c, W, H, T);
@@ -680,13 +685,13 @@ final class ClashCinematic extends View {
         if (T < T_CRASH) {
             float k = (T - T_LAND) / (float) (T_CRASH - T_LAND);
             p.setColor(((int) (130 * k * rk) << 24));                            // su sombra en el suelo, que crece
-            c.drawOval(new RectF(gx - W * 0.14f * k, gy - H * 0.012f * k, gx + W * 0.14f * k, gy + H * 0.014f * k), p);
+            c.drawOval(new RectF(xi - W * 0.14f * k, gy - H * 0.012f * k, xi + W * 0.14f * k, gy + H * 0.014f * k), p);
             c.restore();
             // el, en pantalla: llega por la izquierda (como venia volando) y baja en diagonal hasta el suelo
             float kk = (float) Math.pow(k, 1.4);
             float x0 = W * 0.16f, y0 = H * 0.36f;
-            float x = lerp(x0, gx, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.12f * kl, hEnd, kk);
-            float dx = gx - x0, dy = gy - y0, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
+            float x = lerp(x0, xi, kk), y = lerp(y0, gy, kk), hh = lerp(H * 0.12f * kl, hEnd, kk);
+            float dx = xi - x0, dy = gy - y0, dl = (float) Math.hypot(dx, dy); dx /= dl; dy /= dl;
             trail(c, x - dx * W * 0.7f, y - hh * 0.5f - dy * W * 0.7f, x, y - hh * 0.5f, hh * 0.35f, 0xFFFFE6A0);
             aura(c, x, y, hh, 0xFFFFF2B0, 0xFFFFFFFF, T, 0.6f);
             c.save();
@@ -696,14 +701,43 @@ final class ClashCinematic extends View {
             return;
         }
         long e = T - T_CRASH;
-        if (!landBurst) { landBurst = true; burstDebris(gx, gy, T, W); }
-        p.setColor(0x99181C26);                                                  // crater
-        c.drawOval(new RectF(gx - W * 0.24f, gy - H * 0.022f, gx + W * 0.24f, gy + H * 0.026f), p);
-        smoke(c, gx, gy - H * 0.04f, e, (int) (W * sF));
-        if (e > 250) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (e - 250) / 450f * 0.8f));
-        omegaAt(c, e < 380 ? "hurt" : "idle", e < 380 ? 3 : (omega != null ? omega.frameAt("idle", T, true) : 0), gx, gy, hEnd, false);
+        float sk = Math.min(1, e / (float) SLIDE);
+        float slide = 1 - (float) Math.pow(1 - sk, 2.2);                    // sale disparado y va frenando
+        float x = lerp(xi, gx, slide);
+        float u = Math.max(2, Math.round(1.6f * d));
+        if (!landBurst) { landBurst = true; burstDebris(xi, gy, T, W); }
+        if (sk < 1 && rnd.nextFloat() < 0.55f) addDebris(x - W * 0.02f, gy, T, W, false);   // piedras que levanta al arrastrarse
+        p.setColor(0x99181C26);                                                  // crater donde cae
+        c.drawOval(new RectF(xi - W * 0.16f, gy - H * 0.02f, xi + W * 0.16f, gy + H * 0.024f), p);
+        furrow(c, xi, x, gy, H * 0.045f, H * 0.02f, u);                           // el surco que deja
+        for (int i = 0; i < 6; i++) {                                            // grietas que salen del surco
+            float fx = lerp(xi, gx, th(i + 70) * 0.95f);
+            if (fx > x) continue;
+            groundCrack(c, fx, gy + (th(i + 71) - 0.5f) * H * 0.012f, th(i + 72) < 0.5f ? -1 : 1, W * (0.05f + 0.08f * th(i + 73)), u, 900 + i,
+                    Math.min(1, (e - (fx - xi) / (gx - xi) * SLIDE * 0.6f) / 300f));
+        }
+        groundCrack(c, xi, gy, -1, W * 0.14f, u, 950, Math.min(1, e / 250f));
+        groundCrack(c, xi, gy, 1, W * 0.10f, u, 951, Math.min(1, e / 250f));
+        smoke(c, xi, gy - H * 0.04f, e, (int) (W * sF));
+        for (int j = 0; j < 7; j++) {                                            // nubes de polvo que va dejando
+            long tj = j * 130L, age = e - tj;
+            if (age < 0 || tj > SLIDE) continue;
+            float pk = Math.min(1, tj / (float) SLIDE), px0 = lerp(xi, gx, 1 - (float) Math.pow(1 - pk, 2.2));
+            float rr = H * (0.03f + 0.07f * Math.min(1, age / 700f)), al = Math.max(0, 1 - age / 1100f);
+            p.setShader(new RadialGradient(px0, gy - rr * 0.5f, rr, ((int) (150 * al) << 24) | 0xA8ACB8, 0x00A8ACB8, Shader.TileMode.CLAMP));
+            c.drawCircle(px0, gy - rr * 0.5f, rr, p); p.setShader(null);
+        }
+        if (sk < 1) sparks(c, x + hEnd * 0.2f, gy - hEnd * 0.05f, (e % 240), hEnd * 0.5f, (int) (e / 240), 7);   // chispas del roce
+        long up = e - SLIDE;                                                     // se levanta
+        float lie = sk < 1 ? -78 : -78 * (1 - ease(Math.min(1, up / 380f)));
+        if (up > 380) aura(c, gx, gy, hEnd, 0xFFFFC860, 0xFFFFFFFF, T, Math.min(0.8f, (up - 380) / 400f * 0.8f));
+        c.save();
+        c.rotate(lie, x, gy - hEnd * 0.12f);                                     // tumbado mientras se arrastra
+        boolean standing = up > 380;
+        omegaAt(c, standing ? "idle" : "hurt", standing ? (omega != null ? omega.frameAt("idle", T, true) : 0) : 3, x, gy + (standing ? 0 : hEnd * 0.06f), hEnd, false);
+        c.restore();
         debris(c, T, dt, gy);
-        impact(c, gx, gy - H * 0.06f, e, W * 0.8f, 0xFFFFF0B0);
+        impact(c, xi, gy - H * 0.06f, e, W * 0.8f, 0xFFFFF0B0);
         c.restore();
     }
 
@@ -879,8 +913,8 @@ final class ClashCinematic extends View {
         c.translate(0, tilt);
         drawSurface(c, W, H, j);
         float gy = H * 0.72f, h = H * 0.15f * kl, ox = W * 0.36f, sx = W * 0.64f;
-        if (j >= J_S) cracks(c, sx, gy, W / 4, j);
-        if (j >= J_O) cracks(c, ox, gy, W / 4, j);
+        if (j >= J_S) jumpCracks(c, sx, gy, W, j - J_S, 30);
+        if (j >= J_O) jumpCracks(c, ox, gy, W, j - J_O, 40);
         if (j >= J_S && lastBurst < J_S) { burstDebris(sx, gy, j, W / 2); lastBurst = J_S; }
         if (j >= J_O && lastBurst < J_O) { burstDebris(ox, gy, j, W / 2); lastBurst = J_O; }
         debris(c, j, dt, gy);
@@ -2173,17 +2207,11 @@ final class ClashCinematic extends View {
         pixelFrame(c, r, u, ((int) (255 * in * (hot ? 1.4f : 1f)) << 24) | (hot ? 0xFFF0A0 : 0xE0701A), ((int) Math.min(255, 330 * in) << 24) | 0xFFE0A0);
         t.setTextSize(bs * 0.26f); t.setTextAlign(Paint.Align.CENTER); t.setColor(((int) Math.min(255, 380 * in) << 24) | (hot ? 0x5A2A00 : 0xFFFFFF));
         c.drawText("¡PULSA!", bx, by + bs * 0.09f, t);
-        // barra encima
-        float barW = Math.round(W * 0.28f / u) * u, barH = 4 * u;
-        RectF br = new RectF(bx - barW / 2, by - bs * 0.75f - barH, bx + barW / 2, by - bs * 0.75f);
-        pixelFrame(c, br, u, ((int) (200 * in) << 24) | 0x1E2228, ((int) Math.min(255, 330 * in) << 24) | 0xE2E8F0);
-        float fw = (barW - 2 * u) * Math.min(1, m2Meter);
-        p.setColor(((int) Math.min(255, 360 * in) << 24) | (m2Meter > 0.8f ? 0xFFFFFF : 0xFFB703));
-        c.drawRect(br.left + u, br.top + u, br.left + u + fw, br.bottom - u, p);
+        float hy = by - bs * 0.75f;                                         // sin barra: solo el aviso
         t.setTextSize(11 * d); t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(((int) (200 * in) << 24));
-        c.drawText("¡Pulsa muchas veces para hundirla!", bx, br.top - 6 * d, t);
+        c.drawText("¡Pulsa muchas veces para hundirla!", bx, hy, t);
         t.setStyle(Paint.Style.FILL); t.setColor(((int) Math.min(255, 360 * in) << 24) | 0xFFFFFF);
-        c.drawText("¡Pulsa muchas veces para hundirla!", bx, br.top - 6 * d, t);
+        c.drawText("¡Pulsa muchas veces para hundirla!", bx, hy, t);
     }
 
     /** Ciudad de noche: rascacielos con ventanas encendidas, alguna antena y una torre. */
@@ -3364,13 +3392,13 @@ final class ClashCinematic extends View {
             float pump = 1.4f + 0.5f * meter + decay(now, lastTap, 160, 0.4f);
             aura(c, ox, gy, h, 0xFFFFF2B0, 0xFFFFFFFF, T, pump);
             aura(c, sx, gy, h, 0xFF8A2BE2, 0xFFE0B0FF, T + 500, 1.6f + 0.2f * (float) Math.sin(T / 300.0));
-            cracks(c, cxm, gy, W / 3, T);
+            surfaceCracks(c, cxm, gy, W, T);
             omegaAt(c, "sword", 2 + (int) ((T / 90) % 2), ox, gy, h, true);
             ShadowFx.draw(c, sx, gy, h, T, 255, 0, now - lastTap < 60);
             float bx = cxm - h * 0.02f, by = gy - h * 0.55f;
             ball(c, bx, by, W * (0.035f + 0.01f * meter), T);
             spark(c, bx, by, W * 0.08f, W * 0.11f, T);
-            if (rnd.nextFloat() < 0.25f) addDebris(bx + (rnd.nextFloat() - 0.5f) * W * 0.25f, gy, T, W / 2, false);
+            if (rnd.nextFloat() < 0.4f) addDebris(bx + (rnd.nextFloat() - 0.5f) * W * 0.45f, gy, T, W, false);
             debris(c, T, dt, gy);
             if (now - lastTap < 200) impact(c, bx, by, now - lastTap, W * 0.06f, 0xFFFFFFFF);
             c.restore();
@@ -3378,7 +3406,7 @@ final class ClashCinematic extends View {
         drawButton(c, W, H, T, now);
     }
 
-    /** "¡RESISTE!": boton pixel art pequeño, abajo en el centro, con letras bien remarcadas y su barra encima. */
+    /** "¡RESISTE!": boton pixel art pequeño, abajo en el centro, con letras bien remarcadas (sin barra). */
     private void drawButton(Canvas c, int W, int H, long T, long now) {
         if (finishAt >= 0) { rButton.setEmpty(); return; }
         float k = ease((T - T_HOLD) / 300f);
@@ -3407,14 +3435,7 @@ final class ClashCinematic extends View {
         t.setStyle(Paint.Style.FILL); t.setColor(0xFFFFF4D6);
         c.drawText("¡RESISTE!", r.centerX(), ty, t);
         c.restore();
-        // barra de aguante: pixel, del mismo ancho que el boton
-        float mw = Math.round(bw * 1.1f / u) * u, mh = 4 * u, ml = Math.round((bcx - mw / 2) / u) * u, mtop = Math.round((rButton.top - 3 * u - mh) / u) * u;
-        pixelFrame(c, new RectF(ml, mtop, ml + mw, mtop + mh), u, 0xFF140A22, 0xFF000000);
-        float fw = Math.round((mw - 4 * u) * Math.max(0, Math.min(1, meter)) / u) * u;
-        if (fw > 0) {
-            p.setColor(0xFFFFE070); c.drawRect(ml + 2 * u, mtop + u, ml + 2 * u + fw, mtop + mh - u, p);
-            p.setColor(0xFFFFFFFF); c.drawRect(ml + 2 * u, mtop + u, ml + 2 * u + fw, mtop + 2 * u, p);
-        }
+        float mtop = rButton.top - 4 * d;
         if (now - lastTap < 1500) return;                                    // el aviso solo si llevas un rato sin pulsar
         t.setTextSize(10 * d);
         t.setStyle(Paint.Style.STROKE); t.setStrokeWidth(3 * d); t.setColor(0xDD000000);
@@ -3992,21 +4013,87 @@ final class ClashCinematic extends View {
         if (rnd.nextFloat() < 0.5f) lightning(c, hx, hy, hx + (rnd.nextFloat() - 0.5f) * pr * 4, hy + (rnd.nextFloat() - 0.5f) * pr * 4, 0xFFD9A0FF);
     }
 
-    private void cracks(Canvas c, float cx, float gy, int W, long T) {
-        Random r = new Random(5);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * d); p.setColor(0xCC20242E);
-        for (int i = 0; i < 9; i++) {
-            float x = cx, y = gy - 4 * d, a = (float) (Math.PI + r.nextFloat() * Math.PI);
-            Path pa = new Path(); pa.moveTo(x, y);
-            for (int s = 0; s < 5; s++) {
-                a += (r.nextFloat() - 0.5f) * 0.8f;
-                float len = W * 0.05f * (1 + meter);
-                x += (float) Math.cos(a) * len; y -= (float) Math.sin(a) * len * 0.25f;
-                pa.lineTo(x, y);
-            }
-            c.drawPath(pa, p);
+    /** Grietas al pegar el salto desde la luna: se abren a los dos lados de los pies. */
+    private void jumpCracks(Canvas c, float x, float gy, int W, long e, int seed) {
+        float u = Math.max(2, Math.round(1.6f * d)), g = Math.min(1, e / 250f);
+        for (int i = 0; i < 4; i++)
+            groundCrack(c, x, gy + (th(seed + i) - 0.5f) * W * 0.01f, i % 2 == 0 ? -1 : 1, W * (0.05f + 0.06f * th(seed + i + 5)), u, seed * 10 + i, g);
+    }
+
+    /** Grietas del suelo lunar donde chocan (RESISTE): pixel art que se abre mas cuanto mas lleno esta el aguante. */
+    private void surfaceCracks(Canvas c, float cx, float gy, int W, long T) {
+        float u = Math.max(2, Math.round(1.6f * d));
+        float g = 0.35f + 0.65f * Math.max(0, Math.min(1, meter));
+        for (int i = 0; i < 8; i++) {
+            int dir = i % 2 == 0 ? -1 : 1;
+            float len = W * (0.10f + 0.16f * th(i + 210)) * g;
+            groundCrack(c, cx + dir * W * 0.01f * i, gy + (th(i + 211) - 0.5f) * W * 0.02f, dir, len, u, 700 + i, 1);
         }
-        p.setStyle(Paint.Style.FILL);
+    }
+
+    /**
+     * Grieta en el suelo (pixel art, casi horizontal porque el suelo se ve de lado): hendidura carbon, borde de arriba
+     * iluminado y sombra debajo; se estrecha hacia la punta y suelta ramas.
+     */
+    private void groundCrack(Canvas c, float x0, float y0, int dir, float len, float u, int seed, float grow) {
+        if (grow <= 0) return;
+        Random r = new Random(seed);
+        float[] st = new float[40 * 4]; int sp = 0;
+        st[sp++] = x0; st[sp++] = y0; st[sp++] = len; st[sp++] = 3;
+        int guard = 0;
+        while (sp > 0 && guard++ < 24) {
+            float w = st[--sp], L = st[--sp], y = st[--sp], x = st[--sp];
+            int steps = (int) (L / u * grow);
+            float drift = (r.nextFloat() - 0.5f) * 0.5f;
+            for (int i = 0; i < steps; i++) {
+                x += dir * u;
+                if (r.nextFloat() < 0.35f + Math.abs(drift)) y += (drift + (r.nextFloat() - 0.5f) * 0.6f > 0 ? 1 : -1) * u;
+                float gx = Math.round(x / u) * u, gy2 = Math.round(y / u) * u;
+                int ww = Math.max(1, Math.round(w * (1 - i / (float) Math.max(1, steps)) + 0.4f));
+                p.setColor(0x55000000); c.drawRect(gx, gy2 + ww * u, gx + u, gy2 + (ww + 1) * u, p);   // sombra
+                p.setColor(0xFFB4BCC4); c.drawRect(gx, gy2 - u, gx + u, gy2, p);                    // borde con luz
+                p.setColor(0xFF16181E); c.drawRect(gx, gy2, gx + u, gy2 + ww * u, p);                // la hendidura
+                if (sp < st.length - 4 && r.nextFloat() < 0.07f && L > u * 8) {
+                    st[sp++] = x; st[sp++] = y + (r.nextBoolean() ? 1 : -1) * u; st[sp++] = (L - i * u) * (0.3f + 0.3f * r.nextFloat()); st[sp++] = Math.max(1, ww - 1);
+                }
+            }
+        }
+    }
+
+    /** Surco que deja al arrastrarse: hendidura oscura con el borde levantado y piedras a los lados. */
+    private void furrow(Canvas c, float xa, float xb, float gy, float wa, float wb, float u) {
+        if (xb - xa < u) return;
+        for (float x = Math.round(xa / u) * u; x < xb; x += u) {
+            float k = (x - xa) / Math.max(1, xb - xa);
+            float w = Math.round(lerp(wa, wb, k) / u) * u;
+            float jit = (th((int) (x / u)) - 0.5f) * u * 2;
+            float top = Math.round((gy - w * 0.5f + jit) / u) * u;
+            p.setColor(0xFF2A2E36); c.drawRect(x, top - u, x + u, top, p);                // borde levantado (sombra)
+            p.setColor(0xFFB4BCC4); c.drawRect(x, top - 2 * u, x + u, top - u, p);        // cresta con luz
+            p.setColor(0xFF0E1014); c.drawRect(x, top, x + u, top + w, p);                 // el fondo del surco
+            p.setColor(0xFF3E444D); c.drawRect(x, top + w, x + u, top + w + u, p);
+            if (th((int) (x / u) + 31) < 0.12f) {                                         // piedrecitas sueltas en el borde
+                p.setColor(0xFF7A828C); c.drawRect(x, top - 3 * u, x + 2 * u, top - 2 * u, p);
+            }
+        }
+    }
+
+    /** Una roca en pixel art (de pozo_rocas.png) que gira a saltos de 90 grados; tamaño = diametro en pantalla. */
+    private static final int[] ROCK_SZ = {5, 8, 11, 14, 18, 23, 29, 36, 44, 56, 68};
+    private void rockSprite(Canvas c, float x, float y, float size, int seed, long T, int alpha) {
+        if (pozoRocks == null) pozoRocks = Data.bitmap(getContext(), "tales/fondos/pozo_rocas.png");
+        if (pozoRocks == null || alpha <= 0) return;
+        float ps = Math.max(2, Math.round(getWidth() / 380f));           // tamaño de un pixel de la roca
+        int k = 0;
+        while (k < ROCK_SZ.length - 1 && ROCK_SZ[k + 1] * ps <= size) k++;
+        float cs = 72 * ps;
+        c.save();
+        c.translate(Math.round(x / ps) * ps, Math.round(y / ps) * ps);
+        c.rotate(((T / 120 + seed) % 4) * 90);
+        if ((seed & 1) == 1) c.scale(-1, 1);
+        pozoP.setAlpha(alpha); pozoP.setColor((alpha << 24) | 0xFFFFFF);
+        c.drawBitmap(pozoRocks, new Rect(k * 72, 0, k * 72 + 72, 72), new RectF(-cs / 2, -cs / 2, cs / 2, cs / 2), pozoP);
+        c.restore();
     }
 
     private void burstDebris(float x, float gy, long T, int W) { for (int i = 0; i < 26; i++) addDebris(x, gy, T, W, true); }
@@ -4015,19 +4102,20 @@ final class ClashCinematic extends View {
         int i = dbN < dbX.length ? dbN++ : rnd.nextInt(dbX.length);
         dbX[i] = x + (rnd.nextFloat() - 0.5f) * W * 0.1f; dbY[i] = gy - 4 * d;
         dbVX[i] = (rnd.nextFloat() - 0.5f) * W * (burst ? 1.4f : 0.3f);
-        dbVY[i] = -(burst ? 0.6f + rnd.nextFloat() : 0.25f + rnd.nextFloat() * 0.4f) * W;
-        dbS[i] = (2 + rnd.nextFloat() * 5) * d; dbT[i] = T;
+        dbVY[i] = -(burst ? 0.6f + rnd.nextFloat() : T >= T_HOLD ? 0.04f + rnd.nextFloat() * 0.10f : 0.15f + rnd.nextFloat() * 0.3f) * W;
+        if (!burst && T >= T_HOLD) dbVX[i] *= 0.3f;
+        float q = rnd.nextFloat();                                       // muchas pequeñas, algunas medianas y pocas grandes
+        dbS[i] = W * (q < 0.6f ? 0.004f + rnd.nextFloat() * 0.006f : q < 0.92f ? 0.010f + rnd.nextFloat() * 0.010f : 0.020f + rnd.nextFloat() * 0.016f); dbT[i] = T;
     }
 
     private void debris(Canvas c, long T, float dt, float gy) {
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < dbN; i++) {
             if (T - dbT[i] > 1800) continue;
-            dbVY[i] += getWidth() * 1.2f * dt * (T >= T_HOLD ? -0.35f : 1);   // en el choque final suben (como en Dragon Ball)
+            dbVY[i] += getWidth() * 1.2f * dt * (T >= T_HOLD ? -0.10f : 1);   // en el choque final suben despacio (como en Dragon Ball)
             dbX[i] += dbVX[i] * dt; dbY[i] += dbVY[i] * dt;
             int a = (int) (255 * Math.max(0, 1 - (T - dbT[i]) / 1800f));
-            p.setColor((a << 24) | 0x9A9AA8);
-            c.drawRect(dbX[i] - dbS[i], dbY[i] - dbS[i], dbX[i] + dbS[i], dbY[i] + dbS[i], p);
+            rockSprite(c, dbX[i], dbY[i], dbS[i] * 2.2f, i, T, a);
         }
     }
 }
