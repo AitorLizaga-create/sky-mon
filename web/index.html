@@ -2,40 +2,37 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#101828">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Sky-Mon">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0F1E">
+<meta name="description" content="Sky-Mon: cría a tu Digimon virtual en el móvil. Descarga la app para Android, novedades, tutoriales y blog.">
 <link rel="icon" href="icon-192.png">
-<title>Sky-Mon</title>
-<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Sky-Mon · Tu Digimon virtual</title>
+<link rel="stylesheet" href="portal.css">
+<script>/* la app web instalada en el movil abre directamente el juego */ if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) location.replace("jugar.html");</script>
 </head>
 <body>
-<div id="app">
-  <main id="pages">
-    <section id="p-home" class="page">
-      <header class="head">
-        <div class="logo">SKY-MON</div>
-        <div id="headName" class="hname">Cargando…</div>
-        <div id="headEvo" class="hevo"></div>
-      </header>
-      <div class="scenebox"><canvas id="scene"></canvas><div id="banner"></div></div>
-      <div id="buttons" class="buttons"></div>
-      <canvas id="stats"></canvas>
-    </section>
-    <section id="p-map" class="page"></section>
-    <section id="p-guide" class="page"></section>
-    <section id="p-more" class="page"></section>
-  </main>
-  <nav id="nav"></nav>
-  <div id="overlay"></div>
-</div>
-<script src="icons.js"></script>
-<script src="game.js"></script>
-<script src="app.js"></script>
+<header class="top">
+  <a class="brand" href="#/"><img src="icon-192.png" alt=""><span>SKY-MON</span></a>
+  <nav class="menu" id="menu">
+    <a href="#/" data-r="">Inicio</a>
+    <a href="#/descargar" data-r="descargar">Descargar</a>
+    <a href="#/noticias" data-r="noticias">Noticias</a>
+    <a href="#/tutoriales" data-r="tutoriales">Tutoriales</a>
+    <a href="#/blog" data-r="blog">Blog</a>
+    <a href="#/redes" data-r="redes">Redes</a>
+  </nav>
+</header>
+
+<main id="view"></main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand"><img src="icon-192.png" alt=""><span>SKY-MON</span></div>
+    <p>Sky-Mon es un proyecto fan sin ánimo de lucro. Digimon y sus personajes pertenecen a Bandai y Toei Animation.</p>
+    <p class="foot-links"><a href="#/descargar">Descargar</a> · <a href="#/noticias">Noticias</a> · <a href="#/tutoriales">Tutoriales</a> · <a href="#/blog">Blog</a> · <a href="#/redes">Redes</a></p>
+  </div>
+</footer>
+<script src="portal.js"></script>
 </body>
 </html>

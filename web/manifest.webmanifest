@@ -2,7 +2,7 @@
   "name": "Sky-Mon",
   "short_name": "Sky-Mon",
   "description": "Tu vpet Digimon en el móvil",
-  "start_url": "./",
+  "start_url": "jugar.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

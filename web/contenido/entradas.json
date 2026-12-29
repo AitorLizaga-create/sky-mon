@@ -1,0 +1,101 @@
+{
+  "_ayuda": "Cada entrada: id (sin espacios), tipo (noticia | tutorial | blog), titulo, fecha (AAAA-MM-DD), resumen, cuerpo (texto con ## titulos, - listas, **negrita**, [enlace](url), ![imagen](ruta)). Las mas nuevas se ven primero.",
+  "entradas": [
+    {
+      "id": "modo-facil-para-todos",
+      "tipo": "noticia",
+      "fecha": "2026-12-29",
+      "titulo": "Modo Fácil para todos y barras de vida más limpias",
+      "resumen": "Ya puedes elegir la dificultad en Ajustes, y los combates se ven más limpios.",
+      "cuerpo": "## Elige tu dificultad\nEn **Más > Ajustes > Dificultad** ahora cualquiera puede pasar a **Fácil**. En Fácil ves los errores de cuidado que llevas y a qué Digimon va a digievolucionar el tuyo. Si prefieres el reto de siempre, déjalo en **Normal**.\n\n## Barras de vida sin números\nLas barras de vida de los combates ya no enseñan los números: solo la barra, como en los vpet de toda la vida. Así te fijas en la pelea y no en la calculadora."
+    },
+    {
+      "id": "nuevo-esfuerzo",
+      "tipo": "noticia",
+      "fecha": "2026-12-28",
+      "titulo": "Nueva estadística: el Esfuerzo",
+      "resumen": "Cuatro corazones azules que se llenan combatiendo y que piden las digievoluciones más fuertes.",
+      "cuerpo": "Tu Digimon tiene una estadística nueva en **Estado**: el **Esfuerzo**, con 4 corazones azules debajo del Hambre y la Fuerza.\n\n## Cómo funciona\n- **Sube combatiendo:** cada combate le da un corazón, gane o pierda, hasta 4.\n- **Baja con el tiempo:** mientras está despierto va perdiendo corazones poco a poco (más despacio que el hambre). Dormido no baja.\n- **Al digievolucionar** vuelve a 0.\n\n## Para qué sirve\nLas digievoluciones más fuertes de cada Digimon piden Esfuerzo. Se mira justo en el momento de digievolucionar, así que **combate un poco antes** para llegar con los corazones llenos. Lo verás en la Guía de evoluciones como «esfuerzo 3+»."
+    },
+    {
+      "id": "guild-menciones-avisos",
+      "tipo": "noticia",
+      "fecha": "2026-12-28",
+      "titulo": "Menciones en el Guild y avisos en el móvil",
+      "resumen": "Menciona a tus compañeros con @ y recibe un aviso cuando te reten.",
+      "cuerpo": "## Menciones con @\nEn el chat del Guild hay un botón **@** para mencionar a un compañero. La mención se resalta en el chat y a esa persona le llega un **aviso al móvil**, aunque no tenga la app abierta.\n\n## Avisos de retos\nCuando un amigo te reta, te llega una notificación. Tócala y vas directo al reto.\n\n## Avisos de cuidado\nSi tu Digimon necesita algo, el aviso se queda en la barra del móvil hasta que entres en la app a atenderlo, para que no se te pase."
+    },
+    {
+      "id": "requisitos-digievolucion",
+      "tipo": "noticia",
+      "fecha": "2026-12-28",
+      "titulo": "Requisitos de digievolución renovados",
+      "resumen": "Cada camino tiene sus propios requisitos, y al digievolucionar empiezas de cero.",
+      "cuerpo": "Hemos revisado **todos** los requisitos de digievolución. Ahora cada camino que sale de un Digimon pide algo distinto:\n\n- **Los más fuertes** piden más entrenos, más combates y más porcentaje de victorias, con pocos errores.\n- **Los menos fuertes** se consiguen cuidándolo muy bien, casi sin errores.\n- **Los oscuros** piden entrenos y victorias altos… pero también **errores**.\n\nAdemás, al digievolucionar se reinician el nivel, los combates, las victorias, los entrenos y los errores: cada etapa se juega desde el principio.\n\nConsulta lo que pide cada uno en la pestaña **Guía**."
+    },
+    {
+      "id": "llega-mastemon",
+      "tipo": "noticia",
+      "fecha": "2026-12-28",
+      "titulo": "Llega Mastemon",
+      "resumen": "Un nuevo Jogress entre Angewomon y Lady Devimon, con camino hacia Ofanimon Falldown Mode y Ordinemon.",
+      "cuerpo": "**Mastemon** ya está en Sky-Mon, con todas sus animaciones: andar, atacar, ganar, recibir golpes y dormir.\n\n## Cómo conseguirlo\nEs un **Jogress** de **Angewomon** y **Lady Devimon**: pelead online con un amigo y aceptad los dos la fusión.\n\n## Y después\nMastemon puede digievolucionar a **Ofanimon Falldown Mode** (3+ errores, 40+ entrenos y 20+ combates con 80% de victorias), y este a **Ordinemon**."
+    },
+    {
+      "id": "combates-libres-justos",
+      "tipo": "noticia",
+      "fecha": "2026-12-28",
+      "titulo": "Combates libres más justos",
+      "resumen": "Los rivales de combate libre ya no salen siempre a nivel máximo.",
+      "cuerpo": "En **Combate libre** el rival sigue siendo de la misma etapa que tu Digimon, pero ahora su nivel es **aleatorio** y se ajusta al tuyo: como mucho, un nivel por encima. Se acabaron las palizas a un Koromon recién nacido."
+    },
+    {
+      "id": "instalar-sky-mon",
+      "tipo": "tutorial",
+      "fecha": "2026-12-29",
+      "titulo": "Cómo instalar Sky-Mon en Android",
+      "resumen": "Descarga el archivo, permite la instalación y listo. Las actualizaciones llegan solas.",
+      "cuerpo": "Sky-Mon no está en Google Play: se instala con un archivo **APK** que descargas desde esta página. Funciona en **Android 8 o superior**.\n\n## 1. Descarga\nPulsa **Descargar para Android** al principio de la página desde tu móvil. Se baja el archivo **SkyMon.apk**.\n\n## 2. Permite la instalación\nAl abrir el archivo, Android te pedirá permiso para instalar apps desde tu navegador (sale como **Instalar apps desconocidas**). Actívalo solo para ese navegador y vuelve atrás.\n\n## 3. Instala\nPulsa **Instalar**. Si Play Protect te avisa de que no conoce la app, elige **Instalar de todas formas**: pasa con todas las apps que no vienen de Google Play.\n\n## 4. Crea tu cuenta\nAl entrar, crea una cuenta con un nombre y una contraseña. Tu partida se guarda en la nube, así que no la pierdes si cambias de móvil.\n\n## Actualizaciones\nNo hace falta volver aquí: la app te avisa cuando hay versión nueva y se actualiza sola. También puedes buscarla tú en **Más > Buscar actualizaciones**."
+    },
+    {
+      "id": "primeros-pasos",
+      "tipo": "tutorial",
+      "fecha": "2026-12-29",
+      "titulo": "Primeros pasos: cuida a tu Digimon",
+      "resumen": "Hambre, fuerza, esfuerzo, cacas, sueño y errores: todo lo que necesitas saber el primer día.",
+      "cuerpo": "## Elige un huevo\nEmpiezas eligiendo un huevo. De él sale un Bebé que irá creciendo y digievolucionando según cómo lo cuides.\n\n## Los corazones\nEn **Estado** tienes tres filas de corazones:\n- **Hambre** (amarillos): dale **carne** con **Comer**.\n- **Fuerza** (rojos): dale una **vitamina** o **entrénalo**.\n- **Esfuerzo** (azules): sube **combatiendo** y baja con el tiempo.\n\nNo le des de comer cuando está lleno: también cuenta.\n\n## Cacas y enfermedades\nLimpia las cacas con **Limpiar**. Si pierde muchos combates puede ponerse enfermo: usa **Curar**.\n\n## A dormir\nLos Bebé I no duermen, pero a partir de ahí tu Digimon se va a dormir por la noche. Cuando tenga sueño, **apaga la luz**.\n\n## Los errores\nSi te llama (le falta comida, fuerza o que le apagues la luz) y no le atiendes en **2 horas**, suma un **error de cuidado**. Los errores deciden en qué digievoluciona, y si acumula demasiados puede morir.\n\n## Trucos\n- Si te vas a desconectar un tiempo, usa **Congelar**: no pasará hambre ni hará caca.\n- En **Más > Ajustes > Dificultad > Fácil** ves los errores que llevas y a qué va a digievolucionar."
+    },
+    {
+      "id": "como-digievolucionar",
+      "tipo": "tutorial",
+      "fecha": "2026-12-29",
+      "titulo": "Cómo funciona la digievolución",
+      "resumen": "Qué cuenta para digievolucionar y cómo saber a qué Digimon vas a llegar.",
+      "cuerpo": "Tu Digimon digievoluciona cuando pasa el tiempo de su etapa. En ese momento se mira cómo lo has cuidado y se elige el primer camino cuyos requisitos cumples.\n\n## Qué cuenta\n- **Errores de cuidado**\n- **Entrenos**\n- **Combates** y **porcentaje de victorias**\n- **Esfuerzo** (solo algunos caminos)\n\nTodo esto se reinicia al digievolucionar: cada etapa empieza de cero.\n\n## La Guía de evoluciones\nEn la pestaña **Guía** tienes todos los Digimon. En cada uno ves **de dónde viene**, **a qué evoluciona** y qué pide cada camino.\n\n## Otras formas de digievolucionar\n- **Armor Digievolución:** con un **Digimental**. Los consigues ganando combates, sobre todo contra los jefes del mapa, y se gastan al usarlos.\n- **Jogress:** dos Digimon compatibles se fusionan al pelear online. Mira el siguiente tutorial."
+    },
+    {
+      "id": "combates-y-aventura",
+      "tipo": "tutorial",
+      "fecha": "2026-12-29",
+      "titulo": "Combates, entrenos y aventura",
+      "resumen": "Entrena, pelea en combate libre y recorre las zonas del mapa hasta su jefe.",
+      "cuerpo": "## Entrenar\nAl entrenar juegas un minijuego. Según lo bien que lo hagas sumas de **+0,2** a **+1** entreno (¡PERFECTO!). Entrenar también le sube la fuerza.\n\n## Combate libre\nEn **Pelear > Combate libre** te enfrentas a un Digimon de su misma etapa. Ganes o pierdas suma un combate y un corazón de Esfuerzo, y gana experiencia para subir de nivel.\n\n## Aventura\nEn **Mapa** tienes las zonas de aventura, desde la **Pradera Inicial** hasta el **Núcleo Digital**. En cada zona:\n- Elige **Pelear > Aventura** y gana **3 combates** para llegar al **jefe** de la zona.\n- Vence al jefe y pasas a la siguiente zona (desde el Mapa puedes volver a las anteriores).\n- Ganando combates puedes conseguir **Digimentals** para la Armor Digievolución (los jefes los sueltan más a menudo).\n- Pelear en zonas también suma entrenos.\n\n## Modo Arcade\nSi solo te apetece pelear, prueba el **Modo Arcade** desde **Pelear**."
+    },
+    {
+      "id": "jugar-con-amigos",
+      "tipo": "tutorial",
+      "fecha": "2026-12-29",
+      "titulo": "Juega con amigos: online, Jogress y Guild",
+      "resumen": "Combates online con código, fusiones Jogress, amigos, retos y el chat del Guild.",
+      "cuerpo": "## Combate online\n1. Uno entra en **Pelear** y elige **Online: crear sala**. La app le da un **código de 6 números**.\n2. Se lo pasa a su amigo, que elige **Online: unirme con un código** y lo escribe.\n3. ¡A pelear!\n\n## Jogress\nSi vuestros Digimon pueden fusionarse, al empezar el combate online os saldrá la opción. Si los dos elegís **Sí, Jogress**, digievolucionan juntos.\n\n## Social\nEn **Social** tienes a tus amigos. Desde ahí puedes **retarles**, y les llega un aviso al móvil.\n\n## Guild\nÚnete a un Guild o crea el tuyo para charlar con más jugadores. Usa el botón **@** para mencionar a alguien y que le llegue un aviso."
+    },
+    {
+      "id": "bienvenida",
+      "tipo": "blog",
+      "fecha": "2026-12-29",
+      "titulo": "Bienvenidos al portal de Sky-Mon",
+      "resumen": "Este es el nuevo hogar de Sky-Mon: descargas, novedades, tutoriales y más.",
+      "cuerpo": "¡Hola! Este es el nuevo portal de **Sky-Mon**.\n\nAquí vas a encontrar:\n- El **enlace de descarga**, siempre con la última versión.\n- Las **noticias** de cada actualización.\n- **Tutoriales** para sacarle todo el partido a tu Digimon.\n- Este **blog**, donde iré contando cómo avanza el proyecto.\n\nMuy pronto también enlazaré aquí mis redes. ¡Nos vemos en el Mundo Digital!"
+    }
+  ]
+}
