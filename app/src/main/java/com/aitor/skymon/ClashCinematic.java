@@ -55,6 +55,8 @@ final class ClashCinematic extends View {
     private static final float SHO = 0.16f;                          // tamaño de Omegamon en el tiroteo
     /** Tras la caida: Omegamon de espaldas mira la Tierra, respirando fuerte. */
     private static final long WATCH = 7200, F_DONE = 22100 + WATCH;   // 22100 = F_END
+    /** Primero Omegamon de espaldas lo ve caer (F_FALL..F_FALL2) y despues la bola cayendo que habla (hasta F_DONE). */
+    private static final long F_FALL2 = 15300 + WATCH;
     private static final long F_SWORD = 5800, F_STEP = 6800, F_STEP_LEN = 1300, F_RISE = 10700, F_DASH = 13200, F_SLASH = 14800, F_FALL = 15300, F_END = 22100;
     private static final long[] F_CLASH = {900, 1800, 2700, 3500, 4300, 5100};
     private static final long QTE_WIN = 280;                  // margen (ms) para acertar el "¡GOLPE!"
@@ -828,8 +830,8 @@ final class ClashCinematic extends View {
         for (int k = 0; k < 3; k++) if (cross(a, b, F_STEP + k * F_STEP_LEN)) { Sfx.shing(c, 1.15f - k * 0.25f); if (k == 2) Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, F_DASH)) { Sfx.whoosh(c); Sfx.auraOn(c); }
         if (cross(a, b, F_SLASH + 60)) { Sfx.shing(c, 0.5f); Fx.large(c); }   // el espadazo: un solo "piaum" grave
-        if (onlyFall && cross(a, b, F_FALL)) naveId = Sfx.nave(c);
-        if (cross(a, b, F_END - 500)) { Sfx.stopLoop(naveId); naveId = 0; }
+        if (cross(a, b, F_FALL2)) { Sfx.stopLoop(naveId); naveId = Sfx.nave(c); }
+        if (cross(a, b, F_DONE - 500)) { Sfx.stopLoop(naveId); naveId = 0; }
     }
 
     private float shakeFinal(long T) {
@@ -837,7 +839,7 @@ final class ClashCinematic extends View {
         for (long at : F_CLASH) s = Math.max(s, decay(T, at, 500, 8));
         for (int k = 0; k < 3; k++) s = Math.max(s, decay(T, F_STEP + k * F_STEP_LEN, 400, 6 + k * 5));
         s = Math.max(s, decay(T, F_SLASH + 60, 600, 18));
-        if (T >= F_FALL) s = Math.max(s, 2 + 6 * ease((T - F_FALL) / 6000f));
+        if (T >= F_FALL2) s = Math.max(s, 2 + 6 * ease((T - F_FALL2) / 6000f));
         return s;
     }
 
@@ -862,8 +864,8 @@ final class ClashCinematic extends View {
         if (T < F_SWORD) { drawEarthSky(c, W, H, T); return; }
         if (T < F_RISE || T >= F_DASH) { if (T < F_FALL) { drawSword(c, W, H, T); return; } }
         else { drawRise(c, W, H, T); return; }
-        if (T >= F_END) { drawWatch(c, W, H, T - F_END); return; }
-        drawFall(c, W, H, T);
+        if (T < F_FALL2) { drawWatch(c, W, H, T - F_FALL); return; }
+        drawFall(c, W, H, T - WATCH);                                   // la caida usa su propio reloj (F_FALL..F_END)
     }
 
     /** En la superficie de la luna, al acabar de hablar: la Sombra pega un super salto hacia arriba y luego Omegamon. */
@@ -948,13 +950,13 @@ final class ClashCinematic extends View {
         if (cross(a, b, 60)) { Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, 750)) { Sfx.auraOn(c); Music.aura(c, true); }
         if (cross(a, b, D_DASH)) Sfx.whoosh(c);
-        if (cross(a, b, D_LOCK)) { Sfx.talesChoque(c); Sfx.talesImpacto(c); Fx.large(c); }
+        if (cross(a, b, D_LOCK)) { Sfx.talesBum(c); Sfx.talesImpacto(c); Fx.large(c); }
         if (cross(a, b, D_LOCK + 450)) { Sfx.crunch(c); Fx.medium(c); }
         if (cross(a, b, D_BREAK)) { Sfx.talesImpacto(c); Sfx.whoosh(c); Fx.large(c); }
         for (int k = 0; k < D_PP_N; k++) {                            // intercambio de golpes
             long t0 = D_PP0 + k * D_PP_LEN;
             if (cross(a, b, t0 + 20)) Sfx.whoosh(c);
-            if (cross(a, b, t0 + 300)) { Sfx.talesImpacto(c); if (k % 2 == 0) Sfx.shing(c, 0.9f); else Sfx.talesTajo(c); Fx.large(c); }
+            if (cross(a, b, t0 + 300)) { Sfx.talesImpacto(c); Sfx.talesBum(c); Fx.large(c); }
             if (cross(a, b, t0 + 820)) Sfx.auraOn(c);
         }
         if (cross(a, b, D_EXT0)) Sfx.whoosh(c);
@@ -962,28 +964,28 @@ final class ClashCinematic extends View {
         if (cross(a, b, D_EXT_HIT)) { Sfx.talesImpacto(c); Fx.large(c); }
         if (cross(a, b, D_EXT_HIT + 500)) Sfx.crunch(c);
         if (cross(a, b, D_EXT_HIT + 900)) Sfx.crunch(c);
-        if (cross(a, b, D_EXT_BREAK)) { Sfx.talesChoque(c); Sfx.crystal(c); Fx.large(c); }
+        if (cross(a, b, D_EXT_BREAK)) { Sfx.talesBum(c); Sfx.crystal(c); Fx.large(c); }
         if (cross(a, b, D_EXT_BACK)) Sfx.whoosh(c);
-        if (cross(a, b, D_GRAB)) { Sfx.talesChoque(c); Fx.large(c); }
+        if (cross(a, b, D_GRAB)) { Sfx.talesBum(c); Fx.large(c); }
         if (cross(a, b, D_GRAB + 300)) Sfx.whoosh(c);
         if (cross(a, b, D_GRAB + 650)) Sfx.whoosh(c);
         if (cross(a, b, D_THROW)) { Sfx.talesGolpeFuerte(c); Sfx.whoosh(c); Fx.large(c); }
         if (cross(a, b, D_TELE)) Sfx.whoosh(c);
-        if (cross(a, b, D_SLAM)) { Sfx.talesImpacto(c); Sfx.talesTajo(c); Fx.large(c); }
-        if (cross(a, b, D_SPIN)) { Sfx.shing(c, 1.2f); Sfx.auraOn(c); }
+        if (cross(a, b, D_SLAM)) { Sfx.talesImpacto(c); Sfx.talesBum(c); Fx.large(c); }
+        if (cross(a, b, D_SPIN)) Sfx.auraOn(c);
         if (cross(a, b, D_SPIN + 300)) Sfx.whoosh(c);
-        if (cross(a, b, D_CLASH2)) { Sfx.talesImpacto(c); Sfx.talesChoque(c); Fx.large(c); }
+        if (cross(a, b, D_CLASH2)) { Sfx.talesImpacto(c); Sfx.talesBum(c); Fx.large(c); }
         for (float[] e : D_TP) {
             long at = (long) e[0];
             if (cross(a, b, at - 120)) Sfx.whoosh(c);
-            if (cross(a, b, at)) { if (((int) e[3]) == 0) Sfx.talesChoque(c); else Sfx.talesTajo(c); Fx.medium(c); }
+            if (cross(a, b, at)) { Sfx.talesBum(c); Fx.medium(c); }
         }
         if (cross(a, b, D_TPBIG - 120)) Sfx.whoosh(c);
-        if (cross(a, b, D_TPBIG)) { Sfx.talesChoque(c); Sfx.talesImpacto(c); Fx.large(c); }
+        if (cross(a, b, D_TPBIG)) { Sfx.talesBum(c); Sfx.talesImpacto(c); Fx.large(c); }
         for (int i = 0; i < D_NBALL; i++) {
             long at = D_BAR0 + i * D_BALL_GAP;
             if (cross(a, b, at)) Sfx.rayoSombra(c);
-            if (cross(a, b, at + D_BALL_FLY)) { Sfx.shing(c, 1.3f + (i % 3) * 0.1f); Fx.small(c); }
+            if (cross(a, b, at + D_BALL_FLY)) { Sfx.talesGolpe(c); Fx.small(c); }
         }
         if (cross(a, b, D_CAN)) Sfx.auraOn(c);
         if (cross(a, b, D_CANFIRE)) { Sfx.ondaOmega(c); Sfx.rayoOmega(c); }
@@ -992,7 +994,7 @@ final class ClashCinematic extends View {
         for (int i = 0; i < D_EC.length; i++) {
             long at = (long) D_EC[i][0];
             if (cross(a, b, at - 150)) Sfx.whoosh(c);
-            if (cross(a, b, at)) { if (i == D_EC.length - 1) { Sfx.talesChoque(c); Sfx.talesImpacto(c); Fx.large(c); } else { Sfx.trueno(c); Sfx.talesChoque(c); Fx.medium(c); } }
+            if (cross(a, b, at)) { if (i == D_EC.length - 1) { Sfx.talesBum(c); Sfx.talesImpacto(c); Fx.large(c); } else { Sfx.talesBum(c); Fx.medium(c); } }
         }
         eventsQte(a, b);
     }
@@ -1626,13 +1628,13 @@ final class ClashCinematic extends View {
         if (cross(a, b, Q0 + 100)) { Sfx.auraOn(c); Sfx.whoosh(c); }
         if (cross(a, b, Q_BTN)) Sfx.blip(c);
         if (!q2Ok) return;
-        if (cross(a, b, Q_HIT)) { Sfx.talesImpacto(c); Sfx.talesChoque(c); Fx.large(c); }
+        if (cross(a, b, Q_HIT)) { Sfx.talesImpacto(c); Sfx.talesBum(c); Fx.large(c); }
         if (cross(a, b, Q_HIT + 150)) Sfx.whoosh(c);
         if (cross(a, b, Q_CRASH)) Sfx.whoosh(c);
         if (cross(a, b, Q_IMP)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Fx.large(c); }
         if (cross(a, b, Q_IMP + 380)) { Sfx.crunch(c); Fx.medium(c); }
         if (cross(a, b, M0)) Sfx.auraOn(c);
-        if (cross(a, b, M_HOLD)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Sfx.talesChoque(c); Fx.large(c); }
+        if (cross(a, b, M_HOLD)) { Sfx.talesImpacto(c); Sfx.bigboom(c); Sfx.talesBum(c); Fx.large(c); }
         for (int i = 0; i < Q_BOOM.length; i++) {
             long at = Q_EARTH0 + Q_BOOM[i];
             if (cross(a, b, at)) { Sfx.bigboom(c); Sfx.talesImpacto(c); Fx.large(c); }

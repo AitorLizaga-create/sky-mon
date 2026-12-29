@@ -59,8 +59,7 @@ final class HpBar {
         t.setTextSize(4.5f * u); t.setColor(0xFFE8B040);
         t.setTextAlign(right ? Paint.Align.LEFT : Paint.Align.RIGHT);
         float hx = right ? bl + 2 * u : br - 2 * u;
-        c.drawText("HP", hx, bt - 8 * u, t);
-        c.drawText(Math.max(0, hp) + "/" + max, hx, bt - 3 * u, t);
+        c.drawText("HP", hx, bt - 3 * u, t);                         // sin numeros: solo la barra
         t.setTextAlign(Paint.Align.CENTER);
         // marco de bronce
         boolean thin = sub >= 0;
