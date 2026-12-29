@@ -2,6 +2,14 @@
   "_ayuda": "Cada entrada: id (sin espacios), tipo (noticia | tutorial | blog), titulo, fecha (AAAA-MM-DD), resumen, cuerpo (texto con ## titulos, - listas, **negrita**, [enlace](url), ![imagen](ruta)). Las mas nuevas se ven primero.",
   "entradas": [
     {
+      "id": "enfermo-diez-minutos",
+      "tipo": "noticia",
+      "fecha": "2026-12-29",
+      "titulo": "Cuidado con dejarlo enfermo",
+      "resumen": "Si tu Digimon pasa más de 10 minutos enfermo sin curar, cuenta como error de cuidado.",
+      "cuerpo": "A partir de esta versión, estar enfermo también cuenta para los **errores de cuidado**.\n\n- Si tu Digimon pasa **más de 10 minutos enfermo** (despierto) sin que lo cures, suma **un error**.\n- Si sigue enfermo, suma **otro cada hora**.\n- Mientras duerme no cuenta.\n\nEn cuanto lo veas malito, pulsa **Curar**."
+    },
+    {
       "id": "modo-facil-para-todos",
       "tipo": "noticia",
       "fecha": "2026-12-29",
@@ -63,7 +71,7 @@
       "fecha": "2026-12-29",
       "titulo": "Primeros pasos: cuida a tu Digimon",
       "resumen": "Hambre, fuerza, esfuerzo, cacas, sueño y errores: todo lo que necesitas saber el primer día.",
-      "cuerpo": "## Elige un huevo\nEmpiezas eligiendo un huevo. De él sale un Bebé que irá creciendo y digievolucionando según cómo lo cuides.\n\n## Los corazones\nEn **Estado** tienes tres filas de corazones:\n- **Hambre** (amarillos): dale **carne** con **Comer**.\n- **Fuerza** (rojos): dale una **vitamina** o **entrénalo**.\n- **Esfuerzo** (azules): sube **combatiendo** y baja con el tiempo.\n\nNo le des de comer cuando está lleno: también cuenta.\n\n## Cacas y enfermedades\nLimpia las cacas con **Limpiar**. Si pierde muchos combates puede ponerse enfermo: usa **Curar**.\n\n## A dormir\nLos Bebé I no duermen, pero a partir de ahí tu Digimon se va a dormir por la noche. Cuando tenga sueño, **apaga la luz**.\n\n## Los errores\nSi te llama (le falta comida, fuerza o que le apagues la luz) y no le atiendes en **2 horas**, suma un **error de cuidado**. Los errores deciden en qué digievoluciona, y si acumula demasiados puede morir.\n\n## Trucos\n- Si te vas a desconectar un tiempo, usa **Congelar**: no pasará hambre ni hará caca.\n- En **Más > Ajustes > Dificultad > Fácil** ves los errores que llevas y a qué va a digievolucionar."
+      "cuerpo": "## Elige un huevo\nEmpiezas eligiendo un huevo. De él sale un Bebé que irá creciendo y digievolucionando según cómo lo cuides.\n\n## Los corazones\nEn **Estado** tienes tres filas de corazones:\n- **Hambre** (amarillos): dale **carne** con **Comer**.\n- **Fuerza** (rojos): dale una **vitamina** o **entrénalo**.\n- **Esfuerzo** (azules): sube **combatiendo** y baja con el tiempo.\n\n## Cacas y enfermedades\nLimpia las cacas con **Limpiar**. Si pierde muchos combates puede ponerse enfermo: usa **Curar** cuanto antes. Si pasa **más de 10 minutos enfermo** sin curar, cuenta como **error de cuidado** (y si sigue enfermo, otro cada hora).\n\n## A dormir\nLos Bebé I no duermen, pero a partir de ahí tu Digimon se va a dormir por la noche. Cuando tenga sueño, **apaga la luz**.\n\n## Los errores\nSi te llama (le falta comida, fuerza o que le apagues la luz) y no le atiendes en **2 horas**, suma un **error de cuidado**. También suma uno si lo dejas **enfermo más de 10 minutos**. Los errores deciden en qué digievoluciona, y si acumula demasiados puede morir.\n\n## Trucos\n- Si te vas a desconectar un tiempo, usa **Congelar**: no pasará hambre ni hará caca.\n- En **Más > Ajustes > Dificultad > Fácil** ves los errores que llevas y a qué va a digievolucionar."
     },
     {
       "id": "como-digievolucionar",

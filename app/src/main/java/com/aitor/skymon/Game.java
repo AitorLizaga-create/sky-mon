@@ -15,6 +15,8 @@ import java.util.Random;
  */
 final class Game {
     static final int CALL_TIMEOUT = 7200, RECALL_AFTER = 3600, MAX_POOPS = 8;
+    /** Enfermo sin curar: a los 10 minutos (despierto) es un error; si sigue enfermo, otro cada hora. */
+    static final int SICK_TIMEOUT = 600, SICK_AGAIN = 3600;
     // hora de dormir y de despertar segun la etapa (los Bebe I no duermen)
     static final int[] SLEEP_HOUR = {0, 21, 21, 22, 23, 1, 1}, WAKE_HOUR = {0, 8, 8, 8, 8, 8, 8};
     static final int[] EVO_TIME = {600, 6 * 3600, 24 * 3600, 36 * 3600, 48 * 3600, 72 * 3600, 96 * 3600};
@@ -35,6 +37,7 @@ final class Game {
     int evoTimer, hungerTimer, strengthTimer, poopTimer, ageTimer, callTimer, calling, dead;
     int homeBg = 9, areaUnlocked, areaCur, areaWins, digimentals, level = 1, xp;
     int effort, effortTimer;          // esfuerzo 0..4: sube combatiendo, baja con el tiempo (despierto)
+    int sickTimer;                    // segundos despierto que lleva enfermo sin curar
     int frozen;                      // congelado: el tiempo no corre
     long lastRealMs;                 // ultima vez que se actualizo (hora del movil)
 
@@ -192,6 +195,13 @@ final class Game {
                 effortTimer = 0;
                 if (effort > 0) effort--;
             }
+            if (sick != 0) {
+                if (++sickTimer >= SICK_TIMEOUT) {
+                    careMistakes++;
+                    sickTimer = SICK_TIMEOUT - SICK_AGAIN;               // el siguiente error, dentro de una hora
+                    ev = Math.max(ev, EV_CARE_MISTAKE);
+                }
+            } else sickTimer = 0;
             if (++poopTimer >= poopInterval()) {
                 poopTimer = 0;
                 if (poops < MAX_POOPS) poops++;
@@ -262,7 +272,7 @@ final class Game {
 
     boolean heal() {
         if (sick == 0) return false;
-        sick = 0;
+        sick = 0; sickTimer = 0;
         return true;
     }
 
@@ -330,7 +340,7 @@ final class Game {
         if (win) { winsStage++; winsTotal++; }
         if (effort < 4) { effort++; effortTimer = 0; }   // combatir sube el esfuerzo (gane o pierda)
         if (weight > MIN_WEIGHT[Math.min(stage(), 6)] + 3) weight -= 4;
-        if (!win && (battlesStage - winsStage) % 3 == 0) sick = 1;      // pelear ya no gasta un corazon
+        if (!win && (battlesStage - winsStage) % 3 == 0 && sick == 0) { sick = 1; sickTimer = 0; }      // pelear ya no gasta un corazon
         if (area) training += 5;                     // pelear en zonas: +0,5 entrenos
         Data.Digi e = Data.digi(enemyId);
         // exp segun el poder del rival: ganar da el triple de su poder, perder un tercio
@@ -376,7 +386,7 @@ final class Game {
     private static final String[] FIELDS = {"id", "hunger", "strength", "poops", "sick", "lightsOn", "careMistakes", "overfeed",
             "training", "battlesStage", "winsStage", "battlesTotal", "winsTotal", "age", "weight", "evoTimer", "hungerTimer",
             "strengthTimer", "poopTimer", "ageTimer", "callTimer", "calling", "dead", "homeBg", "areaUnlocked", "areaCur",
-            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen", "effort", "effortTimer"};
+            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen", "effort", "effortTimer", "sickTimer"};
 
     JSONObject toJson() {
         JSONObject o = new JSONObject();
