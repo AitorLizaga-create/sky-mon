@@ -130,36 +130,82 @@ function entrada(id) {
   document.title = p.titulo + ' · Sky-Mon';
 }
 
-// ---- Digimon andando por la portada (sprites de la app; cada uno anda hacia donde mira)
-let walkTimer = 0, spriteIdx = null;
+// ---- Digimon por la portada (sprites de la app): unos andan por el suelo y otros vuelan subiendo y bajando.
+// Cada uno se coloca por su CUERPO (lo visible del primer fotograma), como en la app, y anda hacia donde mira.
+const GROUND = [17, 16, 26, 28, 32, 38, 39, 41, 42, 53, 60, 54, 80, 92, 120, 103];
+const FLYERS = [7, 36, 37, 46, 49, 66, 71, 76, 73, 107];
+const STAGE_H = [34, 44, 56, 70, 84, 96, 104];                         // alto del cuerpo segun la etapa (px)
+let walkRaf = 0, spriteIdx = null, digiStage = null;
 function walkers() {
-  clearInterval(walkTimer);
+  cancelAnimationFrame(walkRaf);
   const g = document.getElementById('ground');
   if (!g || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (!spriteIdx) { fetch('assets/sprites/index.json').then(r => r.json()).then(j => { spriteIdx = j; walkers(); }).catch(() => { spriteIdx = {}; walkers(); }); return; }
-  const crew = [17, 28, 36, 54, 46];
-  const W = () => g.clientWidth;
-  const ws = crew.map((id, i) => {
+  if (!spriteIdx) {
+    Promise.all([fetch('assets/sprites/index.json').then(r => r.json()), fetch('assets/data.json').then(r => r.json())])
+      .then(([j, d]) => { spriteIdx = j; digiStage = {}; for (const x of d.digi) digiStage[x.id] = x.s; walkers(); })
+      .catch(() => { spriteIdx = {}; digiStage = {}; });
+    return;
+  }
+  const hero = g.parentElement, cv = document.createElement('canvas');
+  cv.className = 'crowd'; hero.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const mk = (id, i, fly) => {
     const e = spriteIdx[id] || {};
-    const right = e.src === 'up' || e.face === 'r';                        // hacia donde mira el sprite
-    const n = Array.isArray(e.walk) ? e.walk.length : (e.walk || 4);
-    const im = new Image(); im.className = 'walker'; im.alt = ''; im.src = 'assets/sprites/' + id + '/walk_0.png';
-    g.appendChild(im);
-    return { im, id, n, f: i % n, x: W() * (0.08 + i * 0.2), v: (right ? 1 : -1) * (70 + i * 9), t: 0, dur: Array.isArray(e.walk) ? e.walk : null };
-  });
+    const n = Array.isArray(e.walk) ? e.walk.length : 4;
+    const fr = []; for (let k = 0; k < n; k++) { const im = new Image(); im.src = 'assets/sprites/' + id + '/walk_' + k + '.png'; fr.push(im); }
+    const right = e.src === 'up' || e.face === 'r';
+    const st = digiStage[id] == null ? 2 : digiStage[id];
+    const sp = (fly ? 55 + (i * 13) % 40 : 45 + (i * 11) % 35) * (STAGE_H[st] / 60);   // los grandes dan pasos mas largos
+    return { id, fr, n, right, h: STAGE_H[st], v: (right ? 1 : -1) * sp, x: Math.random(), f: i % n, t: 0, box: null,
+      dur: Array.isArray(e.walk) ? e.walk : null, fly, alt: 0.25 + ((i * 37) % 100) / 100 * 0.45, amp: 10 + (i * 7) % 16, per: 1300 + (i * 211) % 900, ph: i };
+  };
+  const crew = GROUND.map((id, i) => mk(id, i, false)).concat(FLYERS.map((id, i) => mk(id, i + 3, true)));
+  // el cuerpo: lo visible del primer fotograma
+  const body = im => {
+    const c2 = document.createElement('canvas'); c2.width = im.naturalWidth; c2.height = im.naturalHeight;
+    const x2 = c2.getContext('2d'); x2.drawImage(im, 0, 0);
+    const d = x2.getImageData(0, 0, c2.width, c2.height).data;
+    let x0 = c2.width, y0 = c2.height, x1 = -1, y1 = -1;
+    const shadow = i => d[i] < 10 && d[i + 1] < 10 && d[i + 2] < 10 && d[i + 3] < 210;    // la sombra negra translucida del sprite
+    for (let y = 0; y < c2.height; y++) for (let x = 0; x < c2.width; x++) if (d[(y * c2.width + x) * 4 + 3] > 20 && !shadow((y * c2.width + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < 0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  };
+  // los que vuelan no llevan la sombra del suelo pintada debajo
+  const noShadow = im => {
+    if (im._clean) return im._clean;
+    const c2 = document.createElement('canvas'); c2.width = im.naturalWidth; c2.height = im.naturalHeight;
+    const x2 = c2.getContext('2d'); x2.drawImage(im, 0, 0);
+    const id = x2.getImageData(0, 0, c2.width, c2.height), d = id.data;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 10 && d[i + 1] < 10 && d[i + 2] < 10 && d[i + 3] < 210) d[i + 3] = 0;
+    x2.putImageData(id, 0, 0);
+    return (im._clean = c2);
+  };
   let last = performance.now();
-  walkTimer = setInterval(() => {
-    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-    for (const w of ws) {
-      w.x += w.v * dt;
-      if (w.v > 0 && w.x > W() + 40) w.x = -140 - Math.random() * 160;
-      if (w.v < 0 && w.x < -140) w.x = W() + 40 + Math.random() * 160;
-      w.im.style.transform = 'translateX(' + Math.round(w.x) + 'px)';
+  const loop = now => {
+    const dpr = Math.min(2, devicePixelRatio || 1), W = hero.clientWidth, H = hero.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.imageSmoothingEnabled = false;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const span = Math.max(W, 900) + 400, groundY = H - 38;
+    const order = crew.slice().sort((a, b) => (a.fly - b.fly) || (a.h - b.h));          // los que vuelan, detras; los grandes, delante
+    for (const w of order) {
+      const f0 = w.fr[0];
+      if (!w.box) { if (f0.complete && f0.naturalWidth) w.box = body(f0) || { x0: 0, y0: 0, w: f0.naturalWidth, h: f0.naturalHeight }; else continue; }
+      w.x += w.v * dt / span;
+      w.x = ((w.x % 1) + 1) % 1;
       w.t += dt * 1000;
-      const fd = w.dur ? Math.max(40, w.dur[w.f] || 80) : 110;           // la duracion de cada fotograma, como en la app
-      if (w.t >= fd) { w.t = 0; w.f = (w.f + 1) % w.n; w.im.src = 'assets/sprites/' + w.id + '/walk_' + w.f + '.png'; }
+      const fd = w.dur ? Math.max(40, w.dur[w.f] || 80) : 110;
+      if (w.t >= fd) { w.t = 0; w.f = (w.f + 1) % w.n; }
+      const im = w.fr[w.f].complete && w.fr[w.f].naturalWidth ? w.fr[w.f] : f0;
+      const k = w.h / w.box.h;
+      const cx = w.x * span - 200;                                         // centro del cuerpo en pantalla
+      const feet = w.fly ? H * w.alt + Math.sin(now / w.per * Math.PI * 2 + w.ph) * w.amp : groundY;
+      const dx = cx - (w.box.x0 + w.box.w / 2) * k, dy = feet - (w.box.y0 + w.box.h) * k;
+      ctx.drawImage(w.fly ? noShadow(im) : im, Math.round(dx), Math.round(dy), Math.round(im.naturalWidth * k), Math.round(im.naturalHeight * k));
     }
-  }, 33);
+    walkRaf = requestAnimationFrame(loop);
+  };
+  walkRaf = requestAnimationFrame(loop);
 }
 
 // ---- version publicada (GitHub)
@@ -179,7 +225,7 @@ function route() {
   const [sec, arg] = h.split('/');
   document.title = 'Sky-Mon · Tu Digimon virtual';
   for (const a of document.querySelectorAll('#menu a')) a.classList.toggle('on', a.dataset.r === (sec === 'entrada' ? (Object.keys(SECC).find(k => { const p = posts.find(x => x.id === decodeURIComponent(arg || '')); return p && SECC[k] === p.tipo; }) || '') : sec || ''));
-  if (sec !== '' && sec !== undefined) clearInterval(walkTimer);
+  if (sec !== '' && sec !== undefined) cancelAnimationFrame(walkRaf);
   if (!sec) home();
   else if (sec === 'descargar') descargar();
   else if (SECC[sec]) lista(sec);
