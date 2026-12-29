@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Sky-Mon · Tu Digimon virtual</title>
 <link rel="stylesheet" href="portal.css">
-<script>/* la app web instalada en el movil abre directamente el juego */ if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) location.replace("jugar.html");</script>
+<script>/* quita el juego web antiguo si estaba instalado en este navegador */ if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {}); if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});</script>
 </head>
 <body>
 <header class="top">
