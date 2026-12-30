@@ -485,7 +485,7 @@ public class MainActivity extends Activity {
         if (!game.hasPet()) return;
         // en Normal los errores de cuidado no se ven (como en el vpet): esa fila pasa a ser el % de victorias
         boolean ez = easy(this);
-        int pct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
+        int pct = game.battlesStage > 0 ? game.winsStage * 100 / game.battlesStage : 0;   // los de esta etapa (los que cuentan)
         int pw = game.power(), pwMax = Math.max(1, Game.power(game.id, game.levelCap()));
         int[][] rows = {{game.hunger, 4, 0}, {game.strength, 4, 0}, {game.effort, 4, 0},
                 ez ? new int[]{Math.min(game.careMistakes, 10), 10, 0xFFAB47BC} : new int[]{(pct + 5) / 10, 10, 0xFF66BB6A},
@@ -517,12 +517,12 @@ public class MainActivity extends Activity {
             c.drawText(vals[r], vx, y + 5 * d, t);
         }
         t.setTextAlign(Paint.Align.LEFT);
-        int winPct = game.battlesTotal > 0 ? game.winsTotal * 100 / game.battlesTotal : 0;
+        int winPct = game.battlesStage > 0 ? game.winsStage * 100 / game.battlesStage : 0;
         String tn = Game.TIER_NAME[Game.tier(game.id)];
         t.setTextSize(13 * d); t.setColor(TEXT2);
         fitText(c, "Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap() + (tn.isEmpty() ? "" : "  ·  " + tn)
                 + "  ·  " + (game.atLevelCap() ? "nivel máximo" : "Exp " + game.xp + "/" + game.xpForNext()), 28 * d, h - 50 * d, w - 56 * d, t);
-        fitText(c, game.weight + " g  ·  " + game.age + " días  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + "  ·  " + game.battlesTotal + " combates (" + winPct + "%)", 28 * d, h - 26 * d, w - 56 * d, t);
+        fitText(c, game.weight + " g  ·  " + game.age + " días  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + "  ·  esta etapa: " + game.battlesStage + " combates (" + winPct + "%)", 28 * d, h - 26 * d, w - 56 * d, t);
     }
 
     void refresh() {
@@ -1277,7 +1277,9 @@ public class MainActivity extends Activity {
             for (Data.Evo e : g.evo) {
                 Data.Digi n = Data.digi(e.to);
                 if (n == null) continue;
-                View row = digiRow(n, (e.to == next ? "▶ AHORA: " : "") + e.text, false);
+                String falta = (id == me && game.dead == 0 && easy(this)) ? game.missing(e) : "";
+                String extra = id == me && game.dead == 0 && easy(this) ? (falta.isEmpty() ? "\n✓ Lo cumple" : "\nTe falta: " + falta) : "";
+                View row = digiRow(n, (e.to == next ? "▶ AHORA: " : "") + e.text + extra, false);
                 if (e.to == next) {
                     GradientDrawable hl = round(0xFF123A7A, 14);
                     hl.setStroke((int) (3 * d), 0xFF3D9BFF);

@@ -156,6 +156,20 @@ final class Game {
         return -1;
     }
 
+    /** Lo que le falta para cumplir una digievolucion (vacio si ya la cumple), con lo que lleva ahora. */
+    String missing(Data.Evo c) {
+        java.util.List<String> m = new java.util.ArrayList<>();
+        int win = battlesStage > 0 ? winsStage * 100 / battlesStage : 0;
+        if (careMistakes < c.minCM) m.add(c.minCM + "+ errores (llevas " + careMistakes + ")");
+        if (c.maxCM >= 0 && careMistakes > c.maxCM) m.add("máximo " + c.maxCM + " errores (llevas " + careMistakes + ")");
+        if (training < c.minTr * 10) m.add(c.minTr + "+ entrenos (llevas " + trainingText(training) + ")");
+        if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) m.add("máximo " + c.maxTr + " entrenos (llevas " + trainingText(training) + ")");
+        if (battlesStage < c.minBattles) m.add(c.minBattles + "+ combates en esta etapa (llevas " + battlesStage + ")");
+        if (c.minBattles > 0 && win < c.minWin) m.add(c.minWin + "%+ victorias en esta etapa (llevas " + win + "%)");
+        if (effort < c.minEff) m.add("esfuerzo " + c.minEff + "+ (tienes " + effort + ")");
+        return android.text.TextUtils.join(", ", m);
+    }
+
     void applyEvolution() {
         if (pendingEvolution < 0) return;
         lastEvolvedFrom = id;
