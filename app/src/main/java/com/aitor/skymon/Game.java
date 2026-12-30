@@ -178,7 +178,7 @@ final class Game {
         careMistakes = 0; training = 0; overfeed = 0; battlesStage = 0; winsStage = 0; evoTimer = 0;
         level = 1; xp = 0;                           // cada etapa empieza desde nivel 1
         effort = 0; effortTimer = 0;
-        hunger = 4; strength = 4; calling = 0; sick = 0;
+        hunger = 4; strength = 4; calling = 0; sick = 0; sickTimer = 0;
         weight = Math.max(weight, MIN_WEIGHT[Math.min(stage(), 6)]);
         // si digievoluciona de noche sigue durmiendo
         if (isSleepTime()) { lightsOn = 0; callTimer = 0; }
