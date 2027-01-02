@@ -34,6 +34,7 @@ final class DigiArt {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final HashMap<Integer, Bitmap> MEM = new HashMap<>();
     private static final Set<Integer> LOADING = new HashSet<>();
+    private static final String CUT = ".v2.png";                   // cambiar la version rehace los recortes
     private static final long RETRY_MS = 3L * 24 * 3600 * 1000;      // si no se encontro, se vuelve a probar a los 3 dias
 
     private static File dir(Context c) { File f = new File(c.getFilesDir(), "art"); if (!f.exists()) f.mkdirs(); return f; }
@@ -42,10 +43,21 @@ final class DigiArt {
     static synchronized Bitmap cached(Context c, int id) {
         Bitmap b = MEM.get(id);
         if (b != null) return b;
-        File f = new File(dir(c), id + ".png");
+        File f = new File(dir(c), id + CUT);
         if (f.exists()) {
             b = BitmapFactory.decodeFile(f.getAbsolutePath());
             if (b != null) { MEM.put(id, b); return b; }
+        }
+        new File(dir(c), id + ".png").delete();                   // recorte de la version anterior (con dientes)
+        File raw = new File(dir(c), id + ".raw");                  // ya descargado: se vuelve a recortar sin internet
+        if (raw.exists()) {
+            Bitmap o = BitmapFactory.decodeFile(raw.getAbsolutePath());
+            if (o != null) {
+                b = clean(o);
+                try (FileOutputStream os = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, os); } catch (Exception ignored) { }
+                MEM.put(id, b);
+                return b;
+            }
         }
         return null;
     }
@@ -67,8 +79,9 @@ final class DigiArt {
                     byte[] raw = get(url);
                     Bitmap b = raw != null ? BitmapFactory.decodeByteArray(raw, 0, raw.length) : null;
                     if (b != null) {
+                        try (FileOutputStream os = new FileOutputStream(new File(dir(c), id + ".raw"))) { os.write(raw); } catch (Exception ignored) { }
                         out = clean(b);
-                        try (FileOutputStream os = new FileOutputStream(new File(dir(c), id + ".png"))) { out.compress(Bitmap.CompressFormat.PNG, 100, os); }
+                        try (FileOutputStream os = new FileOutputStream(new File(dir(c), id + CUT))) { out.compress(Bitmap.CompressFormat.PNG, 100, os); }
                         synchronized (DigiArt.class) { MEM.put(id, out); }
                     }
                 }
@@ -142,42 +155,89 @@ final class DigiArt {
         }
     }
 
-    /** Reduce a 360 px como mucho y borra el fondo blanco que toca los bordes (relleno desde fuera). */
+    /**
+     * Recorte suave: reduce a 360 px como mucho y quita el fondo (el color de los bordes) con transparencia gradual
+     * en el contorno, le quita el halo blanco a los pixeles del borde, se come 1 px de contorno y difumina donde el
+     * dibujo toca el borde de la imagen. Si la imagen ya es transparente, solo se difuminan los bordes.
+     */
     static Bitmap clean(Bitmap src) {
         int max = 360;
         float k = Math.min(1f, max / (float) Math.max(src.getWidth(), src.getHeight()));
         Bitmap b = k < 1 ? Bitmap.createScaledBitmap(src, Math.round(src.getWidth() * k), Math.round(src.getHeight() * k), true) : src;
         b = b.copy(Bitmap.Config.ARGB_8888, true);
-        int w = b.getWidth(), h = b.getHeight();
-        int[] px = new int[w * h];
+        int w = b.getWidth(), h = b.getHeight(), n = w * h;
+        int[] px = new int[n];
         b.getPixels(px, 0, w, 0, 0, w, h);
-        boolean[] seen = new boolean[w * h];
-        int[] stack = new int[w * h];
-        int sp = 0;
-        for (int x = 0; x < w; x++) for (int i : new int[]{x, (h - 1) * w + x}) if (!seen[i]) { seen[i] = true; stack[sp++] = i; }
-        for (int y = 0; y < h; y++) for (int i : new int[]{y * w, y * w + w - 1}) if (!seen[i]) { seen[i] = true; stack[sp++] = i; }
-        while (sp > 0) {                                  // cada pixel entra una sola vez (se marca al meterlo)
-            int i = stack[--sp];
-            int c = px[i], a = c >>> 24, r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
-            boolean bg = a < 20 || (r > 232 && g > 232 && bl > 232);
-            if (!bg) continue;
-            px[i] = 0;
-            int x = i % w, y = i / w;
-            if (x > 0 && !seen[i - 1]) { seen[i - 1] = true; stack[sp++] = i - 1; }
-            if (x < w - 1 && !seen[i + 1]) { seen[i + 1] = true; stack[sp++] = i + 1; }
-            if (y > 0 && !seen[i - w]) { seen[i - w] = true; stack[sp++] = i - w; }
-            if (y < h - 1 && !seen[i + w]) { seen[i + w] = true; stack[sp++] = i + w; }
-        }
-        // suaviza el borde: los pixeles casi blancos pegados al fondo se vuelven medio transparentes
-        for (int y = 1; y < h - 1; y++)
-            for (int x = 1; x < w - 1; x++) {
-                int i = y * w + x, c = px[i];
-                if ((c >>> 24) == 0) continue;
-                if (px[i - 1] != 0 && px[i + 1] != 0 && px[i - w] != 0 && px[i + w] != 0) continue;
-                int r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
-                int lum = (r + g + bl) / 3;
-                if (lum > 200) px[i] = ((255 - (lum - 200) * 4) & 255) << 24 | (c & 0xFFFFFF);
+        float[] a = new float[n];
+        // borde de la imagen
+        int nb = 2 * w + 2 * h, clear = 0;
+        int[] br = new int[nb], bgc = new int[nb], bb = new int[nb];
+        int q = 0;
+        for (int x = 0; x < w; x++) for (int i : new int[]{x, (h - 1) * w + x}) { int c = px[i]; if ((c >>> 24) < 20) clear++; br[q] = (c >> 16) & 255; bgc[q] = (c >> 8) & 255; bb[q++] = c & 255; }
+        for (int y = 0; y < h; y++) for (int i : new int[]{y * w, y * w + w - 1}) { int c = px[i]; if ((c >>> 24) < 20) clear++; br[q] = (c >> 16) & 255; bgc[q] = (c >> 8) & 255; bb[q++] = c & 255; }
+        boolean matte = clear < nb / 2;
+        for (int i = 0; i < n; i++) a[i] = (px[i] >>> 24) / 255f;
+        int R = 255, G = 255, B = 255;
+        if (matte) {
+            java.util.Arrays.sort(br); java.util.Arrays.sort(bgc); java.util.Arrays.sort(bb);
+            R = br[nb / 2]; G = bgc[nb / 2]; B = bb[nb / 2];                       // color del fondo (mediana del borde)
+            float[] dist = new float[n];
+            for (int i = 0; i < n; i++) { int c = px[i]; dist[i] = Math.max(Math.abs(((c >> 16) & 255) - R), Math.max(Math.abs(((c >> 8) & 255) - G), Math.abs((c & 255) - B))); }
+            final float T0 = 14, T1 = 70, TF = 70;
+            boolean[] seen = new boolean[n], reg = new boolean[n];
+            int[] stack = new int[n];
+            int sp = 0;
+            for (int x = 0; x < w; x++) for (int i : new int[]{x, (h - 1) * w + x}) if (!seen[i]) { seen[i] = true; stack[sp++] = i; }
+            for (int y = 0; y < h; y++) for (int i : new int[]{y * w, y * w + w - 1}) if (!seen[i]) { seen[i] = true; stack[sp++] = i; }
+            while (sp > 0) {                                  // fondo unido al borde (cada pixel entra una vez)
+                int i = stack[--sp];
+                if (dist[i] >= TF) continue;
+                reg[i] = true;
+                int x = i % w, y = i / w;
+                if (x > 0 && !seen[i - 1]) { seen[i - 1] = true; stack[sp++] = i - 1; }
+                if (x < w - 1 && !seen[i + 1]) { seen[i + 1] = true; stack[sp++] = i + 1; }
+                if (y > 0 && !seen[i - w]) { seen[i - w] = true; stack[sp++] = i - w; }
+                if (y < h - 1 && !seen[i + w]) { seen[i + w] = true; stack[sp++] = i + w; }
             }
+            for (int i = 0; i < n; i++) if (reg[i]) { float t = Math.max(0, Math.min(1, (dist[i] - T0) / (T1 - T0))); a[i] = t * t * (3 - 2 * t); }
+            // contorno suave (media 3x3) y se come 1 px (mitad con la erosion): sin dientes ni halo
+            float[] m = new float[n], er = new float[n];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    float sum = 0, mn = 1;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++) {
+                            int xx = Math.max(0, Math.min(w - 1, x + dx)), yy = Math.max(0, Math.min(h - 1, y + dy));
+                            float v = a[yy * w + xx]; sum += v; if (v < mn) mn = v;
+                        }
+                    m[y * w + x] = sum / 9; er[y * w + x] = mn;
+                }
+            for (int i = 0; i < n; i++) {
+                boolean edge = m[i] > 0.001f && m[i] < 0.999f;
+                float v = edge ? Math.min(a[i], m[i]) : a[i];
+                if (reg[i] || edge) v = (v + er[i]) / 2;
+                a[i] = v;
+            }
+        }
+        // difumina donde el dibujo toca el borde de la imagen
+        float margin = Math.max(4, Math.min(w, h) * 0.06f);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                float e = Math.min(Math.min(x, y), Math.min(w - 1 - x, h - 1 - y)) / margin;
+                if (e < 1) { float t = Math.max(0, e); a[y * w + x] *= t * t * (3 - 2 * t); }
+            }
+        // color final; al recortar se quita la parte del fondo que llevaba cada pixel del borde
+        for (int i = 0; i < n; i++) {
+            float v = a[i];
+            if (v <= 0.004f) { px[i] = 0; continue; }
+            int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, bl = c & 255;
+            if (matte && v < 0.999f) {
+                r = Math.max(0, Math.min(255, Math.round((r - (1 - v) * R) / v)));
+                g = Math.max(0, Math.min(255, Math.round((g - (1 - v) * G) / v)));
+                bl = Math.max(0, Math.min(255, Math.round((bl - (1 - v) * B) / v)));
+            }
+            px[i] = (Math.round(v * 255) << 24) | (r << 16) | (g << 8) | bl;
+        }
         b.setPixels(px, 0, w, 0, 0, w, h);
         return b;
     }
