@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
                 if (!game.hasPet() || game.dead != 0) showEggPicker();
                 else if (game.pendingEvolution >= 0) {
                     Data.Digi a = Data.digi(game.id), b = Data.digi(game.pendingEvolution);
-                    showEvolution(a != null && b != null && b.stage > a.stage + 1 ? "¡Warp Digievolución!" : "¡Digievolución!");
+                    showEvolution(game.deathEvo != 0 ? "¡En vez de morir… se transforma!" : a != null && b != null && b.stage > a.stage + 1 ? "¡Warp Digievolución!" : "¡Digievolución!");
                 }
             }
             refresh();
@@ -140,7 +140,8 @@ public class MainActivity extends Activity {
         pageSocial = Social.buildPage(this);
         pageShop = Shop.buildPage(this);
         pageGames = Games.buildPage(this);
-        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(socialHost = buildSocialHost()); content.addView(pageShop); content.addView(pageGames);
+        pageTales = buildTalesPage();
+        content.addView(pageHome); content.addView(pageMap); content.addView(pageGuide); content.addView(pageMore); content.addView(socialHost = buildSocialHost()); content.addView(pageShop); content.addView(pageGames); content.addView(pageTales);
         overlay = new FrameLayout(this);
         overlay.setVisibility(View.GONE);
         overlay.setClickable(true);
@@ -426,9 +427,96 @@ public class MainActivity extends Activity {
 
     private void doFood() {
         if (!alive()) return;
-        new AlertDialog.Builder(this).setTitle("Comer")
-                .setItems(new String[]{"🍖 Carne (llena el hambre)", "💊 Vitamina (llena la fuerza)"}, (dl, w) -> { if (w == 0) doMeat(); else doProtein(); })
-                .show();
+        pickMenu("¿Qué le das?", 0xFFE8774A, new Object[][]{
+                {"item:meat", "Carne", game.hunger >= 4 ? "¡Ya está lleno! Contaría como exceso" : "Llena un corazón de hambre", 0xFF8A3A22, (Runnable) this::doMeat},
+                {"item:protein", "Vitamina", game.strength >= 4 ? "Tiene la fuerza al máximo" : "Llena un corazón de fuerza", 0xFF7A2A5A, (Runnable) this::doProtein},
+        });
+    }
+
+    /**
+     * Menu con personalidad (en vez de la ventana gris): cada opcion es una tarjeta de color con su icono.
+     * Opcion = {icono ("item:meat" = dibujo de items/, o un icono de Icons), titulo, subtitulo, color, accion}.
+     */
+    void pickMenu(String title, int accent, Object[][] opts) {
+        android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (10 * d));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF141D33, 0xFF0B1122});
+        bg.setCornerRadius(22 * d);
+        bg.setStroke((int) (3 * d), accent);
+        box.setBackground(bg);
+        TextView tt = new TextView(this);
+        tt.setText(title);
+        tt.setTextColor(accent); tt.setTextSize(20); tt.setTypeface(Theme.font());
+        tt.setShadowLayer(0.01f, 2 * d, 2 * d, 0xFF000000);
+        tt.setPadding((int) (4 * d), 0, 0, (int) (10 * d));
+        box.addView(tt);
+        for (int i = 0; i < opts.length; i++) {
+            Object[] o = opts[i];
+            String icon = (String) o[0];
+            int col = (Integer) o[3];
+            LinearLayout card = new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding((int) (10 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+            GradientDrawable cb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{col, Theme.mix(col, 0xFF0B1122, 0.55f)});
+            cb.setCornerRadius(16 * d);
+            cb.setStroke((int) (2 * d), Theme.mix(col, 0xFFFFFFFF, 0.35f));
+            card.setBackground(cb);
+            View ic = new View(this) {
+                final android.graphics.Bitmap bm = icon.startsWith("item:") ? Data.item(MainActivity.this, icon.substring(5)) : null;
+                final Paint pp = new Paint();
+                @Override protected void onDraw(Canvas c) {
+                    float w = getWidth(), h = getHeight();
+                    pp.setColor(0x55000000);
+                    c.drawRoundRect(new RectF(0, 0, w, h), 12 * d, 12 * d, pp);
+                    if (bm != null) {
+                        float k = Math.min((w - 10 * d) / bm.getWidth(), (h - 10 * d) / bm.getHeight());
+                        pp.setFilterBitmap(false);
+                        c.drawBitmap(bm, null, new RectF(w / 2 - bm.getWidth() * k / 2, h / 2 - bm.getHeight() * k / 2, w / 2 + bm.getWidth() * k / 2, h / 2 + bm.getHeight() * k / 2), pp);
+                    } else Icons.draw(c, icon, new RectF(6 * d, 6 * d, w - 6 * d, h - 6 * d));
+                }
+            };
+            card.addView(ic, new LinearLayout.LayoutParams((int) (52 * d), (int) (52 * d)));
+            LinearLayout txt = new LinearLayout(this);
+            txt.setOrientation(LinearLayout.VERTICAL);
+            txt.setPadding((int) (12 * d), 0, 0, 0);
+            TextView a1 = new TextView(this);
+            a1.setText((String) o[1]); a1.setTextColor(Color.WHITE); a1.setTextSize(17); a1.setTypeface(Theme.font());
+            a1.setShadowLayer(0.01f, 1.5f * d, 1.5f * d, 0xAA000000);
+            txt.addView(a1);
+            if (o[2] != null && !((String) o[2]).isEmpty()) {
+                TextView a2 = new TextView(this);
+                a2.setText((String) o[2]); a2.setTextColor(0xFFE2E8FF); a2.setTextSize(12.5f); a2.setTypeface(Theme.font());
+                txt.addView(a2);
+            }
+            card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView arrow = new TextView(this);
+            arrow.setText("▶"); arrow.setTextColor(0xCCFFFFFF); arrow.setTextSize(16);
+            card.addView(arrow);
+            card.setOnClickListener(v -> {
+                Sfx.tap(this);
+                v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(70).withEndAction(() -> { dlg.dismiss(); ((Runnable) o[4]).run(); }).start();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, (int) (5 * d), 0, (int) (5 * d));
+            box.addView(card, lp);
+            card.setAlpha(0f); card.setTranslationX(40 * d);
+            card.animate().alpha(1f).translationX(0).setStartDelay(50L * i).setDuration(220).start();
+        }
+        TextView close = new TextView(this);
+        close.setText("Cancelar"); close.setTextColor(0xFF9FB3D9); close.setTextSize(14); close.setTypeface(Theme.font());
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(0, (int) (10 * d), 0, (int) (4 * d));
+        close.setOnClickListener(v -> dlg.dismiss());
+        box.addView(close);
+        dlg.setContentView(box);
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            dlg.getWindow().setLayout((int) (Math.min(getResources().getDisplayMetrics().widthPixels - 36 * d, 460 * d)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dlg.show();
     }
 
     private void doAlbum() { select(3); }
@@ -436,10 +524,10 @@ public class MainActivity extends Activity {
     private void doOnline() {
         if (!alive()) return;
         if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
-        new AlertDialog.Builder(this).setTitle("Online")
-                .setItems(new String[]{"🌐 Crear sala (te da un código)", "🔢 Unirme con un código"}, (dl, w) -> {
-                    if (w == 0) onlineHost("battle"); else onlineJoin();
-                }).show();
+        pickMenu("Online", 0xFF3D9BFF, new Object[][]{
+                {"social", "Crear sala", "Te da un código para tu amigo", 0xFF1E4F8A, (Runnable) () -> onlineHost("battle")},
+                {"guild", "Unirme con un código", "Escribe el código de tu amigo", 0xFF2E6B5B, (Runnable) this::onlineJoin},
+        });
     }
 
     private void doAlert() {
@@ -569,8 +657,10 @@ public class MainActivity extends Activity {
 
     private void doMeat() {
         if (!alive()) return;
-        if (game.feedMeat()) { scene.react("eat", "meat", 2400); scene.face(0, 2400); say("¡Ñam ñam!", true); }
-        else { if (!game.isAsleep()) scene.face(3, 1500); say(game.isAsleep() ? "Está durmiendo" : "Está lleno", false); }
+        int r = game.feedMeat();
+        if (r == 1) { scene.react("eat", "meat", 2400); scene.face(0, 2400); say("¡Ñam ñam!", true); }
+        else if (r == 2) { scene.react("eat", "meat", 2400); scene.face(3, 2400); say("¡Estaba lleno! Exceso de comida (" + game.overfeed + ")", false); }
+        else say("Está durmiendo", false);
         game.save(this);
     }
 
@@ -630,14 +720,14 @@ public class MainActivity extends Activity {
         if (!game.canBattle()) { say("Aún es muy pequeño para pelear", false); return; }
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
-        new AlertDialog.Builder(this).setTitle("¿Contra quién?")
-                .setItems(new String[]{"Combate libre", "Aventura: " + a.name + (game.areaWins >= 3 ? " (¡JEFE!)" : " (" + game.areaWins + "/3)"), "🕹 Modo Arcade", "🌐 Online: crear sala (te da un código)", "🌐 Online: unirme con un código"}, (dlg, which) -> {
-                    if (which == 0) startBattle(false);
-                    else if (which == 1) startBattle(true);
-                    else if (which == 2) Social.showArcade(this);
-                    else if (which == 3) onlineHost("battle");
-                    else if (which == 4) onlineJoin();
-                }).show();
+        pickMenu("¿Contra quién?", 0xFFFF5C8A, new Object[][]{
+                {"swords", "Combate libre", "Un rival de su misma etapa", 0xFF8A2B3E, (Runnable) () -> startBattle(false)},
+                {"map", "Aventura: " + a.name, game.areaWins >= 3 ? "¡Toca el JEFE de la zona!" : game.areaWins + "/3 hasta el jefe", 0xFF2E6B3A, (Runnable) () -> startBattle(true)},
+                {"tower", "Torre infinita", "Piso " + game.towerFloor + "  ·  récord " + game.towerBest + "  ·  jefe cada 5", 0xFF5B3A8A, (Runnable) this::towerBattle},
+                {"play", "Modo Arcade", "Combates seguidos", 0xFF8A6A1E, (Runnable) () -> Social.showArcade(this)},
+                {"social", "Online: crear sala", "Te da un código para tu amigo", 0xFF1E4F8A, (Runnable) () -> onlineHost("battle")},
+                {"guild", "Online: unirme", "Con el código de tu amigo", 0xFF2E6B5B, (Runnable) this::onlineJoin},
+        });
     }
 
     /** Combates de zona que quedan seguidos (los 3 antes del jefe van de una tirada; si pierdes se corta). */
@@ -707,6 +797,64 @@ public class MainActivity extends Activity {
             if (lvl) Sfx.levelUp(this); else if (item) Sfx.itemGet(this);
             if (more) battleNow(true);
             else scene.face(win ? 0 : 2, 2200);
+        });
+    }
+
+    // ================================================================== TORRE INFINITA
+
+    /**
+     * Torre infinita: cada piso un combate; cada 5 pisos un JEFE. Si ganas subes y se guarda; si pierdes vuelves
+     * al piso despues del ultimo jefe que venciste. Cada 10 pisos los rivales son de una etapa mas.
+     */
+    private void towerBattle() {
+        if (!alive()) return;
+        if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
+        if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
+        int f = Math.max(1, game.towerFloor);
+        boolean boss = f % 5 == 0;
+        int st = Math.min(6, Math.max(1, game.stage()) + (f - 1) / 10 + (boss ? 1 : 0));
+        java.util.List<Integer> pool = new java.util.ArrayList<>();
+        for (Data.Digi g : Data.digis) if (g.stage == st && g.id != game.id) pool.add(g.id);
+        if (pool.isEmpty()) for (Data.Digi g : Data.digis) if (g.stage == Math.max(1, game.stage())) pool.add(g.id);
+        int enemy = pool.get(rnd.nextInt(pool.size()));
+        int cap = Game.levelCap(enemy);
+        int level = boss ? cap : Math.max(1, Math.min(cap, Math.round(cap * (0.25f + 0.08f * ((f - 1) % 10)))));
+        markSeen(enemy);
+        boolean win = game.battleAgainst(enemy, level, boss ? 10 : 0, false);
+        int coins = Social.battleCoins(this, game, enemy, win);
+        String r1, r2;
+        if (win) {
+            game.towerFloor = f + 1;
+            boolean rec = f > game.towerBest;
+            game.towerBest = Math.max(game.towerBest, f);
+            int extra = boss ? 20 + f : 0;
+            if (extra > 0) Social.add(this, "coins", extra);
+            r1 = boss ? "¡Jefe del piso " + f + " vencido! Se guarda aquí" : "¡Piso " + f + " superado!" + (rec ? "  ·  ¡récord!" : "");
+            r2 = "+" + game.lastXp + " exp  ·  +" + (coins + extra) + " 🪙";
+        } else {
+            int back = Math.max(1, ((f - 1) / 5) * 5 + 1);
+            game.towerFloor = back;
+            r1 = "Caíste en el piso " + f;
+            r2 = "Vuelves al piso " + back + (game.sick != 0 ? "  ·  se ha puesto enfermo" : "") + "  ·  +" + coins + " 🪙";
+        }
+        Social.onBattle(this, win);
+        game.save(this);
+        BattleView bv = new BattleView(this, game.id, enemy, win, Data.battleBg(this, rnd.nextInt(Math.max(1, Data.battleBgCount(this)))),
+                (boss ? "🗼 JEFE · piso " : "🗼 Piso ") + f + " · " + Data.name(enemy));
+        bv.setLevels(game.level, level);
+        bv.setResultText(r1, r2);
+        openOverlay(bv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT), false);
+        final boolean lvl = game.lastLevelUp;
+        Sfx.battleStart(this);
+        bv.setListener(() -> {
+            closeOverlay();
+            if (lvl) Sfx.levelUp(this);
+            scene.face(win ? 0 : 2, 2200);
+            if (win && alive() && !game.isAsleep() && game.sick == 0)
+                pickMenu("🗼 Torre · piso " + game.towerFloor, 0xFFB388FF, new Object[][]{
+                        {"tower", game.towerFloor % 5 == 0 ? "¡Subir al JEFE!" : "Subir al piso " + game.towerFloor, "Récord: piso " + game.towerBest, 0xFF5B3A8A, (Runnable) this::towerBattle},
+                        {"home", "Bajar y descansar", "Tu progreso se queda guardado", 0xFF2C3E66, (Runnable) () -> { }},
+                });
         });
     }
 
@@ -1260,6 +1408,8 @@ public class MainActivity extends Activity {
                 for (Data.Evo e : p.evo) if (e.to == id) cond = e.text;
                 guideList.addView(digiRow(p, cond, false));
             }
+            for (Data.Digi p : Data.digis)                                  // los que se transforman en este al morir
+                if (p.deathEvo == id) guideList.addView(digiRow(p, "Al morir: " + Game.DEATH_EVO_CHANCE + "% de probabilidad de transformarse en vez de morir", false));
             for (int[] j : Data.jogress) {
                 if (j[0] != id && j[1] != id) continue;
                 int mate = j[0] == id ? j[1] : j[0];
@@ -1267,6 +1417,10 @@ public class MainActivity extends Activity {
                 if (m == null || r == null) continue;
                 guideList.addView(section("Jogress (al pelear online con un amigo)"));
                 guideList.addView(digiRow(r, "Con " + m.name + " de un amigo", false));
+            }
+            if (g.deathEvo >= 0 && Data.digi(g.deathEvo) != null) {
+                guideList.addView(section("Si muere (" + Game.DEATH_EVO_CHANCE + "%)"));
+                guideList.addView(digiRow(Data.digi(g.deathEvo), "Cuando muere, hay un " + Game.DEATH_EVO_CHANCE + "% de probabilidad de que se transforme en este en vez de morir", false));
             }
             guideList.addView(section("Evoluciona a"));
             if (g.evo.isEmpty()) guideList.addView(note("Es su forma final."));
@@ -1819,7 +1973,7 @@ public class MainActivity extends Activity {
                     Sfx.tab(this);
                     v.setScaleX(0.85f); v.setScaleY(0.85f);
                     v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(3f)).start();
-                    showChapters();
+                    if (currentTab != 8) select(8);
                 });
                 tabs[i] = tv;
                 if (talesOn()) nav.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
@@ -1863,31 +2017,74 @@ public class MainActivity extends Activity {
         parent.requestApplyInsets();
     }
 
-    /** Lista de capitulos de Tales (orden.txt); cada uno empieza siempre desde el principio. */
-    private void showChapters() {
-        java.util.List<String> ids = new java.util.ArrayList<>(), titles = new java.util.ArrayList<>();
+    // ---- Tales: su propio apartado con la lista de capitulos
+    private View pageTales;
+    private LinearLayout talesList;
+
+    private View buildTalesPage() {
+        ScrollView sv = new ScrollView(this);
+        talesList = column();
+        sv.addView(talesList);
+        sv.setVisibility(View.GONE);
+        return sv;
+    }
+
+    /** Capitulos de orden.txt, cada uno con su nombre (@capitulo) y una frase de su principio. */
+    private java.util.List<String[]> talesChapters() {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        java.util.List<String> ids = new java.util.ArrayList<>();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("tales/historia/orden.txt"), "UTF-8"))) {
             String l;
             while ((l = r.readLine()) != null) if (!l.trim().isEmpty() && !l.trim().startsWith("#")) ids.add(l.trim());
         } catch (Exception e) { /* sin orden */ }
         if (ids.isEmpty()) ids.add("prologo");
         for (String id : ids) {
-            String tt = id.substring(0, 1).toUpperCase() + id.substring(1);
+            String tt = id.substring(0, 1).toUpperCase() + id.substring(1), first = "";
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("tales/historia/" + id + ".txt"), "UTF-8"))) {
                 String l;
-                while ((l = r.readLine()) != null) if (l.trim().startsWith("@capitulo ")) { tt = l.trim().substring(10).trim(); break; }
+                while ((l = r.readLine()) != null) {
+                    l = l.trim();
+                    if (l.startsWith("@capitulo ")) tt = l.substring(10).trim();
+                    else if (first.isEmpty() && l.startsWith("Narrador:")) first = l.substring(9).trim();
+                    if (!first.isEmpty() && !tt.isEmpty()) break;
+                }
             } catch (Exception e) { /* nombre por defecto */ }
-            titles.add(tt);
+            if (first.length() > 110) first = first.substring(0, 107) + "…";
+            out.add(new String[]{id, tt, first});
         }
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding((int) (16 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
-        AlertDialog[] dlg = new AlertDialog[1];
-        for (int i = 0; i < ids.size(); i++) {
-            final String id = ids.get(i);
-            list.addView(button(titles.get(i), 0xFF8A2E3A, v -> { Sfx.tab(this); if (dlg[0] != null) dlg[0].dismiss(); openTales(id); }), wrap());
+        return out;
+    }
+
+    private void buildTalesList() {
+        LinearLayout l = talesList;
+        l.removeAllViews();
+        l.addView(title("⚔ Tales"));
+        l.addView(note("El modo historia. Elige un capítulo: siempre empieza desde el principio."));
+        int n = 0;
+        for (String[] ch : talesChapters()) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (14 * d));
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF3A1430, 0xFF141D33});
+            bg.setCornerRadius(20 * d);
+            bg.setStroke((int) (2 * d), 0xFF8A2E3A);
+            card.setBackground(bg);
+            TextView num = new TextView(this);
+            num.setText("CAPÍTULO " + n); num.setTextColor(0xFFFF8FA8); num.setTextSize(12); num.setTypeface(Theme.font());
+            num.setLetterSpacing(0.15f);
+            card.addView(num);
+            TextView t = new TextView(this);
+            t.setText(ch[1]); t.setTextColor(Color.WHITE); t.setTextSize(21); t.setTypeface(Theme.font());
+            t.setShadowLayer(0.01f, 2 * d, 2 * d, 0xFF000000);
+            card.addView(t);
+            if (!ch[2].isEmpty()) card.addView(note(ch[2]));
+            final String id = ch[0];
+            card.addView(button("▶ Empezar", 0xFF8A2E3A, v -> openTales(id)));
+            LinearLayout.LayoutParams lp = wrap();
+            card.setLayoutParams(lp);
+            l.addView(card);
+            n++;
         }
-        dlg[0] = new AlertDialog.Builder(this).setTitle("Tales · Capítulos").setView(list).setNegativeButton("Cerrar", null).show();
     }
 
     /** Boton de abajo que se ilumina: la Tienda cuelga de "Más". */
@@ -1932,10 +2129,11 @@ public class MainActivity extends Activity {
         if (i == 5 && changed) Social.refreshPage(this);
         if (i == 6) Shop.refreshPage(this);
         if (i == 7) Games.refreshPage(this);
+        if (i == 8) buildTalesList();
         // Social (5) y Guild (4) viven juntos dentro de socialHost
-        View[] top = {pageHome, pageMap, pageGuide, pageMore, socialHost, socialHost, pageShop, pageGames};
+        View[] top = {pageHome, pageMap, pageGuide, pageMore, socialHost, socialHost, pageShop, pageGames, pageTales};
         View target = top[i];
-        for (View v : new View[]{pageHome, pageMap, pageGuide, pageMore, socialHost, pageShop, pageGames}) {
+        for (View v : new View[]{pageHome, pageMap, pageGuide, pageMore, socialHost, pageShop, pageGames, pageTales}) {
             if (v == target) {
                 v.setVisibility(View.VISIBLE);
                 if (changed) { v.setAlpha(0f); v.setTranslationY(24 * d); v.animate().alpha(1f).translationY(0).setDuration(240).start(); }
@@ -1950,7 +2148,7 @@ public class MainActivity extends Activity {
             segGuild.setTextColor(i == 4 ? Color.WHITE : TEXT2);
             segGuild.setText(Icons.guildAlert && i != 4 ? "🛡 Guild  ●" : "🛡 Guild");
         }
-        for (int k = 0; k < 8; k++) {
+        for (int k = 0; k < 9; k++) {
             tabs[k].setTextColor(k == navOf(i) ? ACCENT : TEXT2);
             tabs[k].invalidate();
         }

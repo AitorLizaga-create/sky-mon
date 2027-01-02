@@ -293,6 +293,7 @@ final class Social {
         card.setLayoutParams(a.wrap());
         l.addView(card);
         l.addView(a.button("👤 Mi perfil y foto", 0xFF2E5B8A, v -> showProfile(a)));
+        l.addView(a.button("🪪 Mi tarjeta de Tamer", 0xFF5B3A8A, v -> TamerCard.show(a)));
         LinearLayout row = new LinearLayout(a);
         row.addView(a.button("🏷 Título", Theme.BTN, v -> chooseTitle(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(a.button("🏆 Logros", Theme.BTN, v -> showAchievements(a)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));

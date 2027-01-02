@@ -205,6 +205,22 @@ final class Icons {
                     }
                 break;
             }
+            case "tower": {
+                // torre pixel art: almenas, ventanas y bandera
+                String[] art = {".....Y.....", ".....YR....", ".....Y.....", ".K.KKKKK.K.", ".KKKGGGKKK.", ".KGGGGGGGK.", "..KGGGGGK..", "..KGWGWGK..", "..KGGGGGK..", "..KGWGWGK..", "..KGGGGGK..", "..KGGKGGK..", ".KKGGKGGKK.", ".KKKKKKKKK."};
+                int cols = 11, rows = art.length;
+                float cell = s / rows, x0 = x - cell * cols / 2, y0 = y - s / 2;
+                Paint q = new Paint();
+                for (int yy = 0; yy < rows; yy++)
+                    for (int xx = 0; xx < cols; xx++) {
+                        char ch = art[yy].charAt(xx);
+                        int col = ch == 'K' ? 0xFF0C0F16 : ch == 'G' ? 0xFF9AA6C0 : ch == 'W' ? 0xFFFFE066 : ch == 'Y' ? 0xFF6E4A2A : ch == 'R' ? 0xFFFF4A5A : 0;
+                        if (col == 0) continue;
+                        q.setColor(col);
+                        c.drawRect(x0 + xx * cell, y0 + yy * cell, x0 + (xx + 1) * cell + 0.5f, y0 + (yy + 1) * cell + 0.5f, q);
+                    }
+                break;
+            }
             case "tales": {
                 // espada en pixel art (Tales: el modo historia)
                 String[] art = {"..........KKW", ".........KBWK", "........KBWK.", ".......KBWK..", "......KBWK...", "..K..KBWK....", ".KGKKBWK.....", "..KGBWK......", "...KGK.......", "..KHKGK......", ".KHK.KGK.....", "KYK...K......", ".K..........."};

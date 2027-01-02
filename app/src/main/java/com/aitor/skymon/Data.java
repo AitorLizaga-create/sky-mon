@@ -21,8 +21,8 @@ import java.util.Map;
 final class Data {
     static final String[] STAGES = {"Bebé I", "Bebé II", "Infantil", "Adulto", "Perfecto", "Definitivo", "Super Def."};
 
-    static final class Evo { int to, minCM, maxCM, minTr, maxTr, minBattles, minWin, minEff; String text; }
-    static final class Digi { int id, stage; float size = 1; String name, attr; final List<Evo> evo = new ArrayList<>(); final List<Integer> from = new ArrayList<>(); }
+    static final class Evo { int to, minCM, maxCM, minTr, maxTr, minBattles, minWin, minEff, minOf, maxOf = -1, minSd, maxSd = -1; String text; }
+    static final class Digi { int id, stage, deathEvo = -1; float size = 1; String name, attr; final List<Evo> evo = new ArrayList<>(); final List<Integer> from = new ArrayList<>(); }
     static final class Area { String name, field; int boss, stage; int[] pool; }
 
     static final List<Digi> digis = new ArrayList<>();
@@ -59,7 +59,7 @@ final class Data {
             for (int i = 0; i < dg.length(); i++) {
                 JSONObject o = dg.getJSONObject(i);
                 Digi d = new Digi();
-                d.id = o.getInt("id"); d.name = o.getString("n"); d.stage = o.getInt("s"); d.attr = o.optString("a"); d.size = (float) o.optDouble("sz", 1);
+                d.id = o.getInt("id"); d.name = o.getString("n"); d.stage = o.getInt("s"); d.attr = o.optString("a"); d.size = (float) o.optDouble("sz", 1); d.deathEvo = o.optInt("de", -1);
                 JSONArray ev = o.getJSONArray("ev");
                 for (int k = 0; k < ev.length(); k++) {
                     JSONObject e = ev.getJSONObject(k);
@@ -67,6 +67,9 @@ final class Data {
                     Evo x = new Evo();
                     x.to = e.getInt("to"); x.minCM = cc.getInt(0); x.maxCM = cc.getInt(1); x.minTr = cc.getInt(2);
                     x.maxTr = cc.getInt(3); x.minBattles = cc.getInt(4); x.minWin = cc.getInt(5); x.minEff = cc.optInt(6, 0); x.text = e.optString("t");
+                    JSONArray of = e.optJSONArray("of"), sd = e.optJSONArray("sd");          // excesos de comida / despertado de noche
+                    if (of != null) { x.minOf = of.optInt(0, 0); x.maxOf = of.optInt(1, -1); }
+                    if (sd != null) { x.minSd = sd.optInt(0, 0); x.maxSd = sd.optInt(1, -1); }
                     d.evo.add(x);
                 }
                 digis.add(d); byId.put(d.id, d);

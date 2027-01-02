@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo de todas las ventanas: azul noche con borde morado, como los paneles de la app -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="18dp" android:insetRight="18dp" android:insetTop="24dp" android:insetBottom="24dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="20dp" />
+        <solid android:color="#FF0E1526" />
+        <stroke android:width="3dp" android:color="#FF6E3FD0" />
+    </shape>
+</inset>

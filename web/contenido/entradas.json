@@ -2,6 +2,22 @@
   "_ayuda": "Cada entrada: id (sin espacios), tipo (noticia | tutorial | blog), titulo, fecha (AAAA-MM-DD), resumen, cuerpo (texto con ## titulos, - listas, **negrita**, [enlace](url), ![imagen](ruta)). Las mas nuevas se ven primero.",
   "entradas": [
     {
+      "id": "torre-y-tarjeta",
+      "tipo": "noticia",
+      "fecha": "2027-01-02",
+      "titulo": "Torre infinita, Tarjeta de Tamer y menús nuevos",
+      "resumen": "Sube pisos en la Torre infinita, comparte tu Tarjeta de Tamer y disfruta de menús con más color.",
+      "cuerpo": "## Torre infinita\nEn **Pelear > Torre infinita** cada piso es un combate y **cada 5 pisos hay un JEFE**.\n\n- Si ganas, subes de piso y se guarda tu récord.\n- Si pierdes, vuelves al piso de después del último jefe que venciste.\n- Cada 10 pisos los rivales son de una etapa más.\n- Los jefes dan monedas extra.\n\n## Tarjeta de Tamer\nEn **Social** tienes **Mi tarjeta de Tamer**: una imagen con tu nombre, título, rango, tu Digimon y tus números (combates, piso récord de la torre, Digimon criados y logros). Elige el fondo, escribe tu lema y **guárdala o compártela** por WhatsApp o redes.\n\n## Menús con más personalidad\nLas ventanas de **Comer**, **Pelear** y **Online** ya no son grises: ahora son tarjetas de colores con iconos."
+    },
+    {
+      "id": "digievolucion-nueva",
+      "tipo": "tutorial",
+      "fecha": "2027-01-02",
+      "titulo": "Cómo funcionan ahora las digievoluciones",
+      "resumen": "Excesos de comida, despertarlo de noche, probabilidad por victorias y la transformación al morir.",
+      "cuerpo": "## Excesos de comida\nSi le das carne cuando ya tiene **el hambre llena**, se la come igual pero cuenta como **exceso de comida** y engorda. Algunos Digimon débiles solo salen con **2 excesos como máximo**.\n\n## Despertarlo de noche\nSi **enciendes la luz mientras duerme**, cuenta como **despertado de noche**. Muchas digievoluciones oscuras (por ejemplo Lady Devimon desde Tailmon) necesitan **al menos 1**.\n\n## Probabilidad por victorias\nEl % de victorias ya no es todo o nada:\n\n- Si llegas al mínimo: **100%**.\n- Si te faltan hasta 10 puntos: **50%**.\n- Si te faltan hasta 20 puntos: **20%**.\n\nEn la **Guía** (modo Fácil) verás la probabilidad que tienes ahora.\n\n## Transformarse en vez de morir\nAl llegar a 20 errores de cuidado, algunos Digimon tienen un **30% de probabilidad** de transformarse en su versión oscura en vez de morir (por ejemplo Greymon en Skull Greymon o Angemon en Devimon). En la Guía aparece en **Si muere (30%)**."
+    },
+    {
       "id": "enfermo-diez-minutos",
       "tipo": "noticia",
       "fecha": "2026-12-29",

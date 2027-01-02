@@ -38,6 +38,9 @@ final class Game {
     int homeBg = 9, areaUnlocked, areaCur, areaWins, digimentals, level = 1, xp;
     int effort, effortTimer;          // esfuerzo 0..4: sube combatiendo, baja con el tiempo (despierto)
     int sickTimer;                    // segundos despierto que lleva enfermo sin curar
+    int sleepDisturb;                 // veces que le has encendido la luz mientras dormia (en esta etapa)
+    int deathEvo;                     // 1 = la digievolucion pendiente es la de al morir
+    int towerFloor = 1, towerBest;    // torre infinita: piso actual y mejor piso alcanzado
     int frozen;                      // congelado: el tiempo no corre
     long lastRealMs;                 // ultima vez que se actualizo (hora del movil)
 
@@ -69,7 +72,7 @@ final class Game {
         id = eggId; hunger = 4; strength = 4; poops = 0; sick = 0; lightsOn = 1; careMistakes = 0; overfeed = 0; training = 0;
         battlesStage = 0; winsStage = 0; battlesTotal = 0; winsTotal = 0; age = 0; weight = MIN_WEIGHT[0];
         evoTimer = 0; hungerTimer = 0; strengthTimer = 0; poopTimer = 0; ageTimer = 0; callTimer = 0; calling = 0; dead = 0;
-        effort = 0; effortTimer = 0;
+        effort = 0; effortTimer = 0; sickTimer = 0; sleepDisturb = 0; deathEvo = 0;
         homeBg = bg; areaUnlocked = areaU; areaCur = 0; areaWins = 0; digimentals = ments; level = 1; xp = 0;
         pendingEvolution = -1;
         lastRealMs = System.currentTimeMillis();
@@ -139,19 +142,52 @@ final class Game {
         callTimer = 0;
     }
 
+    static final java.util.Random RND = new java.util.Random();
+    static final int DEATH_EVO_CHANCE = 30;
+
+    int winPct() { return battlesStage > 0 ? winsStage * 100 / battlesStage : 0; }
+
+    /** Probabilidad (0..100) que da el % de victorias: al requisito o mas = 100; hasta 10 puntos menos = 50; hasta 20 menos = 20. */
+    int winChance(Data.Evo c) {
+        if (c.minBattles <= 0) return 100;
+        int win = winPct();
+        if (win >= c.minWin) return 100;
+        if (win >= c.minWin - 10) return 50;
+        if (win >= c.minWin - 20) return 20;
+        return 0;
+    }
+
+    /** Todo menos el % de victorias (que va con probabilidad). */
+    boolean meetsBase(Data.Evo c) {
+        if (careMistakes < c.minCM) return false;
+        if (c.maxCM >= 0 && careMistakes > c.maxCM) return false;
+        if (training < c.minTr * 10) return false;                 // training va en decimas
+        if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) return false;
+        if (battlesStage < c.minBattles) return false;
+        if (effort < c.minEff) return false;
+        if (overfeed < c.minOf) return false;
+        if (c.maxOf >= 0 && overfeed > c.maxOf) return false;
+        if (sleepDisturb < c.minSd) return false;
+        if (c.maxSd >= 0 && sleepDisturb > c.maxSd) return false;
+        return true;
+    }
+
+    /** A la que digievolucionaria SEGURO ahora mismo (para la Guia). */
     int evolutionCandidate() {
         Data.Digi d = info();
         if (d == null) return -1;
-        int win = battlesStage > 0 ? winsStage * 100 / battlesStage : 0;
+        for (Data.Evo c : d.evo) if (meetsBase(c) && winChance(c) >= 100) return c.to;
+        return -1;
+    }
+
+    /** La de verdad: si el % de victorias se queda corto, se tira un dado con la probabilidad que toque. */
+    int evolutionRoll() {
+        Data.Digi d = info();
+        if (d == null) return -1;
         for (Data.Evo c : d.evo) {
-            if (careMistakes < c.minCM) continue;
-            if (c.maxCM >= 0 && careMistakes > c.maxCM) continue;
-            if (training < c.minTr * 10) continue;                 // training va en decimas
-            if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) continue;
-            if (battlesStage < c.minBattles) continue;
-            if (c.minBattles > 0 && win < c.minWin) continue;
-            if (effort < c.minEff) continue;
-            return c.to;
+            if (!meetsBase(c)) continue;
+            int ch = winChance(c);
+            if (ch >= 100 || (ch > 0 && RND.nextInt(100) < ch)) return c.to;
         }
         return -1;
     }
@@ -165,19 +201,27 @@ final class Game {
         if (training < c.minTr * 10) m.add(c.minTr + "+ entrenos (llevas " + trainingText(training) + ")");
         if (c.maxTr >= 0 && training >= (c.maxTr + 1) * 10) m.add("máximo " + c.maxTr + " entrenos (llevas " + trainingText(training) + ")");
         if (battlesStage < c.minBattles) m.add(c.minBattles + "+ combates en esta etapa (llevas " + battlesStage + ")");
-        if (c.minBattles > 0 && win < c.minWin) m.add(c.minWin + "%+ victorias en esta etapa (llevas " + win + "%)");
+        if (c.minBattles > 0 && win < c.minWin) {
+            int ch = winChance(c);
+            m.add(c.minWin + "%+ victorias en esta etapa (llevas " + win + "%" + (ch > 0 ? ": ahora un " + ch + "% de probabilidad" : "") + ")");
+        }
         if (effort < c.minEff) m.add("esfuerzo " + c.minEff + "+ (tienes " + effort + ")");
-        return android.text.TextUtils.join(", ", m);
+        if (overfeed < c.minOf) m.add(c.minOf + "+ excesos de comida (llevas " + overfeed + ")");
+        if (c.maxOf >= 0 && overfeed > c.maxOf) m.add("máximo " + c.maxOf + " excesos de comida (llevas " + overfeed + ")");
+        if (sleepDisturb < c.minSd) m.add(c.minSd + "+ veces despertado de noche (llevas " + sleepDisturb + ")");
+        if (c.maxSd >= 0 && sleepDisturb > c.maxSd) m.add("máximo " + c.maxSd + " veces despertado de noche (llevas " + sleepDisturb + ")");
+        return String.join(", ", m);
     }
 
     void applyEvolution() {
         if (pendingEvolution < 0) return;
         lastEvolvedFrom = id;
         id = pendingEvolution;
+        // (si era la de al morir, deathEvo se limpia abajo)
         pendingEvolution = -1;
         careMistakes = 0; training = 0; overfeed = 0; battlesStage = 0; winsStage = 0; evoTimer = 0;
         level = 1; xp = 0;                           // cada etapa empieza desde nivel 1
-        effort = 0; effortTimer = 0;
+        effort = 0; effortTimer = 0; sleepDisturb = 0; deathEvo = 0;
         hunger = 4; strength = 4; calling = 0; sick = 0; sickTimer = 0;
         weight = Math.max(weight, MIN_WEIGHT[Math.min(stage(), 6)]);
         // si digievoluciona de noche sigue durmiendo
@@ -235,11 +279,16 @@ final class Game {
         if (++ageTimer >= 86400) { ageTimer = 0; age++; }
         int evoT = evolutionSeconds();
         if (evoT > 0 && evoTimer >= evoT && pendingEvolution < 0) {
-            int to = evolutionCandidate();
+            int to = evolutionRoll();
             if (to >= 0) { pendingEvolution = to; ev = EV_EVOLVED; }
             else { evoTimer = 0; careMistakes = 0; }
         }
-        if (careMistakes >= 20) { dead = 1; ev = EV_DIED; }
+        if (careMistakes >= 20 && pendingEvolution < 0) {
+            Data.Digi me = info();
+            if (me != null && me.deathEvo >= 0 && RND.nextInt(100) < DEATH_EVO_CHANCE) {   // en vez de morir, se transforma
+                pendingEvolution = me.deathEvo; deathEvo = 1; ev = EV_EVOLVED;
+            } else { dead = 1; ev = EV_DIED; }
+        }
         return ev;
     }
 
@@ -268,11 +317,13 @@ final class Game {
     }
 
     // ---------------------------------------------------------------- cuidados
-    boolean feedMeat() {
-        if (isAsleep() || dead != 0 || hunger >= 4) return false;
+    /** 0 = no come (dormido/muerto), 1 = come, 2 = come con el hambre llena (exceso de comida). */
+    int feedMeat() {
+        if (isAsleep() || dead != 0) return 0;
+        if (hunger >= 4) { overfeed++; weight++; return 2; }
         hunger++; weight++;
         if (calling == 1) calling = 0;
-        return true;
+        return 1;
     }
 
     boolean feedProtein() {
@@ -291,6 +342,7 @@ final class Game {
     }
 
     void toggleLight() {
+        if (lightsOn == 0 && isSleepTime() && dead == 0) sleepDisturb++;   // encender la luz mientras duerme lo despierta
         lightsOn = lightsOn != 0 ? 0 : 1;
         if (lightsOn == 0 && calling == 3) calling = 0;
     }
@@ -400,7 +452,7 @@ final class Game {
     private static final String[] FIELDS = {"id", "hunger", "strength", "poops", "sick", "lightsOn", "careMistakes", "overfeed",
             "training", "battlesStage", "winsStage", "battlesTotal", "winsTotal", "age", "weight", "evoTimer", "hungerTimer",
             "strengthTimer", "poopTimer", "ageTimer", "callTimer", "calling", "dead", "homeBg", "areaUnlocked", "areaCur",
-            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen", "effort", "effortTimer", "sickTimer"};
+            "areaWins", "digimentals", "level", "xp", "pendingEvolution", "frozen", "effort", "effortTimer", "sickTimer", "sleepDisturb", "deathEvo", "towerFloor", "towerBest"};
 
     JSONObject toJson() {
         JSONObject o = new JSONObject();
