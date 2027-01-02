@@ -71,7 +71,7 @@ final class Social {
     /** Suma de los niveles de todos tus Digimon: los que ya tuviste, el actual y los del Backup. */
     static int accountLevel(Context c, Game g) {
         int n = get(c, "lvlPast") + (g.hasPet() ? g.level : 0);
-        for (String k : new String[]{"bk0", "bk1"}) {
+        for (String k : Game.BK_KEYS) {
             String raw = Game.prefs(c).getString(k, null);
             if (raw != null) try { n += new JSONObject(raw).optInt("level", 0); } catch (Exception ignored) { }
         }

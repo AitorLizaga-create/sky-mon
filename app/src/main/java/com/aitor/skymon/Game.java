@@ -144,6 +144,8 @@ final class Game {
 
     static final java.util.Random RND = new java.util.Random();
     static final int DEATH_EVO_CHANCE = 30;
+    /** Huecos de backup (disquetes): bk0..bk7. */
+    static final String[] BK_KEYS = {"bk0", "bk1", "bk2", "bk3", "bk4", "bk5", "bk6", "bk7"};
 
     int winPct() { return battlesStage > 0 ? winsStage * 100 / battlesStage : 0; }
 

@@ -12,7 +12,6 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -45,13 +44,10 @@ final class TamerCard {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (10 * d));
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF141D33, 0xFF0B1122});
-        bg.setCornerRadius(22 * d);
-        bg.setStroke((int) (3 * d), 0xFFB388FF);
-        box.setBackground(bg);
+        box.setBackground(Theme.box(Theme.CARD, d));                      // panel con el marco del tema, como el resto del juego
         TextView tt = new TextView(a);
         tt.setText("🪪 Tarjeta de Tamer");
-        tt.setTextColor(0xFFB388FF); tt.setTextSize(20); tt.setTypeface(Theme.font());
+        tt.setTextColor(Theme.ACCENT); tt.setTextSize(20); tt.setTypeface(Theme.font());
         tt.setPadding((int) (4 * d), 0, 0, (int) (10 * d));
         box.addView(tt);
         ImageView iv = new ImageView(a);
@@ -85,7 +81,7 @@ final class TamerCard {
         box.addView(row1);
         box.addView(row2);
         TextView close = new TextView(a);
-        close.setText("Cerrar"); close.setTextColor(0xFF9FB3D9); close.setTextSize(14); close.setTypeface(Theme.font());
+        close.setText("Cerrar"); close.setTextColor(Theme.TEXT2); close.setTextSize(14); close.setTypeface(Theme.font());
         close.setGravity(Gravity.CENTER);
         close.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
         close.setOnClickListener(v -> dlg.dismiss());

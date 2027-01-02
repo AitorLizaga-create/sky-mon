@@ -434,89 +434,127 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Menu con personalidad (en vez de la ventana gris): cada opcion es una tarjeta de color con su icono.
-     * Opcion = {icono ("item:meat" = dibujo de items/, o un icono de Icons), titulo, subtitulo, color, accion}.
+     * Menu con el estilo del juego (cajas pixel del tema, como los botones de la pantalla): cada opcion es una caja
+     * oscura con su icono, que se pone azul al pulsarla. Opcion = {icono ("item:meat" = dibujo de items/, o un icono
+     * de PixelButton/Icons), titulo, subtitulo, color (reservado), accion}.
      */
     void pickMenu(String title, int accent, Object[][] opts) {
         android.app.Dialog dlg = new android.app.Dialog(this);
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding((int) (16 * d), (int) (14 * d), (int) (16 * d), (int) (10 * d));
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF141D33, 0xFF0B1122});
-        bg.setCornerRadius(22 * d);
-        bg.setStroke((int) (3 * d), accent);
-        box.setBackground(bg);
+        box.setPadding((int) (16 * d), (int) (16 * d), (int) (16 * d), (int) (12 * d));
+        box.setBackground(Theme.box(Theme.CARD, d));                          // panel con el marco del tema
         TextView tt = new TextView(this);
         tt.setText(title);
-        tt.setTextColor(accent); tt.setTextSize(20); tt.setTypeface(Theme.font());
-        tt.setShadowLayer(0.01f, 2 * d, 2 * d, 0xFF000000);
-        tt.setPadding((int) (4 * d), 0, 0, (int) (10 * d));
+        tt.setTextColor(Theme.ACCENT); tt.setTextSize(18); tt.setTypeface(Theme.font());
+        tt.setGravity(Gravity.CENTER);
+        tt.setPadding(0, 0, 0, (int) (10 * d));
         box.addView(tt);
         for (int i = 0; i < opts.length; i++) {
             Object[] o = opts[i];
-            String icon = (String) o[0];
-            int col = (Integer) o[3];
-            LinearLayout card = new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding((int) (10 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
-            GradientDrawable cb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{col, Theme.mix(col, 0xFF0B1122, 0.55f)});
-            cb.setCornerRadius(16 * d);
-            cb.setStroke((int) (2 * d), Theme.mix(col, 0xFFFFFFFF, 0.35f));
-            card.setBackground(cb);
-            View ic = new View(this) {
-                final android.graphics.Bitmap bm = icon.startsWith("item:") ? Data.item(MainActivity.this, icon.substring(5)) : null;
-                final Paint pp = new Paint();
-                @Override protected void onDraw(Canvas c) {
-                    float w = getWidth(), h = getHeight();
-                    pp.setColor(0x55000000);
-                    c.drawRoundRect(new RectF(0, 0, w, h), 12 * d, 12 * d, pp);
-                    if (bm != null) {
-                        float k = Math.min((w - 10 * d) / bm.getWidth(), (h - 10 * d) / bm.getHeight());
-                        pp.setFilterBitmap(false);
-                        c.drawBitmap(bm, null, new RectF(w / 2 - bm.getWidth() * k / 2, h / 2 - bm.getHeight() * k / 2, w / 2 + bm.getWidth() * k / 2, h / 2 + bm.getHeight() * k / 2), pp);
-                    } else Icons.draw(c, icon, new RectF(6 * d, 6 * d, w - 6 * d, h - 6 * d));
-                }
-            };
-            card.addView(ic, new LinearLayout.LayoutParams((int) (52 * d), (int) (52 * d)));
-            LinearLayout txt = new LinearLayout(this);
-            txt.setOrientation(LinearLayout.VERTICAL);
-            txt.setPadding((int) (12 * d), 0, 0, 0);
-            TextView a1 = new TextView(this);
-            a1.setText((String) o[1]); a1.setTextColor(Color.WHITE); a1.setTextSize(17); a1.setTypeface(Theme.font());
-            a1.setShadowLayer(0.01f, 1.5f * d, 1.5f * d, 0xAA000000);
-            txt.addView(a1);
-            if (o[2] != null && !((String) o[2]).isEmpty()) {
-                TextView a2 = new TextView(this);
-                a2.setText((String) o[2]); a2.setTextColor(0xFFE2E8FF); a2.setTextSize(12.5f); a2.setTypeface(Theme.font());
-                txt.addView(a2);
-            }
-            card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            TextView arrow = new TextView(this);
-            arrow.setText("▶"); arrow.setTextColor(0xCCFFFFFF); arrow.setTextSize(16);
-            card.addView(arrow);
-            card.setOnClickListener(v -> {
-                Sfx.tap(this);
-                v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(70).withEndAction(() -> { dlg.dismiss(); ((Runnable) o[4]).run(); }).start();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, (int) (5 * d), 0, (int) (5 * d));
-            box.addView(card, lp);
-            card.setAlpha(0f); card.setTranslationX(40 * d);
-            card.animate().alpha(1f).translationX(0).setStartDelay(50L * i).setDuration(220).start();
+            box.addView(menuRow((String) o[0], (String) o[1], (String) o[2], () -> { dlg.dismiss(); ((Runnable) o[4]).run(); }), menuLp());
+            View last = box.getChildAt(box.getChildCount() - 1);
+            last.setAlpha(0f); last.setTranslationY(10 * d);
+            last.animate().alpha(1f).translationY(0).setStartDelay(40L * i).setDuration(180).start();
         }
         TextView close = new TextView(this);
-        close.setText("Cancelar"); close.setTextColor(0xFF9FB3D9); close.setTextSize(14); close.setTypeface(Theme.font());
+        close.setText("Cancelar"); close.setTextColor(Theme.TEXT2); close.setTextSize(14); close.setTypeface(Theme.font());
         close.setGravity(Gravity.CENTER);
-        close.setPadding(0, (int) (10 * d), 0, (int) (4 * d));
+        close.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
         close.setOnClickListener(v -> dlg.dismiss());
         box.addView(close);
         dlg.setContentView(box);
         if (dlg.getWindow() != null) {
             dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            dlg.getWindow().setLayout((int) (Math.min(getResources().getDisplayMetrics().widthPixels - 36 * d, 460 * d)), ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlg.getWindow().setLayout((int) (Math.min(getResources().getDisplayMetrics().widthPixels - 36 * d, 440 * d)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dlg.show();
+    }
+
+    private LinearLayout.LayoutParams menuLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, (int) (4 * d), 0, (int) (4 * d));
+        return lp;
+    }
+
+    private static final int MENU_BLUE = 0xFF3D9BFF, MENU_BLUE_BG = 0xFF0F2A55;
+
+    /** Una fila de menu como los botones de la pantalla: caja oscura del tema, icono pixel, y azul al pulsar. */
+    LinearLayout menuRow(String icon, String title, String sub, Runnable action) {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding((int) (10 * d), (int) (9 * d), (int) (12 * d), (int) (9 * d));
+        Theme.Box bx = new Theme.Box(Theme.DARK, d, false);
+        bx.setStroke(1, Theme.BORDER);
+        card.setBackground(bx);
+        float[] press = {0};
+        int[] pp = PixelButton.P.get(icon);
+        View ic = new View(this) {
+            final android.graphics.Bitmap bm = icon.startsWith("item:") ? Data.item(MainActivity.this, icon.substring(5)) : null;
+            final Paint q = new Paint();
+            @Override protected void onDraw(Canvas c) {
+                float w = getWidth(), h = getHeight();
+                Theme.Box in = new Theme.Box(Theme.mix(0xFF000000, MENU_BLUE_BG, press[0]), d, false);
+                in.setStroke(1, Theme.mix(Theme.BTN, MENU_BLUE, press[0]));
+                in.setBounds(0, 0, (int) w, (int) h);
+                in.draw(c);
+                if (bm != null) {
+                    float k = (float) Math.floor(Math.min((w - 12 * d) / bm.getWidth(), (h - 12 * d) / bm.getHeight()));
+                    if (k < 1) k = Math.min((w - 12 * d) / bm.getWidth(), (h - 12 * d) / bm.getHeight());
+                    q.setFilterBitmap(false);
+                    c.drawBitmap(bm, null, new RectF(w / 2 - bm.getWidth() * k / 2, h / 2 - bm.getHeight() * k / 2, w / 2 + bm.getWidth() * k / 2, h / 2 + bm.getHeight() * k / 2), q);
+                } else if (pp != null) {                                          // icono 16x16 de los botones de la pantalla
+                    float cell = (float) Math.max(1, Math.floor(Math.min(w, h) * 0.7f / 16f));
+                    float ox = (w - cell * 16) / 2f, oy = (h - cell * 16) / 2f;
+                    q.setColor(Theme.mix(0xFFFFFFFF, MENU_BLUE, press[0]));
+                    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+                        if (((pp[y] >> (15 - x)) & 1) == 1) c.drawRect(ox + x * cell, oy + y * cell, ox + (x + 1) * cell + 0.5f, oy + (y + 1) * cell + 0.5f, q);
+                } else Icons.draw(c, icon, new RectF(8 * d, 8 * d, w - 8 * d, h - 8 * d));
+            }
+        };
+        card.addView(ic, new LinearLayout.LayoutParams((int) (48 * d), (int) (48 * d)));
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        txt.setPadding((int) (12 * d), 0, 0, 0);
+        TextView a1 = new TextView(this);
+        a1.setText(title); a1.setTextColor(Color.WHITE); a1.setTextSize(16); a1.setTypeface(Theme.font());
+        txt.addView(a1);
+        TextView a2 = null;
+        if (sub != null && !sub.isEmpty()) {
+            a2 = new TextView(this);
+            a2.setText(sub); a2.setTextColor(Theme.TEXT2); a2.setTextSize(12); a2.setTypeface(Theme.font());
+            txt.addView(a2);
+        }
+        card.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView arrow = new TextView(this);
+        arrow.setText("▶"); arrow.setTextColor(Theme.BORDER); arrow.setTextSize(13);
+        card.addView(arrow);
+        final TextView sub2 = a2;
+        Runnable paint = () -> {                                                   // normal / azul al pulsar
+            float k = press[0];
+            bx.setColor(Theme.mix(Theme.DARK, MENU_BLUE_BG, k));
+            bx.setStroke(1, Theme.mix(Theme.BORDER, MENU_BLUE, k));
+            a1.setTextColor(Theme.mix(0xFFFFFFFF, MENU_BLUE, k));
+            arrow.setTextColor(Theme.mix(Theme.BORDER, MENU_BLUE, k));
+            if (sub2 != null) sub2.setTextColor(Theme.mix(Theme.TEXT2, 0xFF9CC8FF, k));
+            ic.invalidate();
+        };
+        card.setOnTouchListener((v, e) -> {
+            switch (e.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN: press[0] = 1; paint.run(); return true;
+                case android.view.MotionEvent.ACTION_CANCEL: press[0] = 0; paint.run(); return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    boolean in = e.getX() >= 0 && e.getY() >= 0 && e.getX() <= v.getWidth() && e.getY() <= v.getHeight();
+                    if (!in) { press[0] = 0; paint.run(); return true; }
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    Sfx.tap(this);
+                    v.postDelayed(() -> { press[0] = 0; paint.run(); action.run(); }, 90);
+                    return true;
+            }
+            return true;
+        });
+        return card;
     }
 
     private void doAlbum() { select(3); }
@@ -525,8 +563,8 @@ public class MainActivity extends Activity {
         if (!alive()) return;
         if (game.isAsleep()) { say("Está durmiendo: enciende la luz para despertarlo", false); return; }
         pickMenu("Online", 0xFF3D9BFF, new Object[][]{
-                {"social", "Crear sala", "Te da un código para tu amigo", 0xFF1E4F8A, (Runnable) () -> onlineHost("battle")},
-                {"guild", "Unirme con un código", "Escribe el código de tu amigo", 0xFF2E6B5B, (Runnable) this::onlineJoin},
+                {"online", "Crear sala", "Te da un código para tu amigo", 0, (Runnable) () -> onlineHost("battle")},
+                {"online", "Unirme con un código", "Escribe el código de tu amigo", 0, (Runnable) this::onlineJoin},
         });
     }
 
@@ -721,12 +759,10 @@ public class MainActivity extends Activity {
         if (game.sick != 0) { say("Está enfermo: cúralo primero", false); return; }
         Data.Area a = Data.areas.get(Math.min(game.areaCur, Data.areas.size() - 1));
         pickMenu("¿Contra quién?", 0xFFFF5C8A, new Object[][]{
-                {"swords", "Combate libre", "Un rival de su misma etapa", 0xFF8A2B3E, (Runnable) () -> startBattle(false)},
-                {"map", "Aventura: " + a.name, game.areaWins >= 3 ? "¡Toca el JEFE de la zona!" : game.areaWins + "/3 hasta el jefe", 0xFF2E6B3A, (Runnable) () -> startBattle(true)},
-                {"tower", "Torre infinita", "Piso " + game.towerFloor + "  ·  récord " + game.towerBest + "  ·  jefe cada 5", 0xFF5B3A8A, (Runnable) this::towerBattle},
-                {"play", "Modo Arcade", "Combates seguidos", 0xFF8A6A1E, (Runnable) () -> Social.showArcade(this)},
-                {"social", "Online: crear sala", "Te da un código para tu amigo", 0xFF1E4F8A, (Runnable) () -> onlineHost("battle")},
-                {"guild", "Online: unirme", "Con el código de tu amigo", 0xFF2E6B5B, (Runnable) this::onlineJoin},
+                {"battle", "Combate libre", "Un rival de su misma etapa", 0, (Runnable) () -> startBattle(false)},
+                {"map", "Aventura: " + a.name, game.areaWins >= 3 ? "¡Toca el JEFE de la zona!" : game.areaWins + "/3 hasta el jefe", 0, (Runnable) () -> startBattle(true)},
+                {"tower", "Torre infinita", "Piso " + game.towerFloor + "  ·  récord " + game.towerBest + "  ·  jefe cada 5", 0, (Runnable) this::towerBattle},
+                {"play", "Modo Arcade", "Combates seguidos", 0, (Runnable) () -> Social.showArcade(this)},
         });
     }
 
@@ -915,77 +951,209 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = column();
         l.setBackground(round(CARD, 26));
-        l.addView(title("Estado"));
-        if (game.hasPet() && game.dead == 0) {
+        boolean pet = game.hasPet() && game.dead == 0;
+        if (pet) {
+            Data.Digi dg = Data.digi(game.id);
+            TextView nm = new TextView(this);
+            nm.setText(Data.name(game.id));
+            nm.setTextColor(Color.WHITE); nm.setTextSize(26); nm.setTypeface(Theme.font());
+            nm.setGravity(Gravity.CENTER);
+            nm.setShadowLayer(0.01f, 2 * d, 2 * d, 0xFF000000);
+            l.addView(nm);
             String tn = Game.TIER_NAME[Game.tier(game.id)];
-            l.addView(note(Data.name(game.id) + "  ·  " + Data.STAGES[Math.min(game.stage(), 6)] + (tn.isEmpty() ? "" : "  ·  " + tn)
-                    + "\n⚡ Poder " + game.power() + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap()
-                    + "\n" + game.age + " días  ·  " + game.weight + " g"
+            TextView stg = new TextView(this);
+            stg.setText(Data.STAGES[Math.min(game.stage(), 6)] + (tn.isEmpty() ? "" : "  ·  " + tn) + (dg != null && !dg.attr.isEmpty() ? "  ·  " + dg.attr : ""));
+            stg.setTextColor(Theme.ACCENT); stg.setTextSize(14); stg.setTypeface(Theme.font());
+            stg.setGravity(Gravity.CENTER);
+            l.addView(stg);
+            l.addView(artView(game.id, dg != null ? dg.attr : ""), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (230 * d)));
+            LinearLayout chips = new LinearLayout(this);
+            chips.addView(statChip("⚡ PODER", String.valueOf(game.power())), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            chips.addView(statChip("🎂 EDAD", game.age + (game.age == 1 ? " día" : " días")), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            l.addView(chips);
+            // detalles (escondidos): lo que antes salia aqui, por si hace falta mirar por que no evoluciona
+            TextView more = note(Data.name(game.id) + "  ·  Nv " + Math.min(game.level, game.levelCap()) + "/" + game.levelCap() + "  ·  " + game.weight + " g"
                     + "\n🏋 Entrenos " + Game.trainingText(game.training) + (easy(this) ? "  ·  errores de cuidado " + game.careMistakes : "")
-                    + "\nEn esta etapa: " + game.battlesStage + " combates, " + (game.battlesStage > 0 ? game.winsStage * 100 / game.battlesStage : 0) + "% victorias"
-                    + "\nCombates totales " + game.battlesTotal + "  ·  victorias " + game.winsTotal));
-            l.addView(note("Entrenos: PERFECTO +1 · Bien +0,6 · Regular +0,4 · Flojo +0,2 · combate en zona +0,5. Vuelven a 0 al digievolucionar."));
+                    + "\nEn esta etapa: " + game.battlesStage + " combates, " + game.winPct() + "% victorias"
+                    + "\nExcesos de comida " + game.overfeed + "  ·  despertado de noche " + game.sleepDisturb
+                    + "\nCombates totales " + game.battlesTotal + "  ·  victorias " + game.winsTotal);
+            more.setVisibility(View.GONE);
+            TextView tog = new TextView(this);
+            tog.setText("📊 Ver detalles ▾"); tog.setTextColor(Theme.TEXT2); tog.setTextSize(13); tog.setTypeface(Theme.font());
+            tog.setGravity(Gravity.CENTER); tog.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+            tog.setOnClickListener(v -> { boolean on = more.getVisibility() != View.VISIBLE; more.setVisibility(on ? View.VISIBLE : View.GONE); tog.setText(on ? "📊 Ocultar detalles ▴" : "📊 Ver detalles ▾"); });
+            l.addView(tog);
+            l.addView(more);
+        } else {
+            l.addView(title("Estado"));
+            l.addView(note("Ahora mismo no tienes Digimon. Puedes sacar uno de tus disquetes."));
         }
-        // ---- hora
-        l.addView(section("Hora del juego: " + hhmm(Game.clockSec()) + (Game.clockOffset != 0 ? "  (móvil " + hhmm(Game.realClockSec()) + ")" : "")));
-        l.addView(button("🕒 Modificar hora", 0xFF2E5B8A, v -> {
-            int now = Game.clockSec();
-            new android.app.TimePickerDialog(this, (tp, h, m) -> {
-                int target = h * 3600 + m * 60;
-                int off = target - (Game.realClockSec() / 60) * 60;
-                off = ((off % 86400) + 86400) % 86400;
-                if (off > 43200) off -= 86400;
-                Game.clockOffset = off;
-                prefs.edit().putInt("clockOffset", off).apply();
-                game.save(this);
-                closeOverlay(); showStatus();
-                say("Hora del juego: " + hhmm(Game.clockSec()), true);
-            }, now / 3600, (now / 60) % 60, true).show();
-        }));
-        if (Game.clockOffset != 0) l.addView(button("Usar la hora del móvil", Theme.BTN, v -> {
-            Game.clockOffset = 0;
-            prefs.edit().remove("clockOffset").apply();
-            closeOverlay(); showStatus();
-        }));
-        int sst = Math.min(game.stage(), 6);
-        l.addView(note(sst == 0 ? "Los Bebé I no duermen." : "En su etapa duerme de " + Game.SLEEP_HOUR[sst] + ":00 a " + Game.WAKE_HOUR[sst] + ":00 (hora del juego). Bebé II 21-8 · Infantil 21-8 · Adulto 22-8 · Perfecto 23-8 · Definitivo 1-8 · Super 1-8."));
-        // ---- congelar
-        l.addView(section("Congelar"));
-        boolean fz = game.frozen != 0;
-        l.addView(button(fz ? "🔥 Descongelar (el tiempo vuelve a correr)" : "❄ Congelar (pausa el tiempo)", fz ? 0xFFB5751B : 0xFF2B7FB5, v -> {
-            if (!game.hasPet() || game.dead != 0) { say("No hay Digimon", false); return; }
-            game.catchUp();
-            game.frozen = fz ? 0 : 1;
-            game.lastRealMs = System.currentTimeMillis();
-            game.save(this);
-            Notifier.schedule(this, game);
-            closeOverlay(); showStatus();
-            say(fz ? "Descongelado" : "Congelado: no pasará hambre ni hará caca", true);
-        }));
-        l.addView(note("Mientras está congelado no pasa el tiempo: ni hambre, ni cacas, ni evolución, ni avisos."));
-        // ---- backup
-        l.addView(section("Backup (2 huecos)"));
-        for (int i = 0; i < 2; i++) {
-            final int slot = i;
-            String raw = prefs.getString("bk" + i, null);
-            Game stored = null;
-            if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
-            final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
-            String label = st != null ? "Sacar " + (i + 1) + ": " + Data.name(st.id) + "  Nv " + st.level : "Guardar en hueco " + (i + 1) + " (vacío)";
-            l.addView(button(label, st != null ? 0xFF2E5B8A : Theme.BTN, v -> {
-                String q = st != null ? "¿Sacar a " + Data.name(st.id) + "?" + (game.hasPet() && game.dead == 0 ? " " + Data.name(game.id) + " se guardará en su lugar." : "")
-                        : "¿Guardar a " + Data.name(game.id) + "? Empezarás con un huevo nuevo.";
-                new AlertDialog.Builder(this).setTitle("Backup").setMessage(q)
-                        .setPositiveButton("Sí", (dl, w) -> { closeOverlay(); backup(slot, st); })
-                        .setNegativeButton("No", null).show();
-            }));
-        }
-        l.addView(note("En el backup el tiempo no corre: tu Digimon queda tal cual hasta que lo saques."));
+        l.addView(section("💾 Backups"));
+        l.addView(backupGrid(true));
+        l.addView(note("Toca un disquete para guardar a tu Digimon o sacarlo (en el disquete el tiempo no corre). Si brilla en dorado, puede hacer Jogress con el tuyo."));
         l.addView(button("Cerrar", Theme.BTN, v -> closeOverlay()));
         sv.addView(l);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         lp.setMargins((int) (14 * d), (int) (14 * d), (int) (14 * d), (int) (14 * d));
         openOverlay(sv, lp, true);
+    }
+
+    /** Caja pequena del estilo del juego con un dato (PODER / EDAD). */
+    private View statChip(String label, String value) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
+        Theme.Box bx = new Theme.Box(Theme.DARK, d, false);
+        bx.setStroke(1, Theme.BORDER);
+        b.setBackground(bx);
+        TextView t1 = new TextView(this);
+        t1.setText(label); t1.setTextColor(Theme.TEXT2); t1.setTextSize(11); t1.setTypeface(Theme.font()); t1.setLetterSpacing(0.1f);
+        TextView t2 = new TextView(this);
+        t2.setText(value); t2.setTextColor(Color.WHITE); t2.setTextSize(20); t2.setTypeface(Theme.font());
+        b.addView(t1); b.addView(t2);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding((int) (4 * d), (int) (6 * d), (int) (4 * d), 0);
+        wrap.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return wrap;
+    }
+
+    /** El Digimon en grande: primero su sprite pixel y, cuando llega, el arte de la API (se funde encima). */
+    private View artView(int id, String attr) {
+        int col = "Vaccine".equals(attr) ? 0xFF3D9BFF : "Data".equals(attr) ? 0xFF3DDC84 : "Virus".equals(attr) ? 0xFFB04DFF : 0xFFFFC83A;
+        android.graphics.Bitmap[] art = {DigiArt.cached(this, id)};
+        long[] artAt = {art[0] != null ? 0 : -1};
+        View v = new View(this) {
+            final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final android.graphics.Bitmap sp = Data.sprite(MainActivity.this, id);
+            @Override protected void onDraw(Canvas c) {
+                float w = getWidth(), h = getHeight();
+                long now = android.os.SystemClock.uptimeMillis();
+                float cx = w / 2, cy = h / 2;
+                float pulse = 0.8f + 0.2f * (float) Math.sin(now / 700.0);
+                q.setShader(new android.graphics.RadialGradient(cx, cy, h * 0.55f, ((int) (120 * pulse) << 24) | (col & 0xFFFFFF), col & 0xFFFFFF, android.graphics.Shader.TileMode.CLAMP));
+                c.drawCircle(cx, cy, h * 0.55f, q);
+                q.setShader(null);
+                float fade = artAt[0] < 0 ? 0 : artAt[0] == 0 ? 1 : Math.min(1, (now - artAt[0]) / 450f);
+                float bob = (float) Math.sin(now / 600.0) * 3 * d;
+                if (sp != null && fade < 1) {                                  // sprite pixel
+                    int[] bb = Data.bbox(sp);
+                    android.graphics.Rect src = bb[2] > bb[0] ? new android.graphics.Rect(bb[0], bb[1], bb[2] + 1, bb[3] + 1) : new android.graphics.Rect(0, 0, sp.getWidth(), sp.getHeight());
+                    float k = (float) Math.floor(Math.min(w * 0.6f / src.width(), h * 0.7f / src.height()));
+                    if (k < 1) k = Math.min(w * 0.6f / src.width(), h * 0.7f / src.height());
+                    float sw = src.width() * k, sh = src.height() * k;
+                    q.setFilterBitmap(false);
+                    q.setAlpha((int) (255 * (1 - fade)));
+                    c.save();
+                    if (Data.facesRight(id)) c.scale(-1, 1, cx, 0);
+                    c.drawBitmap(sp, src, new RectF(cx - sw / 2, cy - sh / 2 + bob, cx + sw / 2, cy + sh / 2 + bob), q);
+                    c.restore();
+                    q.setAlpha(255);
+                }
+                if (art[0] != null && fade > 0) {                              // arte de la API
+                    android.graphics.Bitmap b = art[0];
+                    float k = Math.min(w * 0.86f / b.getWidth(), h * 0.92f / b.getHeight());
+                    float aw = b.getWidth() * k, ah = b.getHeight() * k;
+                    q.setFilterBitmap(true);
+                    q.setAlpha((int) (255 * fade));
+                    c.drawBitmap(b, null, new RectF(cx - aw / 2, cy - ah / 2 + bob, cx + aw / 2, cy + ah / 2 + bob), q);
+                    q.setAlpha(255);
+                    t.setTypeface(Theme.font()); t.setTextSize(9 * d); t.setColor(0x66FFFFFF); t.setTextAlign(Paint.Align.RIGHT);
+                    c.drawText("arte: digi-api.com · Wikimon", w - 6 * d, h - 4 * d, t);
+                }
+                postInvalidateOnAnimation();
+            }
+        };
+        if (art[0] == null) DigiArt.load(this, id, b -> { if (b != null) { art[0] = b; artAt[0] = android.os.SystemClock.uptimeMillis(); v.invalidate(); } });
+        return v;
+    }
+
+    // ---- backups: 8 disquetes
+    private Game backupAt(int slot) {
+        String raw = prefs.getString(Game.BK_KEYS[slot], null);
+        if (raw == null) return null;
+        try { Game st = new Game(); st.fromJson(new JSONObject(raw)); return st.hasPet() && st.dead == 0 ? st : null; } catch (Exception e) { return null; }
+    }
+
+    /** Rejilla de 8 disquetes (4 x 2). fromStatus: se abre desde Estado (al terminar se vuelve a abrir). */
+    private View backupGrid(boolean fromStatus) {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        boolean pet = game.hasPet() && game.dead == 0;
+        LinearLayout row = null;
+        for (int i = 0; i < Game.BK_KEYS.length; i++) {
+            if (i % 4 == 0) { row = new LinearLayout(this); grid.addView(row); }
+            final int slot = i;
+            Game st = backupAt(i);
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            Floppy fl = new Floppy(this, i);
+            fl.set(st != null ? st.id : -1, st != null && pet && Game.jogressTarget(game.id, st.id) >= 0);
+            cell.addView(fl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (74 * d)));
+            TextView nm = new TextView(this);
+            nm.setText(st != null ? Data.name(st.id) : "vacío");
+            nm.setTextColor(st != null ? Color.WHITE : Theme.TEXT2); nm.setTextSize(10.5f); nm.setTypeface(Theme.font());
+            nm.setGravity(Gravity.CENTER); nm.setSingleLine(true); nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            cell.addView(nm);
+            if (st != null) {
+                TextView lv = new TextView(this);
+                lv.setText("Nv " + st.level); lv.setTextColor(Theme.TEXT2); lv.setTextSize(9.5f); lv.setTypeface(Theme.font());
+                lv.setGravity(Gravity.CENTER);
+                cell.addView(lv);
+            }
+            cell.setPadding((int) (2 * d), (int) (4 * d), (int) (2 * d), (int) (6 * d));
+            cell.setOnTouchListener((v, e) -> {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { fl.setPressedLook(true); return true; }
+                if (e.getAction() == android.view.MotionEvent.ACTION_CANCEL) { fl.setPressedLook(false); return true; }
+                if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    fl.setPressedLook(false);
+                    if (e.getX() >= 0 && e.getY() >= 0 && e.getX() <= v.getWidth() && e.getY() <= v.getHeight()) { Sfx.tap(this); slotMenu(slot, fromStatus); }
+                }
+                return true;
+            });
+            row.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        return grid;
+    }
+
+    private void slotMenu(int slot, boolean fromStatus) {
+        Game st = backupAt(slot);
+        boolean pet = game.hasPet() && game.dead == 0;
+        Runnable after = () -> { if (fromStatus && game.hasPet() && game.dead == 0) showStatus(); };
+        if (st == null) {
+            if (!pet) { say("No tienes Digimon para guardar", false); return; }
+            pickMenu("💾 Disquete " + (slot + 1), 0, new Object[][]{
+                    {"status", "Guardar a " + Data.name(game.id), "Queda a salvo tal cual y empiezas con un huevo nuevo", 0, (Runnable) () -> { if (fromStatus) closeOverlay(); backup(slot, null); }},
+            });
+            return;
+        }
+        int target = pet ? Game.jogressTarget(game.id, st.id) : -1;
+        java.util.List<Object[]> o = new java.util.ArrayList<>();
+        o.add(new Object[]{"status", "Sacar a " + Data.name(st.id), "Nv " + st.level + (pet ? "  ·  " + Data.name(game.id) + " se guarda en su lugar" : ""), 0,
+                (Runnable) () -> { if (fromStatus) closeOverlay(); backup(slot, st); after.run(); }});
+        if (target >= 0)
+            o.add(new Object[]{"battle", "Jogress → " + Data.name(target), Data.name(game.id) + " + " + Data.name(st.id) + " se unen en uno", 0,
+                    (Runnable) () -> jogressBackup(slot, st, target, fromStatus)});
+        pickMenu("💾 Disquete " + (slot + 1) + " · " + Data.name(st.id), 0, o.toArray(new Object[0][]));
+    }
+
+    /** Jogress con el Digimon de un disquete: los dos se vuelven uno y el disquete queda vacio. */
+    private void jogressBackup(int slot, Game st, int target, boolean fromStatus) {
+        new AlertDialog.Builder(this).setTitle("¿Hacer Jogress?")
+                .setMessage(Data.name(game.id) + " + " + Data.name(st.id) + "  →  " + Data.name(target) + "\n\nLos dos se unirán en " + Data.name(target) + " y el disquete " + (slot + 1) + " quedará vacío. No se puede deshacer.")
+                .setPositiveButton("¡Jogress!", (dl, w) -> {
+                    Social.add(this, "lvlPast", st.level);                  // su nivel sigue contando para tu cuenta
+                    prefs.edit().remove(Game.BK_KEYS[slot]).apply();
+                    game.pendingEvolution = target;
+                    game.lastWasArmor = false;
+                    game.save(this);
+                    if (fromStatus) closeOverlay();
+                    buildMoreList();
+                    select(0);
+                    showEvolution("¡Jogress!");
+                })
+                .setNegativeButton("No", null).show();
     }
 
     // ================================================================== COMBATE ONLINE (codigo de 6 digitos)
@@ -1415,8 +1583,8 @@ public class MainActivity extends Activity {
                 int mate = j[0] == id ? j[1] : j[0];
                 Data.Digi m = Data.digi(mate), r = Data.digi(j[2]);
                 if (m == null || r == null) continue;
-                guideList.addView(section("Jogress (al pelear online con un amigo)"));
-                guideList.addView(digiRow(r, "Con " + m.name + " de un amigo", false));
+                guideList.addView(section("Jogress (con un amigo online o con un disquete de backup)"));
+                guideList.addView(digiRow(r, "Con " + m.name + " de un amigo o de tu backup", false));
             }
             if (g.deathEvo >= 0 && Data.digi(g.deathEvo) != null) {
                 guideList.addView(section("Si muere (" + Game.DEATH_EVO_CHANCE + "%)"));
@@ -1749,20 +1917,49 @@ public class MainActivity extends Activity {
         }
         l.addView(lib, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // Backup
-        l = fold(root, "💾 Backup (2 huecos)", "bk", true);
-        for (int s = 0; s < 2; s++) {
-            final int slot = s;
-            String raw = prefs.getString("bk" + s, null);
-            Game stored = null;
-            if (raw != null) try { stored = new Game(); stored.fromJson(new JSONObject(raw)); } catch (Exception e) { stored = null; }
-            final Game st = stored != null && stored.hasPet() && stored.dead == 0 ? stored : null;
-            String label = st != null ? (s + 1) + ": " + Data.name(st.id) + "  Nv " + st.level + "  ·  recuperar" : (s + 1) + ": vacío  ·  guardar el actual";
-            l.addView(button(label, st != null ? 0xFF2E5B8A : Theme.BTN, v -> backup(slot, st)));
-        }
-        l.addView(note("Guardar: tu Digimon queda a salvo y empiezas con un huevo. Recuperar: vuelve, y el que tenías se guarda en su lugar."));
+        l = fold(root, "💾 Backups (8 disquetes)", "bk", true);
+        l.addView(backupGrid(false));
+        l.addView(note("Toca un disquete: guarda a tu Digimon (empiezas con un huevo) o sácalo (el que tenías se guarda en su lugar). Dorado = puede hacer Jogress con el tuyo."));
         // fondo de casa
         // ajustes
         l = fold(root, "⚙️ Ajustes", "aj", false);
+        // ---- hora
+        l.addView(section("Hora del juego: " + hhmm(Game.clockSec()) + (Game.clockOffset != 0 ? "  (móvil " + hhmm(Game.realClockSec()) + ")" : "")));
+        l.addView(button("🕒 Modificar hora", 0xFF2E5B8A, v -> {
+            int now = Game.clockSec();
+            new android.app.TimePickerDialog(this, (tp, h, m) -> {
+                int target = h * 3600 + m * 60;
+                int off = target - (Game.realClockSec() / 60) * 60;
+                off = ((off % 86400) + 86400) % 86400;
+                if (off > 43200) off -= 86400;
+                Game.clockOffset = off;
+                prefs.edit().putInt("clockOffset", off).apply();
+                game.save(this);
+                buildMoreList();
+                say("Hora del juego: " + hhmm(Game.clockSec()), true);
+            }, now / 3600, (now / 60) % 60, true).show();
+        }));
+        if (Game.clockOffset != 0) l.addView(button("Usar la hora del móvil", Theme.BTN, v -> {
+            Game.clockOffset = 0;
+            prefs.edit().remove("clockOffset").apply();
+            buildMoreList();
+        }));
+        int sst = Math.min(game.stage(), 6);
+        l.addView(note(sst == 0 ? "Los Bebé I no duermen." : "En su etapa duerme de " + Game.SLEEP_HOUR[sst] + ":00 a " + Game.WAKE_HOUR[sst] + ":00 (hora del juego). Bebé II 21-8 · Infantil 21-8 · Adulto 22-8 · Perfecto 23-8 · Definitivo 1-8 · Super 1-8."));
+        // ---- congelar
+        l.addView(section("❄ Congelar"));
+        boolean fz = game.frozen != 0;
+        l.addView(button(fz ? "🔥 Descongelar (el tiempo vuelve a correr)" : "❄ Congelar (pausa el tiempo)", fz ? 0xFFB5751B : 0xFF2B7FB5, v -> {
+            if (!game.hasPet() || game.dead != 0) { say("No hay Digimon", false); return; }
+            game.catchUp();
+            game.frozen = fz ? 0 : 1;
+            game.lastRealMs = System.currentTimeMillis();
+            game.save(this);
+            Notifier.schedule(this, game);
+            buildMoreList();
+            say(fz ? "Descongelado" : "Congelado: no pasará hambre ni hará caca", true);
+        }));
+        l.addView(note("Mientras está congelado no pasa el tiempo: ni hambre, ni cacas, ni evolución, ni avisos."));
         // dificultad: en Facil se ven los errores de cuidado y a que va a digievolucionar
         if (easyAllowed(this)) {
             l.addView(section("🎚 Dificultad"));

@@ -2,6 +2,14 @@
   "_ayuda": "Cada entrada: id (sin espacios), tipo (noticia | tutorial | blog), titulo, fecha (AAAA-MM-DD), resumen, cuerpo (texto con ## titulos, - listas, **negrita**, [enlace](url), ![imagen](ruta)). Las mas nuevas se ven primero.",
   "entradas": [
     {
+      "id": "estado-disquetes",
+      "tipo": "noticia",
+      "fecha": "2027-01-02",
+      "titulo": "Estado nuevo, 8 disquetes de backup y Jogress con tus backups",
+      "resumen": "Tu Digimon en grande, 8 huecos de backup con disquetes animados y Jogress sin necesitar a un amigo.",
+      "cuerpo": "## Estado\nAhora enseña el nombre, su etapa, tu Digimon en grande, su **poder** y su **edad**. Los detalles siguen en **Ver detalles**.\n\n## 8 disquetes de backup\nYa tienes **8 huecos** en vez de 2. Cada uno es un disquete: vacío se ve apagado y con Digimon flota y brilla.\n\n## Jogress con tus backups\nSi uno de tus disquetes guarda la pareja de Jogress de tu Digimon, el disquete **brilla en dorado**. Tócalo y elige **Jogress**: los dos se unen en uno y el disquete queda libre.\n\n## Menús\nComer y Pelear usan ahora el mismo estilo que los botones del juego. Las salas online están solo en el botón **Online**.\n\nLa hora del juego y Congelar están ahora en **Más › Ajustes**."
+    },
+    {
       "id": "torre-y-tarjeta",
       "tipo": "noticia",
       "fecha": "2027-01-02",
