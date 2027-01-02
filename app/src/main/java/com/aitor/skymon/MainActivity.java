@@ -1059,7 +1059,7 @@ public class MainActivity extends Activity {
                     c.drawBitmap(b, null, new RectF(cx - aw / 2, cy - ah / 2 + bob, cx + aw / 2, cy + ah / 2 + bob), q);
                     q.setAlpha(255);
                     t.setTypeface(Theme.font()); t.setTextSize(9 * d); t.setColor(0x66FFFFFF); t.setTextAlign(Paint.Align.RIGHT);
-                    c.drawText("arte: digi-api.com · Wikimon", w - 6 * d, h - 4 * d, t);
+                    c.drawText(DigiArt.source(MainActivity.this, id), w - 6 * d, h - 4 * d, t);
                 }
                 postInvalidateOnAnimation();
             }
